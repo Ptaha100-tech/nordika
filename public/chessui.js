@@ -199,8 +199,8 @@
   }
   function draw() {
     const el = $c('chs'); if (!el || !st.on) return; const v = st.v; if (!v) return;
-    if (v.none) { el.innerHTML = E2(`<div class="chw"><div class="chtop"><button class="btn small ghost" data-c="exit" type="button">‹ Назад</button><div class="chrd">Шахматы Нордики</div></div><div class="chlob"><div class="big">♟</div><h3>Шахматы Нордики</h3><p class="muted">8 игроков. Покупайте героев, собирайте тройки, стройте дружины и побеждайте соперников. Последний выживший — победитель.</p><p class="sm muted">Свободные места займут воины-боты.</p><button class="btn" data-c="join" type="button">Начать партию</button></div></div>`); return; }
-    if (v.phase === 'lobby') { el.innerHTML = E2(`<div class="chw">${topBar(v)}${plStrip(v)}<div class="chlob"><div class="big">⏳</div><h3>Ищем соперников…</h3><p class="muted">В партии ${v.players.length} из 8. Свободные места займут боты.</p><button class="btn" data-c="start" type="button">Начать сейчас</button></div></div>`); tickClock(); return; }
+    if (v.none) { el.innerHTML = E2(`<div class="chw"><div class="chtop"><button class="btn small ghost" data-c="exit" type="button">‹ Назад</button><div class="chrd">Шахматы Нордики</div></div><div class="chlob"><div class="big">♟</div><h3>Шахматы Нордики</h3><p class="muted">8 игроков. Покупайте героев, собирайте тройки, стройте дружины и побеждайте соперников. Последний выживший — победитель.</p><p class="sm muted">Свободные места займут другие ярлы.</p><button class="btn" data-c="join" type="button">Начать партию</button></div></div>`); return; }
+    if (v.phase === 'lobby') { el.innerHTML = E2(`<div class="chw">${topBar(v)}${plStrip(v)}<div class="chlob"><div class="big">⏳</div><h3>Ищем соперников…</h3><p class="muted">В партии ${v.players.length} из 8. Свободные места займут другие ярлы.</p><button class="btn" data-c="start" type="button">Начать сейчас</button></div></div>`); tickClock(); return; }
     const me = v.me; if (!me) return;
     if (v.phase === 'end' || !me.alive) { endScreen(el, v); return; }
     const keepScroll = el.scrollTop;
