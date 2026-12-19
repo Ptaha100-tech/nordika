@@ -6,7 +6,7 @@ const store = require('./store');
 const game = require('./game');
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
-  '.wasm': 'application/wasm', '.pck': 'application/octet-stream', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml',
+  '.wasm': 'application/wasm', '.apk': 'application/vnd.android.package-archive', '.pck': 'application/octet-stream', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml',
   '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.apk': 'application/vnd.android.package-archive' };
 const VERSION = { game: '0.1.0', minApp: '0.1.0' };
 
@@ -53,6 +53,8 @@ function serveFile(req, res, file, extra = {}) {
     if (err || !st.isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Не найдено'); }
     const type = TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
     const h = Object.assign({ 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Access-Control-Allow-Origin': '*' }, extra);
+    h.ETag = 'W/"' + st.size + '-' + Math.floor(st.mtimeMs) + '"';
+    if (req.headers['if-none-match'] === h.ETag) { res.writeHead(304, { ETag: h.ETag, 'Cache-Control': h['Cache-Control'] || 'no-cache' }); return res.end(); }
     const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
     if (m && (m[1] || m[2])) {
       let a = m[1] ? +m[1] : st.size - +m[2], b = m[1] && m[2] ? +m[2] : st.size - 1;
@@ -112,7 +114,7 @@ function start() {
       const rel = url === '/' ? 'index.html' : url.slice(1);
       const f = safeJoin(cfg.webDir, rel); if (!f) { res.writeHead(400); return res.end(); }
       const big = /\.(wasm|pck)$/.test(f);
-      return serveFile(req, res, f, { 'Cache-Control': big ? 'public, max-age=86400' : 'no-cache', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' });
+      return serveFile(req, res, f, { 'Cache-Control': 'no-cache', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' });
     } catch (e) { try { res.writeHead(500); res.end(); } catch (x) { /* закрыто */ } }
   });
   srv.on('upgrade', (req, socket) => { if (req.url.split('?')[0] === cfg.wsPath) game.acceptWs(req, socket); else socket.destroy(); });

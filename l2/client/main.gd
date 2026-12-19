@@ -552,6 +552,8 @@ func show_login(msg := "") -> void:
 	b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bh.add_child(b2)
 	pw.text_submitted.connect(func(_t): go.call(false))
+	if OS.has_feature("web"):
+		vb.add_child(mk_btn("Скачать приложение для Android", func(): OS.shell_open(base + "/mir-rassveta.apk"), 0, 44))
 	status_lbl = err
 	var s: Dictionary = await http(HTTPClient.METHOD_GET, "/api/status")
 	if is_instance_valid(info):

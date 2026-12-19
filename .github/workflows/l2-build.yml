@@ -55,6 +55,19 @@ jobs:
         with:
           name: mir-rassveta
           path: l2/build/*
+      - name: Положить клиент в ветку l2-web (оттуда его берёт сервер)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          rm -rf /tmp/pub && mkdir /tmp/pub
+          cp -r l2/web/. /tmp/pub/
+          cp l2/build/mir-rassveta.apk /tmp/pub/
+          cd /tmp/pub
+          git init -q -b l2-web
+          git config user.name "nordika-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Сборка клиента ${{ github.run_number }}"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" l2-web
       - name: Опубликовать в релизе
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
