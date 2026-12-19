@@ -370,7 +370,8 @@ func http(method: int, path: String, body = null, raw := false) -> Dictionary:
 	var res: Array = await r.request_completed
 	r.queue_free()
 	if res[0] != HTTPRequest.RESULT_SUCCESS:
-		return {"ok": false, "error": "Нет связи с сервером"}
+		L("HTTP %s: сбой запроса, код результата %d" % [path, res[0]])
+		return {"ok": false, "error": "Нет связи с сервером", "_res": res[0]}
 	var code: int = res[1]
 	var bytes: PackedByteArray = res[3]
 	if raw:
@@ -421,8 +422,8 @@ func run_update(bar: ProgressBar, lbl: Label) -> void:
 	if not is_instance_valid(lbl):
 		return
 	if not m.get("ok", false) or not m.has("files"):
-		L("Манифест недоступен: " + str(m.get("error", m.get("_code", "?"))))
-		lbl.text = "Не удалось связаться с сервером"
+		L("Манифест недоступен: " + str(m))
+		lbl.text = "Не удалось связаться с сервером (результат %s, ответ %s)" % [str(m.get("_res", "-")), str(m.get("_code", "-"))]
 		lbl.add_theme_color_override("font_color", C_RED)
 		var vb := lbl.get_parent()
 		var rb := mk_btn("Повторить", func(): show_loader(), 220, 52)

@@ -110,6 +110,8 @@ function start() {
     try {
       const url = req.url.split('?')[0];
       if (url.startsWith('/api/')) return await api(req, res, url);
+      if (url === '/sw.js') { res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+        return res.end("self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.map(x=>caches.delete(x)))).then(()=>self.registration.unregister())));"); }
       if (url.startsWith('/updates/')) { const f = safeJoin(cfg.updatesDir, url.slice(9)); return f ? serveFile(req, res, f, { 'Cache-Control': 'public, max-age=3600' }) : (res.writeHead(400), res.end()); }
       const rel = url === '/' ? 'index.html' : url.slice(1);
       const f = safeJoin(cfg.webDir, rel); if (!f) { res.writeHead(400); return res.end(); }
