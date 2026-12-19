@@ -1,0 +1,10 @@
+'use strict';
+const cfg = require('./config');
+const game = require('./game');
+const http = require('./http');
+game.start();
+game.startTcp(cfg.gamePort);
+http.start();
+console.log('Сервер «' + cfg.serverName + '» запущен. Опыт x' + cfg.rates.xp);
+process.on('uncaughtException', e => console.error('ошибка:', e));
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { require('./store').flush(); process.exit(0); });

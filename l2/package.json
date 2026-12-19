@@ -1,0 +1,7 @@
+{
+  "name": "l2server",
+  "version": "0.1.0",
+  "description": "Игровой сервер в духе Interlude для клиента на Godot (браузер и приложение)",
+  "private": true,
+  "scripts": { "start": "node src/index.js", "test": "node test/e2e.js" }
+}

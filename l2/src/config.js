@@ -1,0 +1,16 @@
+'use strict';
+const path = require('path');
+module.exports = {
+  httpPort: +process.env.HTTP_PORT || 8080,       // вход, обновления, диагностика, WebSocket
+  gamePort: +process.env.GAME_PORT || 7777,       // игровой TCP (для приложения)
+  gameHost: process.env.GAME_HOST || '127.0.0.1', // что отдаём клиенту в списке серверов
+  wsPath: process.env.WS_PATH || '/ws',
+  dataDir: process.env.DATA_DIR || path.join(__dirname, '..', 'data'),
+  updatesDir: process.env.UPDATES_DIR || path.join(__dirname, '..', 'updates'),
+  webDir: process.env.WEB_DIR || path.join(__dirname, '..', 'web'),
+  serverName: process.env.SERVER_NAME || 'Мир Рассвета',
+  rates: { xp: +process.env.RATE_XP || 10, drop: +process.env.RATE_DROP || 5 },
+  tickMs: 100,
+  maxPlayers: 500,
+  tokenTtlMs: 60 * 1000
+};

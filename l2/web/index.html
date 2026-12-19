@@ -1,0 +1,6 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Мир Рассвета</title>
+<style>body{margin:0;background:#0c1220;color:#e8d9a8;font:16px system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;text-align:center}
+.b{max-width:420px;padding:24px}h1{font-size:30px;margin:0 0 8px}.s{opacity:.85}b{color:#fff}</style></head>
+<body><div class="b"><h1>Мир Рассвета</h1><p class="s">Сервер работает. Игроков в мире: <b id="o">…</b>, опыт <b id="r">…</b>.</p><p class="s">Клиент для браузера и телефона готовится.</p></div>
+<script>fetch('/api/status').then(r=>r.json()).then(d=>{o.textContent=d.online;r.textContent=d.rates}).catch(()=>{})</script></body></html>
