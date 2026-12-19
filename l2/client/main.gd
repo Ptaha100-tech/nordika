@@ -360,6 +360,7 @@ func show_diag() -> void:
 func http(method: int, path: String, body = null, raw := false) -> Dictionary:
 	var r := HTTPRequest.new()
 	r.timeout = 20.0
+	r.accept_gzip = false
 	add_child(r)
 	var headers := PackedStringArray(["Content-Type: application/json"])
 	var data := "" if body == null else JSON.stringify(body)
