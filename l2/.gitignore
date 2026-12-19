@@ -1,0 +1,5 @@
+build/
+client/.godot/
+client/android/
+web/*
+!web/.gitkeep

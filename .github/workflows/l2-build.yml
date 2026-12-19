@@ -1,0 +1,62 @@
+name: Мир Рассвета, сборка клиента
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'l2/client/**'
+      - '.github/workflows/l2-build.yml'
+permissions:
+  contents: write
+env:
+  GODOT_VERSION: 4.4.1-stable
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Godot и шаблоны экспорта
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          B=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}
+          curl -sSL -o g.zip $B/Godot_v${GODOT_VERSION}_linux.x86_64.zip
+          curl -sSL -o t.tpz $B/Godot_v${GODOT_VERSION}_export_templates.tpz
+          unzip -q g.zip && chmod +x Godot_v${GODOT_VERSION}_linux.x86_64
+          mkdir -p ~/.local/share/godot/export_templates/4.4.1.stable
+          unzip -q t.tpz -d tpl && cp tpl/templates/* ~/.local/share/godot/export_templates/4.4.1.stable/
+      - name: Ключ для подписи и настройки Android
+        run: |
+          keytool -genkeypair -v -keystore ~/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-4.4.tres <<EOT
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_SDK_ROOT"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOT
+      - name: Сборка для браузера и Android
+        working-directory: l2/client
+        run: |
+          G=~/godot/Godot_v${GODOT_VERSION}_linux.x86_64
+          $G --headless --import || true
+          mkdir -p ../build ../web
+          rm -f ../web/index.*
+          $G --headless --export-release Web ../web/index.html
+          sed -i "s/^version\/code=.*/version\/code=${{ github.run_number }}/; s/^version\/name=.*/version\/name=\"0.1.${{ github.run_number }}\"/" export_presets.cfg
+          $G --headless --export-debug Android ../build/mir-rassveta.apk
+          ls -la ../build ../web
+      - name: Архив для браузера
+        run: cd l2 && zip -qr build/web.zip web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mir-rassveta
+          path: l2/build/*
+      - name: Опубликовать в релизе
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release delete l2-latest --yes --cleanup-tag || true
+          gh release create l2-latest l2/build/mir-rassveta.apk l2/build/web.zip --title "Мир Рассвета: последняя сборка" --notes "Сборка клиента для Android и браузера"

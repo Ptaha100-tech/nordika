@@ -1,0 +1,681 @@
+extends Node2D
+## Игровой мир: рисование, ввод, интерфейс боя и чата.
+
+const NetS = preload("res://net.gd")
+const WORLD_SIZE := 4000.0
+const VILLAGE := Vector2(2000, 2000)
+const VILLAGE_R := 220.0
+const MOB_COLORS := [Color("8a7f72"), Color("7d8b4a"), Color("d8d2bd"), Color("5fa04e"), Color("4f8f8a")]
+const C_TEXT := Color("e9e4d4")
+const C_DIM := Color("8f98ad")
+const C_GOLD := Color("e0b85c")
+
+var main: Control
+var net: Node
+var ents: Dictionary = {}
+var me_id := 0
+var info: Dictionary = {}
+var target_id := 0
+var cam: Camera2D
+var hud: CanvasLayer
+var floats: Array = []
+var marker := Vector2.ZERO
+var marker_t := 0.0
+var ping_ms := 0
+var online := 0
+var ping_sent_at := 0
+var ping_timer := 0.0
+var dead := false
+
+var bar_hp: ProgressBar
+var bar_mp: ProgressBar
+var bar_exp: ProgressBar
+var lbl_me: Label
+var tgt_panel: PanelContainer
+var lbl_tgt: Label
+var bar_tgt: ProgressBar
+var lbl_net: Label
+var chat_log: RichTextLabel
+var chat_row: HBoxContainer
+var chat_edit: LineEdit
+var chat_chan: OptionButton
+var dead_box: Control
+var menu_box: Control
+
+func setup(m: Control, n: Node) -> void:
+	main = m
+	net = n
+	cam = Camera2D.new()
+	cam.zoom = Vector2(1.15, 1.15)
+	cam.position_smoothing_enabled = true
+	cam.position_smoothing_speed = 9.0
+	cam.limit_left = -300
+	cam.limit_top = -300
+	cam.limit_right = int(WORLD_SIZE) + 300
+	cam.limit_bottom = int(WORLD_SIZE) + 300
+	add_child(cam)
+	cam.make_current()
+	cam.position = VILLAGE
+	_build_hud()
+
+# ---------------------------------------------------------------- интерфейс
+func _bar(col: Color, h: int) -> ProgressBar:
+	var b := ProgressBar.new()
+	b.show_percentage = false
+	b.custom_minimum_size = Vector2(0, h)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0, 0, 0, 0.55)
+	bg.set_corner_radius_all(4)
+	var fl := StyleBoxFlat.new()
+	fl.bg_color = col
+	fl.set_corner_radius_all(4)
+	b.add_theme_stylebox_override("background", bg)
+	b.add_theme_stylebox_override("fill", fl)
+	return b
+
+func _panel(alpha := 0.72) -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.09, 0.15, alpha)
+	sb.set_corner_radius_all(8)
+	sb.set_content_margin_all(8)
+	sb.border_color = Color(0.88, 0.72, 0.36, 0.35)
+	sb.set_border_width_all(1)
+	p.add_theme_stylebox_override("panel", sb)
+	return p
+
+func _put(c: Control, ax: float, ay: float, left: float, top: float, right: float, bottom: float) -> void:
+	c.anchor_left = ax
+	c.anchor_right = ax
+	c.anchor_top = ay
+	c.anchor_bottom = ay
+	c.offset_left = left
+	c.offset_right = right
+	c.offset_top = top
+	c.offset_bottom = bottom
+	c.grow_horizontal = Control.GROW_DIRECTION_BEGIN if ax >= 1.0 else (Control.GROW_DIRECTION_BOTH if ax == 0.5 else Control.GROW_DIRECTION_END)
+	c.grow_vertical = Control.GROW_DIRECTION_BEGIN if ay >= 1.0 else Control.GROW_DIRECTION_END
+
+func _build_hud() -> void:
+	hud = CanvasLayer.new()
+	add_child(hud)
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = main.theme
+	hud.add_child(root)
+
+	# персонаж (сверху слева)
+	var pm := _panel()
+	pm.position = Vector2(12, 10)
+	pm.custom_minimum_size = Vector2(300, 0)
+	root.add_child(pm)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+	pm.add_child(vb)
+	lbl_me = Label.new()
+	lbl_me.add_theme_font_size_override("font_size", 17)
+	vb.add_child(lbl_me)
+	bar_hp = _bar(Color("c0392b"), 16)
+	bar_mp = _bar(Color("2e7fd9"), 12)
+	bar_exp = _bar(Color("d9b13e"), 8)
+	vb.add_child(bar_hp)
+	vb.add_child(bar_mp)
+	vb.add_child(bar_exp)
+
+	# цель (сверху по центру)
+	tgt_panel = _panel()
+	tgt_panel.custom_minimum_size = Vector2(260, 0)
+	root.add_child(tgt_panel)
+	var tv := VBoxContainer.new()
+	tgt_panel.add_child(tv)
+	lbl_tgt = Label.new()
+	tv.add_child(lbl_tgt)
+	bar_tgt = _bar(Color("c0392b"), 12)
+	tv.add_child(bar_tgt)
+	_put(tgt_panel, 0.5, 0.0, -130, 10, 130, 60)
+	tgt_panel.visible = false
+
+	# сеть и меню (сверху справа)
+	var tr := HBoxContainer.new()
+	tr.add_theme_constant_override("separation", 8)
+	root.add_child(tr)
+	lbl_net = Label.new()
+	lbl_net.add_theme_font_size_override("font_size", 14)
+	lbl_net.add_theme_color_override("font_color", C_DIM)
+	lbl_net.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl_net.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	lbl_net.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tr.add_child(lbl_net)
+	var mb := Button.new()
+	mb.text = "Меню"
+	mb.custom_minimum_size = Vector2(96, 44)
+	mb.pressed.connect(func(): menu_box.visible = not menu_box.visible)
+	tr.add_child(mb)
+	_put(tr, 1.0, 0.0, -312, 10, -12, 54)
+	tr.alignment = BoxContainer.ALIGNMENT_END
+
+	menu_box = _panel(0.92)
+	root.add_child(menu_box)
+	var mv := VBoxContainer.new()
+	mv.add_theme_constant_override("separation", 6)
+	menu_box.add_child(mv)
+	for it in [["Настройки", "settings"], ["Диагностика", "diag"], ["К выбору персонажа", "chars"], ["Выйти из игры", "logout"]]:
+		var b := Button.new()
+		b.text = it[0]
+		b.custom_minimum_size = Vector2(220, 46)
+		var key: String = it[1]
+		b.pressed.connect(func(): _menu(key))
+		mv.add_child(b)
+	_put(menu_box, 1.0, 0.0, -258, 64, -12, 280)
+	menu_box.visible = false
+
+	# чат (снизу слева)
+	var cp := _panel(0.55)
+	cp.custom_minimum_size = Vector2(430, 0)
+	root.add_child(cp)
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 4)
+	cp.add_child(cv)
+	chat_log = RichTextLabel.new()
+	chat_log.bbcode_enabled = true
+	chat_log.scroll_following = true
+	chat_log.fit_content = false
+	chat_log.custom_minimum_size = Vector2(0, 110)
+	chat_log.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chat_log.add_theme_font_size_override("normal_font_size", 14)
+	cv.add_child(chat_log)
+	chat_row = HBoxContainer.new()
+	chat_row.visible = false
+	cv.add_child(chat_row)
+	chat_chan = OptionButton.new()
+	for n in ["Обычный", "Крик", "Торговый"]:
+		chat_chan.add_item(n)
+	chat_row.add_child(chat_chan)
+	chat_edit = LineEdit.new()
+	chat_edit.placeholder_text = "Сообщение, /ник текст — личное"
+	chat_edit.max_length = 180
+	chat_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chat_edit.text_submitted.connect(_chat_submit)
+	chat_row.add_child(chat_edit)
+	var cb := Button.new()
+	cb.text = "Чат"
+	cb.custom_minimum_size = Vector2(70, 40)
+	cb.pressed.connect(_toggle_chat)
+	cv.add_child(cb)
+	_put(cp, 0.0, 1.0, 10, -196, 440, -10)
+
+	# кнопки боя (снизу справа)
+	var atk := Button.new()
+	atk.text = "Атака"
+	atk.custom_minimum_size = Vector2(130, 130)
+	atk.add_theme_font_size_override("font_size", 24)
+	atk.pressed.connect(do_attack)
+	root.add_child(atk)
+	_put(atk, 1.0, 1.0, -154, -154, -24, -24)
+	var stp := Button.new()
+	stp.text = "Стоп"
+	stp.custom_minimum_size = Vector2(100, 56)
+	stp.pressed.connect(func(): net.send_frame(0x18))
+	root.add_child(stp)
+	_put(stp, 1.0, 1.0, -264, -80, -164, -24)
+
+	# смерть
+	dead_box = ColorRect.new()
+	(dead_box as ColorRect).color = Color(0.4, 0, 0, 0.35)
+	dead_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dead_box.visible = false
+	root.add_child(dead_box)
+	var dc := CenterContainer.new()
+	dc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dead_box.add_child(dc)
+	var dp := _panel(0.9)
+	dc.add_child(dp)
+	var dv := VBoxContainer.new()
+	dv.add_theme_constant_override("separation", 10)
+	dp.add_child(dv)
+	var dl := Label.new()
+	dl.text = "Вы погибли"
+	dl.add_theme_font_size_override("font_size", 26)
+	dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dv.add_child(dl)
+	var db := Button.new()
+	db.text = "Вернуться в деревню"
+	db.custom_minimum_size = Vector2(280, 56)
+	db.pressed.connect(func(): net.send_frame(0x16))
+	dv.add_child(db)
+
+func _menu(key: String) -> void:
+	menu_box.visible = false
+	match key:
+		"settings": main.show_settings()
+		"diag": main.show_diag()
+		"chars": main.leave_to_chars()
+		"logout": main.logout()
+
+func _toggle_chat() -> void:
+	chat_row.visible = not chat_row.visible
+	if chat_row.visible:
+		chat_edit.grab_focus()
+
+func _chat_submit(text: String) -> void:
+	text = text.strip_edges()
+	chat_edit.text = ""
+	if text == "":
+		return
+	var w := NetS.W()
+	if text.begins_with("/"):
+		var sp := text.find(" ")
+		if sp > 1:
+			w.put_u8(3)
+			NetS.put_str(w, text.substr(sp + 1).strip_edges())
+			NetS.put_str(w, text.substr(1, sp - 1))
+			net.send_frame(0x13, w.data_array)
+			return
+	w.put_u8(chat_chan.selected)
+	NetS.put_str(w, text)
+	net.send_frame(0x13, w.data_array)
+
+func chat_add(ch: int, who: String, text: String) -> void:
+	var col := "#e9e4d4"
+	var tag := ""
+	match ch:
+		1:
+			col = "#ff8a5c"
+			tag = "[Крик] "
+		2:
+			col = "#e0b85c"
+			tag = "[Торг] "
+		3:
+			col = "#ff9be3"
+			tag = "[Лично] "
+		4:
+			col = "#ff9be3"
+			tag = "[Вы → %s] " % who
+		9:
+			col = "#7fd6c8"
+	var t := text.replace("[", "[lb]")
+	if ch == 4 or ch == 9 or who == "":
+		chat_log.append_text("[color=%s]%s%s[/color]\n" % [col, tag, t])
+	else:
+		chat_log.append_text("[color=%s]%s%s: %s[/color]\n" % [col, tag, who.replace("[", "[lb]"), t])
+
+# ---------------------------------------------------------------- пакеты
+func on_packet(op: int, r: StreamPeerBuffer) -> void:
+	match op:
+		0x06: _user_info(r)
+		0x10: _spawn(r)
+		0x11:
+			var id := r.get_32()
+			ents.erase(id)
+			if id == target_id:
+				_set_target(0)
+		0x12:
+			var id := r.get_32()
+			if ents.has(id):
+				var e: Dictionary = ents[id]
+				e.x = r.get_float(); e.y = r.get_float()
+				e.tx = r.get_float(); e.ty = r.get_float()
+				e.speed = r.get_float(); e.moving = true
+		0x1C:
+			var id := r.get_32()
+			if ents.has(id):
+				var e: Dictionary = ents[id]
+				e.x = r.get_float(); e.y = r.get_float(); e.moving = false
+		0x13:
+			var id := r.get_32()
+			if ents.has(id):
+				var e: Dictionary = ents[id]
+				e.hp = r.get_32(); e.maxhp = r.get_32()
+				if id == me_id:
+					info.hp = e.hp; info.maxhp = e.maxhp
+					info.mp = r.get_32(); info.maxmp = r.get_32()
+					_refresh_me()
+		0x14: _attack(r)
+		0x15:
+			var id := r.get_32()
+			if ents.has(id):
+				ents[id].dead = true
+				ents[id].hp = 0
+				ents[id].moving = false
+			if id == me_id:
+				dead = true
+				dead_box.visible = true
+			if id == target_id:
+				_set_target(0)
+		0x16:
+			var ch := r.get_u8()
+			r.get_32()
+			var who := NetS.read_str(r)
+			chat_add(ch, who, NetS.read_str(r))
+		0x17:
+			var tag := r.get_32()
+			r.get_64()
+			online = r.get_32()
+			if tag == ping_sent_at:
+				ping_ms = Time.get_ticks_msec() - ping_sent_at
+		0x18:
+			info.level = r.get_32()
+			info.exp = r.get_64(); info.exp_l = r.get_64(); info.exp_n = r.get_64()
+			info.sp = r.get_32()
+			var got := r.get_32()
+			if got > 0 and ents.has(me_id):
+				_float("+%d опыта" % got, Vector2(ents[me_id].x, ents[me_id].y - 52), Color("e0b85c"))
+			if ents.has(me_id):
+				ents[me_id].level = info.level
+			_refresh_me()
+		0x19: chat_add(9, "", NetS.read_str(r))
+		0x1A: _set_target(r.get_32())
+		0x1B:
+			var id := r.get_32()
+			if ents.has(id):
+				ents[id].x = r.get_float(); ents[id].y = r.get_float(); ents[id].moving = false
+				if id == me_id:
+					cam.position = Vector2(ents[id].x, ents[id].y)
+					cam.reset_smoothing()
+
+func _user_info(r: StreamPeerBuffer) -> void:
+	me_id = r.get_32()
+	info = {}
+	info.name = NetS.read_str(r)
+	info.race = r.get_u8(); info.cls = r.get_u8(); info.sex = r.get_u8()
+	info.level = r.get_32()
+	info.exp = r.get_64(); info.exp_l = r.get_64(); info.exp_n = r.get_64()
+	info.sp = r.get_32()
+	info.hp = r.get_32(); info.maxhp = r.get_32()
+	info.mp = r.get_32(); info.maxmp = r.get_32()
+	info.patk = r.get_float(); info.pdef = r.get_float(); info.matk = r.get_float(); info.mdef = r.get_float()
+	info.atkspd = r.get_32()
+	info.speed = r.get_float()
+	var x := r.get_float()
+	var y := r.get_float()
+	dead = false
+	dead_box.visible = false
+	ents[me_id] = {"id": me_id, "type": 0, "tpl": info.cls, "name": info.name, "x": x, "y": y, "tx": x, "ty": y,
+		"level": info.level, "hp": info.hp, "maxhp": info.maxhp, "speed": info.speed, "moving": false, "dead": false}
+	cam.position = Vector2(x, y)
+	cam.reset_smoothing()
+	_refresh_me()
+
+func _spawn(r: StreamPeerBuffer) -> void:
+	var id := r.get_32()
+	var e := {"id": id}
+	e.type = r.get_u8()
+	e.tpl = r.get_32()
+	e.name = NetS.read_str(r)
+	e.x = r.get_float(); e.y = r.get_float()
+	r.get_float()
+	e.level = r.get_32()
+	e.hp = r.get_32(); e.maxhp = r.get_32()
+	e.speed = r.get_float()
+	e.moving = r.get_u8() != 0
+	e.tx = r.get_float(); e.ty = r.get_float()
+	e.dead = r.get_u8() != 0
+	ents[id] = e
+	if id == me_id:
+		dead = e.dead
+
+func _attack(r: StreamPeerBuffer) -> void:
+	var who := r.get_32()
+	var whom := r.get_32()
+	var dmg := r.get_32()
+	var flag := r.get_u8()
+	if ents.has(whom):
+		var p := Vector2(ents[whom].x, ents[whom].y - 34)
+		var col := Color("ffffff")
+		var txt := str(dmg)
+		if flag == 1:
+			txt = "Промах"
+			col = C_DIM
+		elif flag == 2:
+			txt = "%d!" % dmg
+			col = Color("ffcf4a")
+		elif whom == me_id:
+			col = Color("ff6b6b")
+		_float(txt, p, col)
+	if ents.has(who):
+		ents[who].swing = 0.25
+
+func _float(t: String, p: Vector2, c: Color) -> void:
+	floats.append({"t": t, "p": p, "c": c, "a": 0.0})
+
+func _refresh_me() -> void:
+	if info.is_empty():
+		return
+	lbl_me.text = "%s  ур. %d\nЗдоровье %d/%d  Мана %d/%d" % [info.name, info.level, info.hp, info.maxhp, info.mp, info.maxmp]
+	bar_hp.max_value = max(1, info.maxhp)
+	bar_hp.value = info.hp
+	bar_mp.max_value = max(1, info.maxmp)
+	bar_mp.value = info.mp
+	var span := float(info.exp_n - info.exp_l)
+	bar_exp.max_value = max(1.0, span)
+	bar_exp.value = float(info.exp - info.exp_l)
+
+func _set_target(id: int) -> void:
+	target_id = id if ents.has(id) else 0
+	_refresh_target()
+
+func _refresh_target() -> void:
+	tgt_panel.visible = target_id != 0 and ents.has(target_id)
+	if tgt_panel.visible:
+		var e: Dictionary = ents[target_id]
+		lbl_tgt.text = "%s  ур. %d" % [e.name, e.level]
+		bar_tgt.max_value = max(1, e.maxhp)
+		bar_tgt.value = e.hp
+
+# ---------------------------------------------------------------- ввод
+func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		if dead or me_id == 0:
+			return
+		menu_box.visible = false
+		var p := get_global_mouse_position()
+		var best := 0
+		var bd := 34.0 * 1.0
+		for id in ents:
+			if id == me_id:
+				continue
+			var e: Dictionary = ents[id]
+			var d := Vector2(e.x, e.y - 8).distance_to(p)
+			if d < bd:
+				bd = d
+				best = id
+		if best != 0:
+			_set_target(best)
+			net.send_i32(0x11, best)
+			if ents[best].type == 1 and not ents[best].dead:
+				net.send_i32(0x12, best)
+		else:
+			p = p.clamp(Vector2.ZERO, Vector2(WORLD_SIZE, WORLD_SIZE))
+			marker = p
+			marker_t = 1.0
+			var w := NetS.W()
+			w.put_float(p.x)
+			w.put_float(p.y)
+			net.send_frame(0x10, w.data_array)
+
+func do_attack() -> void:
+	if dead or not ents.has(me_id):
+		return
+	var tid := target_id
+	if tid == 0 or not ents.has(tid) or ents[tid].dead or ents[tid].type != 1:
+		var me: Dictionary = ents[me_id]
+		var bd := 450.0
+		tid = 0
+		for id in ents:
+			var e: Dictionary = ents[id]
+			if e.type == 1 and not e.dead:
+				var d := Vector2(e.x - me.x, e.y - me.y).length()
+				if d < bd:
+					bd = d
+					tid = id
+		if tid == 0:
+			chat_add(9, "", "Рядом нет целей для атаки")
+			return
+		_set_target(tid)
+		net.send_i32(0x11, tid)
+	net.send_i32(0x12, tid)
+
+# ---------------------------------------------------------------- кадр
+func _process(delta: float) -> void:
+	for id in ents:
+		var e: Dictionary = ents[id]
+		if e.get("swing", 0.0) > 0.0:
+			e.swing -= delta
+		if e.moving and not e.dead:
+			var to := Vector2(e.tx - e.x, e.ty - e.y)
+			var step: float = e.speed * delta
+			if to.length() <= step:
+				e.x = e.tx
+				e.y = e.ty
+				e.moving = false
+			else:
+				var n := to.normalized() * step
+				e.x += n.x
+				e.y += n.y
+	if ents.has(me_id):
+		cam.position = Vector2(ents[me_id].x, ents[me_id].y)
+	var i := floats.size() - 1
+	while i >= 0:
+		floats[i].a += delta
+		floats[i].p.y -= 34.0 * delta
+		if floats[i].a > 1.1:
+			floats.remove_at(i)
+		i -= 1
+	if marker_t > 0.0:
+		marker_t -= delta * 1.6
+	ping_timer -= delta
+	if ping_timer <= 0.0:
+		ping_timer = 10.0
+		ping_sent_at = Time.get_ticks_msec()
+		net.send_i32(0x14, ping_sent_at)
+	lbl_net.text = "%d мс · онлайн %d" % [ping_ms, online] + (" · %d FPS" % Engine.get_frames_per_second() if main.cfg.get_value("ui", "fps", false) else "")
+	if target_id != 0:
+		if ents.has(target_id):
+			_refresh_target()
+		else:
+			_set_target(0)
+	queue_redraw()
+
+# ---------------------------------------------------------------- рисование
+func _draw() -> void:
+	var q: int = main.cfg.get_value("gfx", "quality", 1)
+	var font := ThemeDB.fallback_font
+	var c := cam.get_screen_center_position() if cam != null else VILLAGE
+	var half := Vector2(760, 440)
+	var lo := c - half
+	var hi := c + half
+	# земля
+	draw_rect(Rect2(0, 0, WORLD_SIZE, WORLD_SIZE), Color("1c2a22"))
+	draw_rect(Rect2(0, 0, WORLD_SIZE, WORLD_SIZE), Color("3b4f43"), false, 6.0)
+	var g := 200.0
+	var x0 := floorf(max(lo.x, 0.0) / g) * g
+	var y0 := floorf(max(lo.y, 0.0) / g) * g
+	var gx := x0
+	while gx <= min(hi.x, WORLD_SIZE):
+		draw_line(Vector2(gx, max(lo.y, 0.0)), Vector2(gx, min(hi.y, WORLD_SIZE)), Color(1, 1, 1, 0.035), 1.0)
+		gx += g
+	var gy := y0
+	while gy <= min(hi.y, WORLD_SIZE):
+		draw_line(Vector2(max(lo.x, 0.0), gy), Vector2(min(hi.x, WORLD_SIZE), gy), Color(1, 1, 1, 0.035), 1.0)
+		gy += g
+	# деревья и камни
+	if q >= 1:
+		var cs := 150.0
+		var cx0 := int(floorf(lo.x / cs))
+		var cx1 := int(floorf(hi.x / cs))
+		var cy0 := int(floorf(lo.y / cs))
+		var cy1 := int(floorf(hi.y / cs))
+		for cx in range(cx0, cx1 + 1):
+			for cy in range(cy0, cy1 + 1):
+				var h := hash(Vector2i(cx, cy))
+				if (h & 0xFF) > 40:
+					continue
+				var p := Vector2(cx * cs + float((h >> 8) & 0x7F) / 127.0 * cs, cy * cs + float((h >> 16) & 0x7F) / 127.0 * cs)
+				if p.x < 0 or p.y < 0 or p.x > WORLD_SIZE or p.y > WORLD_SIZE or p.distance_to(VILLAGE) < VILLAGE_R + 40.0:
+					continue
+				if (h >> 24) & 1 == 0:
+					draw_rect(Rect2(p.x - 3, p.y - 4, 6, 14), Color("4a3a2a"))
+					draw_circle(p + Vector2(0, -12), 16.0, Color("2d5a3a"))
+					draw_circle(p + Vector2(-6, -8), 10.0, Color("356b45"))
+				else:
+					draw_circle(p, 9.0, Color("56606b"))
+					draw_circle(p + Vector2(-2, -3), 5.0, Color("6b7682"))
+	# деревня
+	draw_circle(VILLAGE, VILLAGE_R, Color(0.86, 0.72, 0.36, 0.10))
+	draw_arc(VILLAGE, VILLAGE_R, 0, TAU, 96, Color(0.88, 0.72, 0.36, 0.55), 2.0)
+	draw_circle(VILLAGE, 26.0, Color("6b5b3a"))
+	draw_circle(VILLAGE, 14.0, Color("e0b85c"))
+	draw_string(font, VILLAGE + Vector2(-110, -VILLAGE_R + 24), "Деревня Рассвета", HORIZONTAL_ALIGNMENT_CENTER, 220, 18, Color(0.95, 0.85, 0.55, 0.85))
+	# метка движения
+	if marker_t > 0.0:
+		draw_arc(marker, 10.0 + (1.0 - marker_t) * 14.0, 0, TAU, 24, Color(0.45, 0.9, 0.8, marker_t), 2.0)
+	# существа
+	var list: Array = ents.values()
+	list.sort_custom(func(a, b): return a.y < b.y)
+	var my_lvl: int = info.get("level", 1)
+	for e in list:
+		var p := Vector2(e.x, e.y)
+		if p.x < lo.x - 60 or p.x > hi.x + 60 or p.y < lo.y - 60 or p.y > hi.y + 60:
+			continue
+		_draw_ent(e, p, font, q, my_lvl)
+	# плавающий текст
+	for f in floats:
+		var al := clampf(1.0 - f.a / 1.1, 0.0, 1.0)
+		draw_string(font, f.p + Vector2(-60, 0) + Vector2(1, 1), f.t, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, Color(0, 0, 0, al))
+		draw_string(font, f.p + Vector2(-60, 0), f.t, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, Color(f.c.r, f.c.g, f.c.b, al))
+
+func _draw_ent(e: Dictionary, p: Vector2, font: Font, q: int, my_lvl: int) -> void:
+	var is_me: bool = e.id == me_id
+	var mob: bool = e.type == 1
+	var r := 13.0
+	var body := Color("c9a05a")
+	if mob:
+		r = 11.0 + float(e.tpl) * 1.6
+		body = MOB_COLORS[(int(e.tpl) - 1) % MOB_COLORS.size()]
+	elif e.tpl == 1:
+		body = Color("5f8fe0")
+	else:
+		body = Color("c98a4a")
+	if e.dead:
+		body = body.darkened(0.6)
+	if q >= 1:
+		draw_set_transform(p + Vector2(0, r * 0.7), 0.0, Vector2(1.0, 0.4))
+		draw_circle(Vector2.ZERO, r * 1.1, Color(0, 0, 0, 0.35))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if e.id == target_id:
+		draw_arc(p, r + 7.0, 0, TAU, 32, Color("ffd24a"), 2.5)
+	if e.dead:
+		draw_set_transform(p, 0.0, Vector2(1.0, 0.45))
+		draw_circle(Vector2.ZERO, r, body)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	else:
+		var off := Vector2(0, -sin(Time.get_ticks_msec() / 90.0) * 1.5) if e.moving else Vector2.ZERO
+		draw_circle(p + off, r, body)
+		draw_circle(p + off + Vector2(0, -r * 0.55), r * 0.55, body.lightened(0.25))
+		if not mob:
+			if e.tpl == 1:
+				draw_line(p + off + Vector2(r + 3, -r), p + off + Vector2(r + 3, r), Color("9be3ff"), 3.0)
+				draw_circle(p + off + Vector2(r + 3, -r - 3), 4.0, Color("ffd24a"))
+			else:
+				draw_line(p + off + Vector2(r, 0), p + off + Vector2(r + 14, -8), Color("e6e6e6"), 3.0)
+		if e.get("swing", 0.0) > 0.0:
+			draw_arc(p, r + 14.0, -0.6, 0.6, 8, Color(1, 1, 1, 0.7), 3.0)
+	if is_me:
+		draw_arc(p, r + 3.0, 0, TAU, 28, Color(0.45, 0.9, 0.8, 0.9), 2.0)
+	# имя и полоска
+	var nm_col := Color.WHITE
+	if mob:
+		var d := int(e.level) - my_lvl
+		nm_col = Color("ff7b6b") if d >= 4 else (Color("ffd24a") if d >= 1 else (Color.WHITE if d >= -3 else Color("9aa5b8")))
+	elif is_me:
+		nm_col = Color("7fe0d0")
+	var label: String = "%s" % e.name if not mob else "%s (%d)" % [e.name, e.level]
+	if q >= 1 or e.id == target_id or is_me:
+		draw_string(font, p + Vector2(-80, -r - 16), label, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, Color(0, 0, 0, 0.8))
+		draw_string(font, p + Vector2(-80.5, -r - 16.5), label, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, nm_col)
+	if not e.dead and e.maxhp > 0 and (e.hp < e.maxhp or e.id == target_id):
+		var w := 36.0
+		var k := clampf(float(e.hp) / float(e.maxhp), 0.0, 1.0)
+		draw_rect(Rect2(p.x - w / 2.0, p.y - r - 9.0, w, 4.0), Color(0, 0, 0, 0.7))
+		draw_rect(Rect2(p.x - w / 2.0, p.y - r - 9.0, w * k, 4.0), Color("d9534f") if mob else Color("5cb85c"))
