@@ -52,6 +52,7 @@ var quest_lbl: Label
 var party_lbl: Label
 var party: Array = []
 var trade: Dictionary = {}
+var clan: Dictionary = {}
 
 var bar_hp: ProgressBar
 var bar_mp: ProgressBar
@@ -186,14 +187,14 @@ func _build_hud() -> void:
 	var mv := VBoxContainer.new()
 	mv.add_theme_constant_override("separation", 6)
 	menu_box.add_child(mv)
-	for it in [["Группа", "party"], ["Обмен", "trade"], ["Настройки", "settings"], ["Диагностика", "diag"], ["К выбору персонажа", "chars"], ["Выйти из игры", "logout"]]:
+	for it in [["Группа", "party"], ["Обмен", "trade"], ["Клан", "clan"], ["Настройки", "settings"], ["Диагностика", "diag"], ["К выбору персонажа", "chars"], ["Выйти из игры", "logout"]]:
 		var b := Button.new()
 		b.text = it[0]
 		b.custom_minimum_size = Vector2(220, 46)
 		var key: String = it[1]
 		b.pressed.connect(func(): _menu(key))
 		mv.add_child(b)
-	_put(menu_box, 1.0, 0.0, -258, 64, -12, 388)
+	_put(menu_box, 1.0, 0.0, -258, 64, -12, 442)
 	menu_box.visible = false
 
 	# чат (снизу слева)
@@ -316,6 +317,7 @@ func _menu(key: String) -> void:
 	match key:
 		"party": show_party()
 		"trade": show_trade()
+		"clan": show_clan()
 		"settings": main.show_settings()
 		"diag": main.show_diag()
 		"chars": main.leave_to_chars()
@@ -363,6 +365,9 @@ func chat_add(ch: int, who: String, text: String) -> void:
 		5:
 			col = "#8fe0a8"
 			tag = "[Группа] "
+		6:
+			col = "#7fc8ff"
+			tag = "[Клан] "
 		9:
 			col = "#7fd6c8"
 	var t := text.replace("[", "[lb]")
@@ -486,6 +491,15 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 					_close_modal()
 		0x29:
 			_trade_invite(NetS.read_str(r))
+		0x2A:
+			var d = JSON.parse_string(NetS.read_str(r))
+			if typeof(d) == TYPE_DICTIONARY:
+				clan = d
+				if open_kind == "clan":
+					show_clan()
+		0x2B:
+			var cn := NetS.read_str(r)
+			_clan_invite(cn, NetS.read_str(r))
 		0x24:
 			var sid := r.get_32()
 			cds[sid] = Time.get_ticks_msec() + r.get_32()
@@ -1127,6 +1141,67 @@ func show_quest() -> void:
 			w.put_u8(act)
 			net.send_frame(0x24, w.data_array), C_GOLD if st == 2 else C_TEXT)
 	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
+
+func _clan_send(act: int, body: String = "") -> void:
+	var w := NetS.W()
+	w.put_u8(act)
+	NetS.put_str(w, body)
+	net.send_frame(0x29, w.data_array)
+
+func _clan_invite(cname: String, from: String) -> void:
+	var vb: VBoxContainer = main.modal("Приглашение в клан")
+	vb.add_child(main.mk_label("%s приглашает вас в клан «%s». Члены клана получают бонус к опыту." % [from, cname], 18, C_TEXT, true))
+	vb.add_child(main.mk_btn("Вступить", func(): _clan_send(2); _close_modal(), 0, 56))
+	vb.add_child(main.mk_btn("Отказаться", func(): _clan_send(3); _close_modal(), 0, 52))
+
+func _name_input(vb: VBoxContainer, hint: String) -> LineEdit:
+	var le := LineEdit.new()
+	le.placeholder_text = hint
+	le.custom_minimum_size = Vector2(0, 50)
+	le.add_theme_font_size_override("font_size", 20)
+	vb.add_child(le)
+	return le
+
+func show_clan() -> void:
+	open_kind = "clan"
+	if int(clan.get("has", 0)) != 1:
+		var vb0: VBoxContainer = main.modal("Клан")
+		vb0.add_child(main.mk_label("Вы не в клане. Свой клан можно основать с 8 уровня за 5000 адены. Чем больше людей в клане, тем выше бонус к опыту. Или попросите предводителя пригласить вас.", 16, C_DIM, true))
+		var ne := _name_input(vb0, "Название клана")
+		vb0.add_child(main.mk_btn("Основать клан", func():
+			if ne.text.strip_edges() != "":
+				_clan_send(0, ne.text.strip_edges())
+				_close_modal(), 0, 52))
+		vb0.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
+		return
+	var lead := int(clan.get("leader", 0)) == 1
+	var vb: VBoxContainer = main.modal("Клан «%s»" % str(clan.get("name", "")))
+	var mems: Array = clan.get("members", [])
+	vb.add_child(main.mk_label("Уровень клана %d, бонус к опыту +%d%%. Игроков: %d из %d." % [int(clan.get("lvl", 1)), int(clan.get("bonus", 3)), mems.size(), int(clan.get("cap", 20))], 15, C_DIM, true))
+	var list := _list_box(vb, 250 if main.portrait else 200)
+	for m in mems:
+		var nm := str(m.name)
+		var sub := "ур. %d · %s" % [int(m.lvl), "в игре" if int(m.on) == 1 else "не в сети"]
+		var title := nm + ("  (предводитель)" if int(m.lead) == 1 else "")
+		if lead and int(m.lead) == 0:
+			_row(list, title, sub, "Исключить", func(): _clan_send(5, nm), C_TEXT)
+		else:
+			_row(list, title, sub, "", func(): pass, C_GOLD if int(m.lead) == 1 else C_TEXT)
+	if lead:
+		var ie := _name_input(vb, "Имя игрока для приглашения")
+		vb.add_child(main.mk_btn("Пригласить в клан", func():
+			if ie.text.strip_edges() != "":
+				_clan_send(1, ie.text.strip_edges())
+				ie.text = "", 0, 48))
+	var ce := _name_input(vb, "Сообщение клану")
+	vb.add_child(main.mk_btn("Написать клану", func():
+		if ce.text.strip_edges() != "":
+			_clan_send(6, ce.text.strip_edges())
+			ce.text = "", 0, 48))
+	vb.add_child(main.mk_btn("Выйти из клана", func(): _clan_send(4); _close_modal(), 0, 48))
+	if lead:
+		vb.add_child(main.mk_btn("Распустить клан", func(): _clan_send(8); _close_modal(), 0, 48))
+	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 48))
 
 func _trade_send(act: int, body: String = "") -> void:
 	var w := NetS.W()

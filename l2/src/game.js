@@ -88,6 +88,7 @@ function handle(s, buf) {
     case C.SELL: world.sell(s, r.i32(), r.i32()); break;
     case C.NPC: world.npcOpen(s, r.i32()); break;
     case C.QUEST: world.questAction(s, r.i32(), r.i32(), r.u8()); break;
+    case C.CLAN: { const act = r.u8(); world.clanAction(s, act, r.str(200)); break; }
     case C.TRADE: { const act = r.u8(); world.tradeAction(s, act, r.str(1500)); break; }
     case C.PROF: world.chooseProf(s, r.i32(), r.u8()); break;
     case C.PARTY: world.partyAction(s, r.u8(), r.str(24)); break;

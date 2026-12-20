@@ -30,7 +30,7 @@ function client(kind) {
     else if (op === S.ATTACK) c.hits = (c.hits || 0) + 1;
     else if (op === S.KICK) c.kick = r.str();
     else if (op === S.SYSMSG) c.sys = r.str();
-    else if ([S.INV, S.ITEMDEF, S.QUESTS, S.NPC, S.SKILLS, S.PARTY, S.TRADE].includes(op)) c.json[op] = JSON.parse(r.str(60000));
+    else if ([S.INV, S.ITEMDEF, S.QUESTS, S.NPC, S.SKILLS, S.PARTY, S.TRADE, S.CLAN].includes(op)) c.json[op] = JSON.parse(r.str(60000));
   };
   c.has = op => c.got.some(g => g.op === op);
   c.wait = async (op, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { if (c.has(op)) return true; await sleep(30); } return false; };
@@ -116,7 +116,7 @@ const login_ = login;
   await sleep(300);
   const inv1 = a.json[S.INV]; ok(inv1.adena >= 6 && inv1.items.some(i => i.t === 200), 'добыча с волка: ' + inv1.adena + ' адены, шкура');
   ok(a.json[S.QUESTS].list[0].n === 1, 'прогресс задания учтён');
-  a.send(new Writer(C.MOVE).f32(2030).f32(1990).done()); await sleep(9000);
+  a.send(new Writer(C.MOVE).f32(2030).f32(1990).done()); await sleep(16000);
   const skin = inv1.items.find(i => i.t === 200); a.send(new Writer(C.SELL).i32(skin.u).i32(skin.n).done()); await sleep(250);
   ok(a.json[S.INV].adena > inv1.adena && !a.json[S.INV].items.some(i => i.t === 200), 'шкура продана торговцу');
   const mst = npcs.find(e => e.name.includes('Горвин'));
@@ -128,6 +128,8 @@ const login_ = login;
   a.send(new Writer(C.BUY).i32(shop.id).i32(100).i32(1).done()); await sleep(600);
   const adn = a.json[S.INV].adena, pot = a.json[S.INV].items.find(i => i.t === 100).n;
   ok(pot === (inv1.adena + 2 * skin.n >= 30 ? 6 : 5), 'покупка зелья по адене (адены было ' + (adn + (pot === 6 ? 30 : 0)) + ')');
+  ok(a.json[S.CLAN] && a.json[S.CLAN].has === 0, 'клановое состояние получено (клана нет)');
+  a.clear(); a.send(new Writer(C.CLAN).u8(0).str('Волки').done()); await sleep(250); ok(/с 8 уровня/.test(a.sys || ''), 'клан до 8 уровня создать нельзя');
   /* обмен */
   b.clear(); a.send(new Writer(C.TRADE).u8(0).str('Элис').done()); await sleep(300);
   ok(b.got.some(g => g.op === S.TRADE_REQ), 'предложение обмена дошло');

@@ -53,12 +53,13 @@ class World {
     sess.send(this.userInfo(e));
     this.sendAll(sess);
     this.refreshView(sess);
+    this.clanLogin(sess);
     this.sysmsg(sess, 'Добро пожаловать в «' + cfg.serverName + '». Множитель опыта: x' + cfg.rates.xp);
     return e;
   }
   leave(sess) {
     const e = sess.ent; if (!e) return;
-    this.persist(e); if (e.party) this.partyLeave(e); if (e.trade) this.tradeEnd(e.trade, 'Игрок вышел, обмен отменён.');
+    this.persist(e); if (e.party) this.partyLeave(e); if (e.trade) this.tradeEnd(e.trade, 'Игрок вышел, обмен отменён.'); const lc = this.clanOf(e); if (lc) setImmediate(() => this.clanPush(lc));
     this.ents.delete(e.id); this.players.delete(e.id); this.byName.delete(e.name.toLowerCase());
     for (const s of this.players.values()) if (s.known.delete(e.id)) s.send(new Writer(S.DESPAWN).i32(e.id).done());
     sess.ent = null;
@@ -158,7 +159,7 @@ class World {
   }
   giveExp(p, m, share) {
     const diff = p.level - m.level, k = diff > 8 ? 0.1 : diff > 5 ? 0.4 : diff > 3 ? 0.75 : 1;
-    const gain = Math.floor(m.exp * k * cfg.rates.xp * (share || 1));
+    const gain = Math.floor(m.exp * k * cfg.rates.xp * (share || 1) * this.clanBonus(p));
     this.addExp(p, gain);
   }
   addExp(p, gain) {
@@ -232,5 +233,5 @@ class World {
   }
   online() { return this.players.size; }
 }
-require('./play')(World); require('./party')(World); require('./trade')(World);
+require('./play')(World); require('./party')(World); require('./trade')(World); require('./clan')(World);
 module.exports = { World };

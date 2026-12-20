@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const cfg = require('./config');
 fs.mkdirSync(cfg.dataDir, { recursive: true });
 const FILE = path.join(cfg.dataDir, 'db.json');
-let db = { nextCharId: 1, accounts: {}, chars: {} };
+let db = { nextCharId: 1, nextClanId: 1, accounts: {}, chars: {}, clans: {} };
 try { db = Object.assign(db, JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch (e) { /* первый запуск */ }
 let dirty = false;
 const save = () => { dirty = true; };
@@ -34,4 +34,5 @@ const charById = id => db.chars[id] || null;
 const nameTaken = name => Object.values(db.chars).some(c => c.name.toLowerCase() === name.toLowerCase());
 function addChar(login, c) { const a = db.accounts[login]; c.id = db.nextCharId++; c.account = login; db.chars[c.id] = c; a.chars.push(c.id); save(); return c; }
 function delChar(login, id) { const a = db.accounts[login]; if (!a || !a.chars.includes(id)) return false; a.chars = a.chars.filter(x => x !== id); delete db.chars[id]; save(); return true; }
-module.exports = { register, checkLogin, account, charsOf, charById, nameTaken, addChar, delChar, save, flush, okName, counts: () => ({ accounts: Object.keys(db.accounts).length, chars: Object.keys(db.chars).length }) };
+const raw = () => db;
+module.exports = { raw, register, checkLogin, account, charsOf, charById, nameTaken, addChar, delChar, save, flush, okName, counts: () => ({ accounts: Object.keys(db.accounts).length, chars: Object.keys(db.chars).length }) };
