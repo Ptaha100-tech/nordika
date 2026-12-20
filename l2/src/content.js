@@ -3,36 +3,58 @@
 
 // слоты: 0 оружие, 1 доспех, 2 шлем, 3 сапоги
 const SLOTS = ['Оружие', 'Доспех', 'Шлем', 'Сапоги'];
-const GRADES = { 0: 'Без ранга', 1: 'D' };
+const GRADES = { 0: 'Без ранга', 1: 'D', 2: 'C' };
 const ITEMS = {
-  // оружие воина
-  1: { name: 'Ржавый меч', slot: 0, lvl: 1, patk: 6, price: 40, cls: 0 },
-  3: { name: 'Бронзовый меч', slot: 0, lvl: 5, patk: 14, price: 600, cls: 0, grade: 1 },
-  4: { name: 'Железный меч', slot: 0, lvl: 10, patk: 26, price: 3200, cls: 0, grade: 1 },
-  5: { name: 'Стальной клинок', slot: 0, lvl: 15, patk: 42, price: 9500, cls: 0, grade: 1 },
-  // оружие мага
+  // оружие воина (физическая атака)
+  1: { name: 'Ржавый меч', slot: 0, lvl: 1, patk: 8, price: 40, cls: 0 },
+  3: { name: 'Бронзовый меч', slot: 0, lvl: 5, patk: 20, price: 600, cls: 0, grade: 1 },
+  4: { name: 'Железный меч', slot: 0, lvl: 10, patk: 38, price: 3200, cls: 0, grade: 1 },
+  5: { name: 'Стальной клинок', slot: 0, lvl: 15, patk: 60, price: 9500, cls: 0, grade: 1 },
+  13: { name: 'Клинок бури', slot: 0, lvl: 20, patk: 88, price: 22000, cls: 0, grade: 2 },
+  14: { name: 'Меч грома', slot: 0, lvl: 25, patk: 120, price: 46000, cls: 0, grade: 2 },
+  15: { name: 'Кровавый палаш', slot: 0, lvl: 30, patk: 158, price: 88000, cls: 0, grade: 2 },
+  16: { name: 'Рассветный меч', slot: 0, lvl: 35, patk: 200, price: 150000, cls: 0, grade: 2 },
+  // оружие мага (магическая атака)
   2: { name: 'Посох новичка', slot: 0, lvl: 1, matk: 8, price: 40, cls: 1 },
-  6: { name: 'Посох ученика', slot: 0, lvl: 5, matk: 16, price: 600, cls: 1, grade: 1 },
-  7: { name: 'Посох адепта', slot: 0, lvl: 10, matk: 30, price: 3200, cls: 1, grade: 1 },
-  8: { name: 'Посох мудреца', slot: 0, lvl: 15, matk: 48, price: 9500, cls: 1, grade: 1 },
+  6: { name: 'Посох ученика', slot: 0, lvl: 5, matk: 15, price: 600, cls: 1, grade: 1 },
+  7: { name: 'Посох адепта', slot: 0, lvl: 10, matk: 27, price: 3200, cls: 1, grade: 1 },
+  8: { name: 'Посох мудреца', slot: 0, lvl: 15, matk: 42, price: 9500, cls: 1, grade: 1 },
+  90: { name: 'Посох бури', slot: 0, lvl: 20, matk: 62, price: 22000, cls: 1, grade: 2 },
+  91: { name: 'Посох грома', slot: 0, lvl: 25, matk: 85, price: 46000, cls: 1, grade: 2 },
+  92: { name: 'Посох вьюги', slot: 0, lvl: 30, matk: 112, price: 88000, cls: 1, grade: 2 },
+  93: { name: 'Посох рассвета', slot: 0, lvl: 35, matk: 142, price: 150000, cls: 1, grade: 2 },
   // доспехи
   10: { name: 'Кожаная куртка', slot: 1, lvl: 1, pdef: 6, mdef: 3, price: 60 },
   11: { name: 'Кольчуга', slot: 1, lvl: 8, pdef: 16, mdef: 7, price: 1500, grade: 1 },
   12: { name: 'Латный доспех', slot: 1, lvl: 14, pdef: 32, mdef: 14, price: 7000, grade: 1 },
+  40: { name: 'Закалённая кираса', slot: 1, lvl: 20, pdef: 52, mdef: 24, price: 18000, grade: 2 },
+  41: { name: 'Кираса стражи', slot: 1, lvl: 26, pdef: 74, mdef: 34, price: 42000, grade: 2 },
+  42: { name: 'Доспех ярла', slot: 1, lvl: 32, pdef: 98, mdef: 46, price: 90000, grade: 2 },
   20: { name: 'Кожаный шлем', slot: 2, lvl: 3, pdef: 3, mdef: 1, price: 150 },
   21: { name: 'Стальной шлем', slot: 2, lvl: 12, pdef: 9, mdef: 4, price: 2600, grade: 1 },
+  50: { name: 'Шлем стражи', slot: 2, lvl: 22, pdef: 20, mdef: 9, price: 14000, grade: 2 },
+  51: { name: 'Шлем ярла', slot: 2, lvl: 32, pdef: 34, mdef: 15, price: 60000, grade: 2 },
   30: { name: 'Кожаные сапоги', slot: 3, lvl: 3, pdef: 2, mdef: 1, price: 150 },
   31: { name: 'Стальные сапоги', slot: 3, lvl: 12, pdef: 7, mdef: 3, price: 2400, grade: 1 },
+  60: { name: 'Сапоги стражи', slot: 3, lvl: 22, pdef: 16, mdef: 7, price: 13000, grade: 2 },
+  61: { name: 'Сапоги ярла', slot: 3, lvl: 32, pdef: 28, mdef: 12, price: 56000, grade: 2 },
   // расходуемые
   100: { name: 'Малое зелье здоровья', use: { hp: 80 }, price: 30 },
   101: { name: 'Зелье здоровья', use: { hp: 250 }, price: 90 },
+  103: { name: 'Большое зелье здоровья', use: { hp: 700 }, price: 260 },
   102: { name: 'Малое зелье маны', use: { mp: 60 }, price: 40 },
+  104: { name: 'Большое зелье маны', use: { mp: 200 }, price: 130 },
   // трофеи (продаются торговцу)
   200: { name: 'Волчья шкура', price: 8, junk: true },
   201: { name: 'Крысиный хвост', price: 15, junk: true },
   202: { name: 'Старая кость', price: 40, junk: true },
   203: { name: 'Осколок камня', price: 90, junk: true },
-  204: { name: 'Клык тролля', price: 220, junk: true }
+  204: { name: 'Клык тролля', price: 220, junk: true },
+  205: { name: 'Ледяной клык', price: 420, junk: true },
+  206: { name: 'Рог огра', price: 700, junk: true },
+  207: { name: 'Искра бури', price: 1100, junk: true },
+  208: { name: 'Тёмный кристалл', price: 1700, junk: true },
+  209: { name: 'Сердце великана', price: 2600, junk: true }
 };
 const SELL_K = 0.3;
 
@@ -42,7 +64,12 @@ const DROPS = {
   2: { adena: [18, 40], items: [[201, 0.55, 1, 1], [20, 0.04, 1, 1], [30, 0.04, 1, 1], [102, 0.07, 1, 1]] },
   3: { adena: [45, 100], items: [[202, 0.55, 1, 2], [3, 0.03, 1, 1], [6, 0.03, 1, 1], [101, 0.08, 1, 1], [11, 0.025, 1, 1]] },
   4: { adena: [110, 240], items: [[203, 0.55, 1, 2], [4, 0.025, 1, 1], [7, 0.025, 1, 1], [21, 0.03, 1, 1], [31, 0.03, 1, 1], [101, 0.1, 1, 2]] },
-  5: { adena: [260, 560], items: [[204, 0.55, 1, 2], [5, 0.02, 1, 1], [8, 0.02, 1, 1], [12, 0.02, 1, 1], [101, 0.15, 1, 3]] }
+  5: { adena: [260, 560], items: [[204, 0.55, 1, 2], [5, 0.02, 1, 1], [8, 0.02, 1, 1], [12, 0.02, 1, 1], [101, 0.15, 1, 3]] },
+  6: { adena: [120, 280], items: [[205, 0.55, 1, 2], [13, 0.02, 1, 1], [90, 0.02, 1, 1], [40, 0.02, 1, 1], [103, 0.06, 1, 1]] },
+  7: { adena: [180, 420], items: [[206, 0.55, 1, 2], [14, 0.018, 1, 1], [91, 0.018, 1, 1], [50, 0.025, 1, 1], [60, 0.025, 1, 1], [103, 0.07, 1, 1]] },
+  8: { adena: [260, 600], items: [[207, 0.55, 1, 2], [41, 0.02, 1, 1], [15, 0.015, 1, 1], [92, 0.015, 1, 1], [104, 0.07, 1, 1], [103, 0.08, 1, 2]] },
+  9: { adena: [380, 880], items: [[208, 0.55, 1, 2], [15, 0.018, 1, 1], [92, 0.018, 1, 1], [51, 0.02, 1, 1], [61, 0.02, 1, 1], [103, 0.1, 1, 2]] },
+  10: { adena: [520, 1200], items: [[209, 0.55, 1, 2], [16, 0.015, 1, 1], [93, 0.015, 1, 1], [42, 0.018, 1, 1], [103, 0.14, 1, 3]] }
 };
 const RATE_ADENA = 3, RATE_DROP = 2;
 
@@ -51,24 +78,42 @@ const SKILLS = [
   { id: 1, cls: 0, name: 'Мощный удар', lvl: 1, mp: 8, cd: 6000, kind: 'dmg', mult: 2.2, range: 50, desc: 'Сильный удар по цели, урон ×2,2.' },
   { id: 2, cls: 0, name: 'Боевой клич', lvl: 5, mp: 15, cd: 60000, kind: 'buff', dur: 30000, patk: 1.25, desc: 'Физическая атака +25% на 30 секунд.' },
   { id: 3, cls: 0, name: 'Смертельный удар', lvl: 10, mp: 20, cd: 12000, kind: 'dmg', mult: 3.6, range: 50, desc: 'Тяжёлый удар, урон ×3,6.' },
-  { id: 11, cls: 1, name: 'Ветряной удар', lvl: 1, mp: 10, cd: 3000, kind: 'dmg', magic: true, mult: 2.0, range: 600, desc: 'Магический удар издалека, урон ×2.' },
-  { id: 12, cls: 1, name: 'Ледяная стрела', lvl: 5, mp: 18, cd: 6000, kind: 'dmg', magic: true, mult: 3.2, range: 600, desc: 'Ледяной снаряд, урон ×3,2.' },
+  { id: 4, cls: 0, name: 'Вихрь клинков', lvl: 20, mp: 40, cd: 14000, kind: 'dmg', mult: 5.2, range: 50, desc: 'Серия ударов, урон ×5,2.' },
+  { id: 5, cls: 0, name: 'Удар титана', lvl: 30, mp: 60, cd: 18000, kind: 'dmg', mult: 7.5, range: 50, desc: 'Сокрушительный удар, урон ×7,5.' },
+  { id: 11, cls: 1, name: 'Ветряной удар', lvl: 1, mp: 10, cd: 3000, kind: 'dmg', magic: true, mult: 1.7, range: 600, desc: 'Магический удар издалека, урон ×1,7.' },
+  { id: 12, cls: 1, name: 'Ледяная стрела', lvl: 5, mp: 18, cd: 6000, kind: 'dmg', magic: true, mult: 2.7, range: 600, desc: 'Ледяной снаряд, урон ×2,7.' },
   { id: 14, cls: 1, name: 'Лечение', lvl: 8, mp: 25, cd: 15000, kind: 'heal', heal: 0.35, desc: 'Восстанавливает 35% здоровья.' },
-  { id: 13, cls: 1, name: 'Огненный шар', lvl: 10, mp: 32, cd: 10000, kind: 'dmg', magic: true, mult: 5.0, range: 600, desc: 'Огненный шар, урон ×5.' }
+  { id: 13, cls: 1, name: 'Огненный шар', lvl: 10, mp: 32, cd: 10000, kind: 'dmg', magic: true, mult: 4.2, range: 600, desc: 'Огненный шар, урон ×4,2.' },
+  { id: 15, cls: 1, name: 'Молния', lvl: 20, mp: 50, cd: 12000, kind: 'dmg', magic: true, mult: 6.3, range: 600, desc: 'Удар молнии, урон ×6,3.' },
+  { id: 16, cls: 1, name: 'Ледяная буря', lvl: 30, mp: 70, cd: 16000, kind: 'dmg', magic: true, mult: 9.2, range: 600, desc: 'Ледяная буря, урон ×9,2.' }
 ];
 
-// жители деревни
+// жители (tpl: 1 и 4 торговцы, 2 и 5 старосты с заданиями, 3 и 6 проводники между селениями)
+const TOWNS = [
+  { id: 1, name: 'Деревня Рассвета', x: 2000, y: 2000, r: 220, lvl: 1 },
+  { id: 2, name: 'Грозовой Перевал', x: 4900, y: 2000, r: 220, lvl: 15 }
+];
+const TP_PRICE = 400;
 const NPCS = [
   { tpl: 1, name: 'Торговец Борис', kind: 'shop', x: 2075, y: 1935, stock: [100, 101, 102, 3, 6, 11, 20, 30] },
-  { tpl: 2, name: 'Староста Ивар', kind: 'quest', x: 1925, y: 1935 }
+  { tpl: 2, name: 'Староста Ивар', kind: 'quest', x: 1925, y: 1935, town: 1 },
+  { tpl: 3, name: 'Проводник Орвин', kind: 'tp', x: 2000, y: 2085, town: 1 },
+  { tpl: 4, name: 'Торговка Хильда', kind: 'shop', x: 4975, y: 1935, stock: [101, 103, 102, 104, 13, 90, 40, 50, 60] },
+  { tpl: 5, name: 'Старейшина Грим', kind: 'quest', x: 4825, y: 1935, town: 2 },
+  { tpl: 6, name: 'Проводник Лидия', kind: 'tp', x: 4900, y: 2085, town: 2 }
 ];
 
-// задания (выдаёт староста)
+// задания: награда опытом считается от числа убитых монстров (k), см. play.js
 const QUESTS = [
-  { id: 1, name: 'Охота на волков', mob: 1, need: 6, lvl: 1, prev: 0, text: 'Волки подходят к самой деревне. Убей шестерых, и я заплачу.', exp: 150, adena: 120, items: [[100, 3]] },
-  { id: 2, name: 'Крысиная напасть', mob: 2, need: 8, lvl: 3, prev: 1, text: 'Болотные крысы портят запасы. Избавь нас от восьми.', exp: 700, adena: 350, items: [[102, 3]] },
-  { id: 3, name: 'Тревога на границе', mob: 3, need: 8, lvl: 6, prev: 2, text: 'Костяные стрелки обстреливают дозорных. Нужно убить восьмерых.', exp: 3000, adena: 900, items: [[101, 3]] },
-  { id: 4, name: 'Каменные гоблины', mob: 4, need: 10, lvl: 10, prev: 3, text: 'Гоблины вышли из пещер. Десять голов, и дорога будет свободна.', exp: 10000, adena: 2600, byCls: [4, 7] },
-  { id: 5, name: 'Хозяин пещер', mob: 5, need: 6, lvl: 15, prev: 4, text: 'Пещерные тролли самые опасные. Справишься с шестью, станешь героем деревни.', exp: 32000, adena: 9000, byCls: [5, 8] }
+  { id: 1, giver: 2, name: 'Охота на волков', mob: 1, need: 6, lvl: 1, prev: 0, text: 'Волки подходят к самой деревне. Убей шестерых, и я заплачу.', k: 1.2, adena: 120, items: [[100, 3]] },
+  { id: 2, giver: 2, name: 'Крысиная напасть', mob: 2, need: 8, lvl: 3, prev: 1, text: 'Болотные крысы портят запасы. Избавь нас от восьми.', k: 1.2, adena: 350, items: [[102, 3]] },
+  { id: 3, giver: 2, name: 'Тревога на границе', mob: 3, need: 8, lvl: 6, prev: 2, text: 'Костяные стрелки обстреливают дозорных. Нужно убить восьмерых.', k: 1.2, adena: 900, items: [[101, 3]] },
+  { id: 4, giver: 2, name: 'Каменные гоблины', mob: 4, need: 10, lvl: 10, prev: 3, text: 'Гоблины вышли из пещер. Десять голов, и дорога будет свободна.', k: 1.2, adena: 2600, byCls: [4, 7] },
+  { id: 5, giver: 2, name: 'Хозяин пещер', mob: 5, need: 6, lvl: 15, prev: 4, text: 'Пещерные тролли самые опасные. Справишься с шестью, станешь героем деревни. Потом ступай в Грозовой Перевал.', k: 1.4, adena: 9000, byCls: [5, 8] },
+  { id: 6, giver: 5, name: 'Ледяные клыки', mob: 6, need: 10, lvl: 18, prev: 5, text: 'Ледяные волки воют у самых ворот. Десяти хватит, чтобы они отступили.', k: 1.2, adena: 6000, items: [[103, 3]] },
+  { id: 7, giver: 5, name: 'Горные огры', mob: 7, need: 12, lvl: 22, prev: 6, text: 'Огры грабят караваны. Принеси весть о двенадцати поверженных.', k: 1.2, adena: 11000, items: [[104, 3]] },
+  { id: 8, giver: 5, name: 'Гнев бури', mob: 8, need: 12, lvl: 26, prev: 7, text: 'Грозовые элементали рвутся в долину. Развей двенадцать.', k: 1.2, adena: 20000, items: [[103, 5]], byCls: [14, 91] },
+  { id: 9, giver: 5, name: 'Тёмные маги', mob: 9, need: 14, lvl: 30, prev: 8, text: 'Тёмные маги готовят ритуал. Остановите четырнадцать из них.', k: 1.2, adena: 38000, items: [[103, 5]] },
+  { id: 10, giver: 5, name: 'Сердце гор', mob: 10, need: 10, lvl: 34, prev: 9, text: 'Ледяные великаны спустились с вершин. Победишь десять, и твоё имя запомнят.', k: 1.4, adena: 70000, byCls: [16, 93] }
 ];
-module.exports = { SLOTS, GRADES, ITEMS, SELL_K, DROPS, RATE_ADENA, RATE_DROP, SKILLS, NPCS, QUESTS };
+module.exports = { SLOTS, GRADES, ITEMS, SELL_K, DROPS, RATE_ADENA, RATE_DROP, SKILLS, TOWNS, TP_PRICE, NPCS, QUESTS };

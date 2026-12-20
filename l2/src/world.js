@@ -98,7 +98,8 @@ class World {
   restart(sess) {
     const e = sess.ent; if (!e || !e.dead) return;
     e.dead = false; e.hp = Math.ceil(e.maxHp * 0.5); e.mp = Math.ceil(e.maxMp * 0.5); e.target = 0; e.auto = false; e.moving = false;
-    e.x = D.WORLD.spawn.x + (Math.random() * 100 - 50); e.y = D.WORLD.spawn.y + (Math.random() * 100 - 50); e.dx = e.x; e.dy = e.y;
+    const tw = D.nearestTown(e);
+    e.x = tw.x + (Math.random() * 100 - 50); e.y = tw.y + (Math.random() * 100 - 50); e.dx = e.x; e.dy = e.y;
     sess.send(new Writer(S.TELEPORT).i32(e.id).f32(e.x).f32(e.y).done());
     sess.send(this.userInfo(e)); this.refreshView(sess); this.tell(e, this.statusPacket(e));
   }
@@ -193,7 +194,7 @@ class World {
     if (t && (t.dead || t.type !== 0)) { t = null; e.target = 0; }
     if (!t && e.aggro) {
       for (const s of this.players.values()) {
-        const p = s.ent; if (p.dead || dist(p, e) > e.aggro || dist(p, D.WORLD.spawn) < D.WORLD.safeR || p.level - e.level > 8) continue;
+        const p = s.ent; if (p.dead || dist(p, e) > e.aggro || D.inSafe(p) || p.level - e.level > 8) continue;
         e.target = p.id; t = p; break;
       }
     }

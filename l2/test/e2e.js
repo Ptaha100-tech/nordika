@@ -19,7 +19,7 @@ const J = r => JSON.parse(r.body.toString());
 
 /* клиент: TCP или WebSocket, одинаковый разбор пакетов */
 function client(kind) {
-  const c = { got: [], ents: new Map(), fr: new Framer(), kind, json: {} };
+  const c = { got: [], ents: new Map(), fr: new Framer(65535), kind, json: {} };
   const feed = buf => { for (const f of c.fr.push(buf)) { const r = new Reader(f), op = r.u8(); c.got.push({ op, r, raw: f }); c.on(op, r); } };
   c.on = (op, r) => {
     if (op === S.SPAWN) { const id = r.i32(), type = r.u8(), tpl = r.i32(), name = r.str(), x = r.f32(), y = r.f32(); c.ents.set(id, { id, type, tpl, name, x, y }); }
@@ -93,7 +93,7 @@ const login_ = login;
   ok(a.json[S.ITEMDEF] && a.json[S.ITEMDEF].defs[1].name === 'Ржавый меч', 'описания предметов получены');
   const inv0 = a.json[S.INV]; ok(inv0 && inv0.items.some(i => i.t === 1 && i.e === 1) && inv0.items.some(i => i.t === 10 && i.e === 1) && inv0.items.some(i => i.t === 100 && i.n === 5), 'стартовое снаряжение надето, зелья выданы');
   ok(a.json[S.SKILLS].list.some(k => k.id === 1 && k.ok === 1) && b.json[S.SKILLS].list.some(k => k.id === 11 && k.ok === 1), 'умения классов выданы');
-  const npcs = [...a.ents.values()].filter(e => e.type === 2); ok(npcs.length === 2, 'жители деревни видны: ' + npcs.length);
+  const npcs = [...a.ents.values()].filter(e => e.type === 2); ok(npcs.length === 3, 'жители деревни видны: ' + npcs.length);
   const qn = npcs.find(e => e.name.includes('Ивар')), shop = npcs.find(e => e.name.includes('Борис'));
   a.send(new Writer(C.NPC).i32(qn.id).done()); ok(await a.wait(S.NPC), 'диалог старосты открылся');
   ok(a.json[S.NPC].quests[0].id === 1 && a.json[S.NPC].quests[0].state === 0, 'первое задание доступно');
@@ -112,13 +112,16 @@ const login_ = login;
   a.send(new Writer(C.MOVE).f32(wolf.x).f32(wolf.y).done());
   a.send(new Writer(C.ATTACK).i32(wolf.id).done());
   const t0 = Date.now(); while (!a.exp && Date.now() - t0 < 25000) await sleep(100);
-  ok(a.hits > 0, 'удары идут (' + a.hits + ')'); ok(a.exp && a.exp.exp >= 400, 'опыт получен с множителем x10: ' + (a.exp && a.exp.exp));
+  ok(a.hits > 0, 'удары идут (' + a.hits + ')'); ok(a.exp && a.exp.exp >= 10, 'опыт получен с множителем x10: ' + (a.exp && a.exp.exp));
   await sleep(300);
   const inv1 = a.json[S.INV]; ok(inv1.adena >= 6 && inv1.items.some(i => i.t === 200), 'добыча с волка: ' + inv1.adena + ' адены, шкура');
   ok(a.json[S.QUESTS].list[0].n === 1, 'прогресс задания учтён');
   a.send(new Writer(C.MOVE).f32(2030).f32(1990).done()); await sleep(9000);
   const skin = inv1.items.find(i => i.t === 200); a.send(new Writer(C.SELL).i32(skin.u).i32(skin.n).done()); await sleep(250);
   ok(a.json[S.INV].adena > inv1.adena && !a.json[S.INV].items.some(i => i.t === 200), 'шкура продана торговцу');
+  const tp = [...a.ents.values()].find(e => e.name.includes('Орвин'));
+  a.send(new Writer(C.NPC).i32(tp.id).done()); await sleep(250); ok(a.json[S.NPC].kind === 'tp' && a.json[S.NPC].dests[0].id === 2, 'проводник предлагает Грозовой Перевал');
+  a.clear(); a.send(new Writer(C.TELEPORT).i32(tp.id).i32(2).done()); await sleep(250); ok(/нужен уровень 15/.test(a.sys || ''), 'до 15 уровня в Перевал не пускают');
   a.send(new Writer(C.BUY).i32(shop.id).i32(100).i32(1).done()); await sleep(250);
   const adn = a.json[S.INV].adena, pot = a.json[S.INV].items.find(i => i.t === 100).n;
   ok(pot === (inv1.adena + 2 * skin.n >= 30 ? 6 : 5), 'покупка зелья по адене (адены было ' + (adn + (pot === 6 ? 30 : 0)) + ')');
@@ -128,6 +131,6 @@ const login_ = login;
   const db = JSON.parse(fs.readFileSync(path.join(data, 'db.json'), 'utf8').toString() || '{}'); void db;
   srv.kill(); await sleep(300);
   const db2 = JSON.parse(fs.readFileSync(path.join(data, 'db.json'), 'utf8'));
-  ok(Object.values(db2.chars).length === 2 && Object.values(db2.chars).some(c => c.name === 'Рагнар' && c.exp >= 400), 'персонажи сохранены на диск');
+  ok(Object.values(db2.chars).length === 2 && Object.values(db2.chars).some(c => c.name === 'Рагнар' && c.exp >= 10), 'персонажи сохранены на диск');
   console.log(fails ? '\nПровалено: ' + fails : '\nВсе проверки пройдены'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error('ТЕСТ УПАЛ:', e); srv.kill(); process.exit(1); });

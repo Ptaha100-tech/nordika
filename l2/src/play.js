@@ -4,6 +4,7 @@ const { Writer, S } = require('./proto');
 const D = require('./data');
 const X = require('./content');
 const store = require('./store');
+const cfg = require('./config');
 
 const CAP = 60, NPC_R = 260;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -95,7 +96,23 @@ module.exports = function install(World) {
       const n = this.nearNpc(sess, id); if (!n) return;
       if (n.npc.kind === 'shop') {
         sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'shop', stock: n.npc.stock.map(t => ({ t, price: X.ITEMS[t].price })), sellk: X.SELL_K }));
-      } else sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'quest', quests: this.questOffers(e.char, e.level) }));
+      } else if (n.npc.kind === 'tp') {
+        sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'tp', price: X.TP_PRICE, dests: X.TOWNS.filter(t => t.id !== n.npc.town).map(t => ({ id: t.id, name: t.name, lvl: t.lvl })) }));
+      } else sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'quest', quests: this.questOffers(e.char, e.level, n.npc.tpl) }));
+    },
+    teleport(sess, npcId, townId) {
+      const e = sess.ent; if (!e || e.dead) return;
+      const n = this.nearNpc(sess, npcId, 'tp'); if (!n) return;
+      const t = X.TOWNS.find(x => x.id === townId); if (!t || t.id === n.npc.town) return;
+      if (e.level < t.lvl) return this.sysmsg(sess, 'Для этого селения нужен уровень ' + t.lvl + '.');
+      const c = e.char; if (c.adena < X.TP_PRICE) return this.sysmsg(sess, 'Телепорт стоит ' + X.TP_PRICE + ' адены.');
+      c.adena -= X.TP_PRICE;
+      e.x = t.x + (Math.random() * 60 - 30); e.y = t.y + 110 + Math.random() * 30; e.dx = e.x; e.dy = e.y; e.moving = false; e.auto = false; e.target = 0; e.queued = null;
+      sess.send(new Writer(S.TELEPORT).i32(e.id).f32(e.x).f32(e.y).done());
+      for (const id of [...sess.known]) { sess.known.delete(id); sess.send(new Writer(S.DESPAWN).i32(id).done()); }
+      this.refreshView(sess); this.sendInv(sess);
+      for (const o of this.players.values()) if (o !== sess && o.known.delete(e.id)) o.send(new Writer(S.DESPAWN).i32(e.id).done());
+      this.sysmsg(sess, 'Вы перенеслись: ' + t.name + '.'); store.save();
     },
     buy(sess, id, tpl, n) {
       const e = sess.ent; if (!e || e.dead) return;
@@ -130,14 +147,19 @@ module.exports = function install(World) {
         this.sendInv(p.sess);
       }
       let q = false;
-      for (const d of X.QUESTS) { const s = c.quests[d.id]; if (s && s.s === 0 && d.mob === m.tpl) { s.n = Math.min(d.need, s.n + 1); if (s.n >= d.need) { s.s = 1; this.sysmsg(p.sess, 'Задание «' + d.name + '» выполнено. Вернитесь к старосте.'); } q = true; } }
+      for (const d of X.QUESTS) { const s = c.quests[d.id]; if (s && s.s === 0 && d.mob === m.tpl) { s.n = Math.min(d.need, s.n + 1); if (s.n >= d.need) { s.s = 1; this.sysmsg(p.sess, 'Задание «' + d.name + '» выполнено. Вернитесь к ' + (d.giver === 5 ? 'старейшине.' : 'старосте.')); } q = true; } }
       if (q) { this.sendQuests(p.sess); store.save(); }
     },
 
     // ---------- задания
-    questOffers(c, level) {
+    questExp(d) {
+      const m = D.MOBS.find(x => x.id === d.mob);
+      return Math.max(50, Math.round(d.need * m.exp * cfg.rates.xp * d.k / 50) * 50);
+    },
+    questOffers(c, level, giver) {
       const out = [];
       for (const d of X.QUESTS) {
+        if (giver && d.giver !== giver) continue;
         const s = c.quests[d.id];
         if (s && s.s === 2) continue;
         const prevOk = !d.prev || (c.quests[d.prev] && c.quests[d.prev].s === 2);
@@ -148,17 +170,17 @@ module.exports = function install(World) {
       return out;
     },
     rewardItems(d, c) { const l = []; for (const [t, n] of d.items || []) l.push([t, n]); if (d.byCls) l.push([d.byCls[c.cls], 1]); return l; },
-    rewardText(d, c) { return [d.exp + ' опыта', d.adena + ' адены'].concat(this.rewardItems(d, c).map(([t, n]) => X.ITEMS[t].name + (n > 1 ? ' ×' + n : ''))).join(', '); },
+    rewardText(d, c) { return [this.questExp(d) + ' опыта', d.adena + ' адены'].concat(this.rewardItems(d, c).map(([t, n]) => X.ITEMS[t].name + (n > 1 ? ' ×' + n : ''))).join(', '); },
     questList(c) { return X.QUESTS.filter(d => c.quests[d.id] && c.quests[d.id].s < 2).map(d => ({ id: d.id, name: d.name, need: d.need, n: c.quests[d.id].n, s: c.quests[d.id].s })); },
     sendQuests(sess) { sess.send(json(S.QUESTS, { list: this.questList(sess.ent.char) })); },
     questAction(sess, npcId, qid, action) {
       const e = sess.ent; if (!e || e.dead) return;
       const npc = this.nearNpc(sess, npcId, 'quest'); if (!npc) return;
-      const c = e.char, d = X.QUESTS.find(x => x.id === qid); if (!d) return;
+      const c = e.char, d = X.QUESTS.find(x => x.id === qid); if (!d || d.giver !== npc.npc.tpl) return;
       const s = c.quests[qid];
       if (action === 0) {
         const prevOk = !d.prev || (c.quests[d.prev] && c.quests[d.prev].s === 2);
-        if (s || !prevOk) return;
+        if (s || !prevOk || d.giver !== npc.npc.tpl) return;
         if (e.level < d.lvl) return this.sysmsg(sess, 'Нужен уровень ' + d.lvl + '.');
         c.quests[qid] = { n: 0, s: 0 }; this.sysmsg(sess, 'Задание принято: ' + d.name + '.');
       } else {
@@ -166,11 +188,11 @@ module.exports = function install(World) {
         const items = this.rewardItems(d, c);
         if (c.items.length + items.length > CAP) return this.sysmsg(sess, 'Освободите место в сумке.');
         s.s = 2; c.adena += d.adena; for (const [t, n] of items) this.addItem(c, t, n);
-        this.addExp(e, d.exp); this.sendInv(sess);
+        this.addExp(e, this.questExp(d)); this.sendInv(sess);
         this.sysmsg(sess, 'Задание «' + d.name + '» сдано. Награда: ' + this.rewardText(d, c) + '.');
       }
       this.sendQuests(sess); store.save();
-      sess.send(json(S.NPC, { id: npc.id, name: npc.name, kind: 'quest', quests: this.questOffers(c, e.level) }));
+      sess.send(json(S.NPC, { id: npc.id, name: npc.name, kind: 'quest', quests: this.questOffers(c, e.level, npc.npc.tpl) }));
     },
 
     // ---------- умения

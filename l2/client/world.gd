@@ -2,7 +2,9 @@ extends Node2D
 ## Игровой мир: рисование, ввод, интерфейс боя и чата.
 
 const NetS = preload("res://net.gd")
-const WORLD_SIZE := 4000.0
+const WORLD_W := 6000.0
+const WORLD_H := 4000.0
+const TOWNS := [{"id": 1, "name": "Деревня Рассвета", "p": Vector2(2000, 2000)}, {"id": 2, "name": "Грозовой Перевал", "p": Vector2(4900, 2000)}]
 const VILLAGE := Vector2(2000, 2000)
 const VILLAGE_R := 220.0
 const MOB_COLORS := [Color("8a7f72"), Color("7d8b4a"), Color("d8d2bd"), Color("5fa04e"), Color("4f8f8a")]
@@ -71,8 +73,8 @@ func setup(m: Control, n: Node) -> void:
 	cam.position_smoothing_speed = 9.0
 	cam.limit_left = -300
 	cam.limit_top = -300
-	cam.limit_right = int(WORLD_SIZE) + 300
-	cam.limit_bottom = int(WORLD_SIZE) + 300
+	cam.limit_right = int(WORLD_W) + 300
+	cam.limit_bottom = int(WORLD_H) + 300
 	add_child(cam)
 	cam.make_current()
 	cam.position = VILLAGE
@@ -293,7 +295,7 @@ func layout() -> void:
 	_put(btn_stop, 1.0, 1.0, -m - 120 - 96, -m - 50, -m - 120 - 6, -m)
 	_put(btn_pot, 1.0, 1.0, -m - 120 - 96 - 96, -m - 50, -m - 120 - 6 - 96, -m)
 	_put(btn_bag, 1.0, 1.0, -m - 120 - 96 - 96 - 96, -m - 50, -m - 120 - 6 - 96 - 96, -m)
-	_put(skill_row, 1.0, 1.0, -m - 4 * 90, -m - 120 - 10 - 76, -m, -m - 120 - 10)
+	_put(skill_row, 1.0, 1.0, -m - 7 * 90, -m - 120 - 10 - 76, -m, -m - 120 - 10)
 	if port:
 		_put(chat_panel, 0.0, 1.0, 10, -m - 120 - 10 - 76 - 10 - 185, sz.x - 10, -m - 120 - 10 - 76 - 10)
 	else:
@@ -439,8 +441,11 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 			var d = JSON.parse_string(NetS.read_str(r))
 			if typeof(d) == TYPE_DICTIONARY:
 				npc_data = d
-				if d.get("kind", "") == "shop":
+				var k := str(d.get("kind", ""))
+				if k == "shop":
 					show_shop()
+				elif k == "tp":
+					show_tp()
 				else:
 					show_quest()
 		0x24:
@@ -580,7 +585,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			if ents[best].type == 1 and not ents[best].dead:
 				net.send_i32(0x12, best)
 		else:
-			p = p.clamp(Vector2.ZERO, Vector2(WORLD_SIZE, WORLD_SIZE))
+			p = p.clamp(Vector2.ZERO, Vector2(WORLD_W, WORLD_H))
 			marker = p
 			marker_t = 1.0
 			var w := NetS.W()
@@ -667,18 +672,18 @@ func _draw() -> void:
 	var lo := c - half
 	var hi := c + half
 	# земля
-	draw_rect(Rect2(0, 0, WORLD_SIZE, WORLD_SIZE), Color("1c2a22"))
-	draw_rect(Rect2(0, 0, WORLD_SIZE, WORLD_SIZE), Color("3b4f43"), false, 6.0)
+	draw_rect(Rect2(0, 0, WORLD_W, WORLD_H), Color("1c2a22"))
+	draw_rect(Rect2(0, 0, WORLD_W, WORLD_H), Color("3b4f43"), false, 6.0)
 	var g := 200.0
 	var x0 := floorf(max(lo.x, 0.0) / g) * g
 	var y0 := floorf(max(lo.y, 0.0) / g) * g
 	var gx := x0
-	while gx <= min(hi.x, WORLD_SIZE):
-		draw_line(Vector2(gx, max(lo.y, 0.0)), Vector2(gx, min(hi.y, WORLD_SIZE)), Color(1, 1, 1, 0.035), 1.0)
+	while gx <= min(hi.x, WORLD_W):
+		draw_line(Vector2(gx, max(lo.y, 0.0)), Vector2(gx, min(hi.y, WORLD_H)), Color(1, 1, 1, 0.035), 1.0)
 		gx += g
 	var gy := y0
-	while gy <= min(hi.y, WORLD_SIZE):
-		draw_line(Vector2(max(lo.x, 0.0), gy), Vector2(min(hi.x, WORLD_SIZE), gy), Color(1, 1, 1, 0.035), 1.0)
+	while gy <= min(hi.y, WORLD_H):
+		draw_line(Vector2(max(lo.x, 0.0), gy), Vector2(min(hi.x, WORLD_W), gy), Color(1, 1, 1, 0.035), 1.0)
 		gy += g
 	# деревья и камни
 	if q >= 1:
@@ -693,7 +698,7 @@ func _draw() -> void:
 				if (h & 0xFF) > 40:
 					continue
 				var p := Vector2(cx * cs + float((h >> 8) & 0x7F) / 127.0 * cs, cy * cs + float((h >> 16) & 0x7F) / 127.0 * cs)
-				if p.x < 0 or p.y < 0 or p.x > WORLD_SIZE or p.y > WORLD_SIZE or p.distance_to(VILLAGE) < VILLAGE_R + 40.0:
+				if p.x < 0 or p.y < 0 or p.x > WORLD_W or p.y > WORLD_H or _near_town(p, VILLAGE_R + 40.0):
 					continue
 				if (h >> 24) & 1 == 0:
 					draw_rect(Rect2(p.x - 3, p.y - 4, 6, 14), Color("4a3a2a"))
@@ -703,11 +708,13 @@ func _draw() -> void:
 					draw_circle(p, 9.0, Color("56606b"))
 					draw_circle(p + Vector2(-2, -3), 5.0, Color("6b7682"))
 	# деревня
-	draw_circle(VILLAGE, VILLAGE_R, Color(0.86, 0.72, 0.36, 0.10))
-	draw_arc(VILLAGE, VILLAGE_R, 0, TAU, 96, Color(0.88, 0.72, 0.36, 0.55), 2.0)
-	draw_circle(VILLAGE, 26.0, Color("6b5b3a"))
-	draw_circle(VILLAGE, 14.0, Color("e0b85c"))
-	draw_string(font, VILLAGE + Vector2(-110, -VILLAGE_R + 24), "Деревня Рассвета", HORIZONTAL_ALIGNMENT_CENTER, 220, 18, Color(0.95, 0.85, 0.55, 0.85))
+	for t in TOWNS:
+		var tp: Vector2 = t.p
+		draw_circle(tp, VILLAGE_R, Color(0.86, 0.72, 0.36, 0.10))
+		draw_arc(tp, VILLAGE_R, 0, TAU, 96, Color(0.88, 0.72, 0.36, 0.55), 2.0)
+		draw_circle(tp, 26.0, Color("6b5b3a"))
+		draw_circle(tp, 14.0, Color("e0b85c"))
+		draw_string(font, tp + Vector2(-110, -VILLAGE_R + 24), str(t.name), HORIZONTAL_ALIGNMENT_CENTER, 220, 18, Color(0.95, 0.85, 0.55, 0.85))
 	# метка движения
 	if marker_t > 0.0:
 		draw_arc(marker, 10.0 + (1.0 - marker_t) * 14.0, 0, TAU, 24, Color(0.45, 0.9, 0.8, marker_t), 2.0)
@@ -726,15 +733,23 @@ func _draw() -> void:
 		draw_string(font, f.p + Vector2(-60, 0) + Vector2(1, 1), f.t, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, Color(0, 0, 0, al))
 		draw_string(font, f.p + Vector2(-60, 0), f.t, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, Color(f.c.r, f.c.g, f.c.b, al))
 
+func _near_town(p: Vector2, r: float) -> bool:
+	for t in TOWNS:
+		if p.distance_to(t.p) < r:
+			return true
+	return false
+
 func _draw_npc(e: Dictionary, p: Vector2, font: Font) -> void:
-	var col := Color("c9a05a") if e.tpl == 1 else Color("9b6fd6")
+	var is_shop: bool = e.tpl == 1 or e.tpl == 4
+	var is_tp: bool = e.tpl == 3 or e.tpl == 6
+	var col := Color("c9a05a") if is_shop else (Color("4fb3c9") if is_tp else Color("9b6fd6"))
 	draw_set_transform(p + Vector2(0, 10), 0.0, Vector2(1.0, 0.4))
 	draw_circle(Vector2.ZERO, 16.0, Color(0, 0, 0, 0.35))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	draw_circle(p, 15.0, col)
 	draw_circle(p + Vector2(0, -9), 8.0, col.lightened(0.3))
 	draw_arc(p, 19.0, 0, TAU, 28, Color(1, 0.9, 0.5, 0.5), 2.0)
-	var mark := "$" if e.tpl == 1 else "!"
+	var mark := "$" if is_shop else ("»" if is_tp else "!")
 	var bob := sin(Time.get_ticks_msec() / 250.0) * 3.0
 	draw_string(font, p + Vector2(-20, -34 + bob), mark, HORIZONTAL_ALIGNMENT_CENTER, 40, 24, Color("ffd24a"))
 	draw_string(font, p + Vector2(-80, -48), e.name, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, Color(0, 0, 0, 0.8))
@@ -996,6 +1011,24 @@ func show_shop() -> void:
 			list.add_child(main.mk_label("Продавать нечего", 17, C_DIM, true))
 	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
 	_restore_scroll(keep)
+
+func show_tp() -> void:
+	open_kind = "tp"
+	var vb: VBoxContainer = main.modal(str(npc_data.get("name", "Телепорт")))
+	var list := _list_box(vb, 300 if main.portrait else 260)
+	var nid := int(npc_data.get("id", 0))
+	var price := int(npc_data.get("price", 0))
+	for d in npc_data.get("dests", []):
+		var tid := int(d.id)
+		var title := "%s — %d адены" % [str(d.name), price]
+		var sub := "Нужен уровень %d" % int(d.lvl)
+		_row(list, title, sub, "Телепорт", func():
+			var w := NetS.W()
+			w.put_32(nid)
+			w.put_32(tid)
+			net.send_frame(0x25, w.data_array)
+			_close_modal(), C_TEXT)
+	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
 
 func show_quest() -> void:
 	open_kind = "quest"
