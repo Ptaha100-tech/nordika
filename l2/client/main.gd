@@ -23,6 +23,7 @@ var base := ""
 var net: Node
 var screen: Control
 var overlay: Control
+var portrait := false
 var world: Node2D
 var st := "boot"
 var token := ""
@@ -64,10 +65,16 @@ func _ready() -> void:
 			at_server = a.substr(9)
 	base = resolve_base()
 	L("Сервер: " + base)
+	var ovl := CanvasLayer.new()
+	ovl.layer = 10
+	add_child(ovl)
 	overlay = Control.new()
+	overlay.theme = theme
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(overlay)
+	ovl.add_child(overlay)
+	get_window().size_changed.connect(_on_resize)
+	_on_resize()
 	if autotest:
 		run_autotest()
 		return
@@ -83,6 +90,17 @@ func _ready() -> void:
 		get_tree().quit()
 		return
 	show_loader()
+
+func _on_resize() -> void:
+	var s := get_window().size
+	var p := s.y > s.x
+	get_window().content_scale_size = Vector2i(720, 1280) if p else Vector2i(1280, 720)
+	if p != portrait:
+		portrait = p
+		if st == "login":
+			show_login()
+		elif st == "chars":
+			show_chars()
 
 func resolve_base() -> String:
 	if at_server != "":
@@ -475,7 +493,7 @@ func show_login(msg := "") -> void:
 	var root := new_screen()
 	corner_buttons(root)
 	var cc := center_in(root)
-	var hb := HBoxContainer.new()
+	var hb: BoxContainer = VBoxContainer.new() if portrait else HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 22)
 	cc.add_child(hb)
 	var accs: Dictionary = cfg.get_value("auth", "accounts", {})
@@ -485,7 +503,7 @@ func show_login(msg := "") -> void:
 	var auto := CheckBox.new()
 	if accs.size() > 0:
 		var pa := mk_panel(14)
-		pa.custom_minimum_size = Vector2(250, 0)
+		pa.custom_minimum_size = Vector2(470 if portrait else 250, 0)
 		hb.add_child(pa)
 		var av := VBoxContainer.new()
 		av.add_theme_constant_override("separation", 8)
@@ -659,11 +677,11 @@ func show_chars(create := false) -> void:
 	var root := new_screen()
 	corner_buttons(root)
 	var cc := center_in(root)
-	var hb := HBoxContainer.new()
+	var hb: BoxContainer = VBoxContainer.new() if portrait else HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 22)
 	cc.add_child(hb)
 	var left := mk_panel(18)
-	left.custom_minimum_size = Vector2(420, 480)
+	left.custom_minimum_size = Vector2(640 if portrait else 420, 380 if portrait else 480)
 	hb.add_child(left)
 	var lv := VBoxContainer.new()
 	lv.add_theme_constant_override("separation", 8)
@@ -673,7 +691,7 @@ func show_chars(create := false) -> void:
 	chars_box.add_theme_constant_override("separation", 8)
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sc.custom_minimum_size = Vector2(0, 320)
+	sc.custom_minimum_size = Vector2(0, 200 if portrait else 320)
 	sc.add_child(chars_box)
 	chars_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lv.add_child(sc)
@@ -696,7 +714,7 @@ func show_chars(create := false) -> void:
 		net.close_now()
 		show_login(), 0, 46))
 	var right := mk_panel(22)
-	right.custom_minimum_size = Vector2(480, 480)
+	right.custom_minimum_size = Vector2(640 if portrait else 480, 480)
 	hb.add_child(right)
 	var rv := VBoxContainer.new()
 	rv.add_theme_constant_override("separation", 12)
@@ -873,6 +891,17 @@ func run_autotest() -> void:
 			if world.ents[id].type == 1:
 				mobs += 1
 		chk.call(mobs > 0, "монстры видны: %d" % mobs)
+		var npcs := 0
+		for id in world.ents:
+			if world.ents[id].type == 2:
+				npcs += 1
+		chk.call(npcs == 2, "жители деревни видны: %d" % npcs)
+		chk.call(world.defs.size() > 10 and world.inv.items.size() >= 3, "сумка получена: %d предметов" % world.inv.items.size())
+		chk.call(world.skills.size() > 0 and world.skill_btns.size() > 0, "панель умений: %d" % world.skill_btns.size())
+		world.show_inventory()
+		await get_tree().process_frame
+		chk.call(overlay.get_child_count() > 0, "окно сумки открывается")
+		world._close_modal()
 		var me: Dictionary = world.ents[world.me_id]
 		var p0 := Vector2(me.x, me.y)
 		var w2 := NetS.W()

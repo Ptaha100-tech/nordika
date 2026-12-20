@@ -82,7 +82,7 @@ async function api(req, res, url) {
   if (req.method !== 'POST') return send(res, 404, { error: 'Нет такого запроса' });
   let b; try { b = JSON.parse(await body(req, url === '/api/diag' ? 262144 : 4096) || '{}'); } catch (e) { return send(res, 400, { error: 'Неверный запрос' }); }
   if (url === '/api/register') {
-    if (limited('r' + ip, 5, 3600000)) return send(res, 429, { error: 'Слишком много регистраций, попробуйте позже' });
+    if (limited('r' + ip, 30, 3600000)) return send(res, 429, { error: 'Слишком много регистраций, попробуйте позже' });
     const r = store.register(b.login, b.password); if (r.err) return send(res, 400, { error: r.err });
     return send(res, 200, { ok: true, login: r.login });
   }

@@ -4,6 +4,7 @@ const { Writer, S } = require('./proto');
 const D = require('./data');
 const cfg = require('./config');
 const store = require('./store');
+const X = require('./content');
 
 const VIEW = 1500, CHAT_R = 1200, RESPAWN_MS = 15000, LEASH = 700, SAVE_MS = 30000;
 let nextId = 268500000;
@@ -13,6 +14,7 @@ class World {
   constructor() {
     this.ents = new Map(); this.players = new Map(); this.byName = new Map();
     D.SPAWNS.forEach(s => this.spawnMob(s));
+    this.spawnNpcs();
     this.t = 0; this.lastSave = Date.now();
   }
   spawnMob(sp) {
@@ -22,9 +24,10 @@ class World {
     this.ents.set(e.id, e); return e;
   }
   makePlayer(sess, c) {
+    this.initChar(c);
     const st = D.statsOf(c.race, c.cls, c.level);
     return { id: nextId++, type: 0, tpl: c.race * 10 + c.cls, name: c.name, level: c.level, x: c.x, y: c.y, hx: 0, maxHp: st.maxHp, hp: Math.min(c.hp || st.maxHp, st.maxHp),
-      maxMp: st.maxMp, mp: Math.min(c.mp || st.maxMp, st.maxMp), speed: st.speed, st, dead: false, dx: c.x, dy: c.y, moving: false, target: 0, atkAt: 0, auto: false, combatUntil: 0, char: c, sess, exp: c.exp, sp: c.sp || 0 };
+      maxMp: st.maxMp, mp: Math.min(c.mp || st.maxMp, st.maxMp), speed: st.speed, st, dead: false, dx: c.x, dy: c.y, moving: false, target: 0, atkAt: 0, auto: false, combatUntil: 0, char: c, sess, exp: c.exp, sp: c.sp || 0, cds: {}, buffUntil: 0, buffMul: 1, queued: null };
   }
   spawnPacket(e) {
     return new Writer(S.SPAWN).i32(e.id).u8(e.type).i32(e.tpl).str(e.name).f32(e.x).f32(e.y).f32(e.hx).i32(e.level).i32(e.hp).i32(e.maxHp).f32(e.speed)
@@ -46,7 +49,9 @@ class World {
     const e = this.makePlayer(sess, c);
     sess.ent = e; sess.known = new Set();
     this.ents.set(e.id, e); this.players.set(e.id, sess); this.byName.set(e.name.toLowerCase(), sess);
+    this.recalc(e);
     sess.send(this.userInfo(e));
+    this.sendAll(sess);
     this.refreshView(sess);
     this.sysmsg(sess, 'Добро пожаловать в «' + cfg.serverName + '». Множитель опыта: x' + cfg.rates.xp);
     return e;
@@ -86,7 +91,7 @@ class World {
     const e = sess.ent; if (!e || e.dead) return;
     const t = this.ents.get(id);
     if (!t || t === e || t.dead || !sess.known.has(id)) return;
-    if (t.type === 0) { this.sysmsg(sess, 'Бой между игроками пока отключён.'); return; }
+    if (t.type !== 1) { this.sysmsg(sess, t.type === 0 ? 'Бой между игроками пока отключён.' : 'С ним лучше поговорить.'); return; }
     e.target = id; e.auto = true;
     sess.send(new Writer(S.TARGET).i32(id).done());
   }
@@ -117,8 +122,14 @@ class World {
     if (Math.random() < 0.08) { d *= 2; flag = 2; }
     return { dmg: Math.max(1, Math.floor(d)), flag };
   }
-  strike(att, def) {
-    const r = this.hit(def.type === 0 ? def.st.pdef : def.def, att.type === 0 ? att.st.patk : att.atk);
+  strike(att, def, o) {
+    o = o || {};
+    let base = att.atk;
+    if (att.type === 0) {
+      const buff = Date.now() < att.buffUntil && !o.magic ? att.buffMul : 1;
+      base = (o.magic || (!o.mult && att.char.cls === 1) ? att.st.matk * (o.mult ? 1 : 0.7) : att.st.patk) * (o.mult || 1) * buff;
+    }
+    const r = this.hit(def.type === 0 ? (o.magic ? def.st.mdef : def.st.pdef) : def.def, base);
     def.hp = Math.max(0, def.hp - r.dmg);
     const pk = new Writer(S.ATTACK).i32(att.id).i32(def.id).i32(r.dmg).u8(r.flag).done();
     const seen = new Set([...this.watchers(att), ...this.watchers(def)]); for (const s of seen) s.send(pk);
@@ -131,20 +142,23 @@ class World {
     this.tell(e, new Writer(S.DIE).i32(e.id).done());
     if (e.type === 1) {
       e.respawnAt = Date.now() + RESPAWN_MS;
-      if (killer && killer.type === 0) this.giveExp(killer, e);
+      if (killer && killer.type === 0) { this.giveExp(killer, e); this.onKill(killer, e); }
       for (const s of this.players.values()) if (s.ent.target === e.id) { s.ent.target = 0; s.ent.auto = false; }
     } else this.sysmsg(e.sess, 'Вы погибли. Нажмите «Вернуться в деревню».');
   }
   giveExp(p, m) {
     const diff = p.level - m.level, k = diff > 8 ? 0.1 : diff > 5 ? 0.4 : diff > 3 ? 0.75 : 1;
     const gain = Math.floor(m.exp * k * cfg.rates.xp);
+    this.addExp(p, gain);
+  }
+  addExp(p, gain) {
     p.exp += gain; p.sp += Math.floor(gain / 20);
     let up = false;
     while (p.level < D.MAX_LEVEL && p.exp >= D.expFor(p.level + 1)) { p.level++; up = true; }
     if (up) {
-      p.st = D.statsOf(p.char.race, p.char.cls, p.level); p.maxHp = p.st.maxHp; p.maxMp = p.st.maxMp; p.hp = p.maxHp; p.mp = p.maxMp;
+      this.recalc(p); p.hp = p.maxHp; p.mp = p.maxMp;
       this.sysmsg(p.sess, 'Вы достигли уровня ' + p.level + '!');
-      p.sess.send(this.userInfo(p)); this.tell(p, this.statusPacket(p)); this.persist(p);
+      p.sess.send(this.userInfo(p)); this.tell(p, this.statusPacket(p)); this.persist(p); this.sendSkills(p.sess);
     }
     p.sess.send(new Writer(S.EXP).i32(p.level).i64(p.exp).i64(D.expFor(p.level)).i64(D.expFor(p.level + 1)).i32(p.sp).i32(gain).done());
   }
@@ -158,13 +172,14 @@ class World {
         if (d <= s) { e.x = e.dx; e.y = e.dy; e.moving = false; if (e.type === 0) this.tell(e, this.stopPacket(e)); }
         else { e.x += (e.dx - e.x) / d * s; e.y += (e.dy - e.y) / d * s; }
       }
-      if (e.type === 0) this.stepPlayer(e, now); else this.stepMob(e, now);
+      if (e.type === 0) this.stepPlayer(e, now); else if (e.type === 1) this.stepMob(e, now);
     }
     if (Math.floor(this.t * 2) !== Math.floor((this.t - dt) * 2)) for (const s of this.players.values()) this.refreshView(s);
     if (Math.floor(this.t) !== Math.floor(this.t - dt)) this.regen(now);
     if (now - this.lastSave > SAVE_MS) { this.lastSave = now; for (const s of this.players.values()) this.persist(s.ent); }
   }
   stepPlayer(e, now) {
+    if (e.queued) this.stepQueued(e, now);
     if (!e.auto) return;
     const t = this.ents.get(e.target);
     if (!t || t.dead) { e.auto = false; return; }
@@ -207,4 +222,5 @@ class World {
   }
   online() { return this.players.size; }
 }
+require('./play')(World);
 module.exports = { World };

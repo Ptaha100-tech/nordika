@@ -9,7 +9,7 @@ const RACES = [
 ];
 const CLASSES = [
   { id: 0, name: 'Воин', hp: 80, mp: 30, hpL: 24, mpL: 6, patk: 4.0, pdef: 8, matk: 2, mdef: 6, atkSpd: 300, range: 40 },
-  { id: 1, name: 'Маг', hp: 55, mp: 70, hpL: 15, mpL: 14, patk: 2.5, pdef: 5, matk: 9, mdef: 10, atkSpd: 280, range: 40 }
+  { id: 1, name: 'Маг', hp: 55, mp: 70, hpL: 15, mpL: 14, patk: 2.5, pdef: 5, matk: 9, mdef: 10, atkSpd: 280, range: 300 }
 ];
 const MAX_LEVEL = 80;
 const expFor = L => Math.floor(30 * Math.pow(L - 1, 2.6) + (L - 1) * 25);

@@ -9,6 +9,7 @@ const MOB_COLORS := [Color("8a7f72"), Color("7d8b4a"), Color("d8d2bd"), Color("5
 const C_TEXT := Color("e9e4d4")
 const C_DIM := Color("8f98ad")
 const C_GOLD := Color("e0b85c")
+const C_TEAL := Color("7fd6c8")
 
 var main: Control
 var net: Node
@@ -26,6 +27,25 @@ var online := 0
 var ping_sent_at := 0
 var ping_timer := 0.0
 var dead := false
+var defs: Dictionary = {}
+var slot_names: Array = []
+var inv: Dictionary = {"adena": 0, "cap": 60, "items": []}
+var skills: Array = []
+var quests: Array = []
+var cds: Dictionary = {}
+var open_kind := ""
+var shop_tab := 0
+var npc_data: Dictionary = {}
+var pending_npc := 0
+var hud_root: Control
+var chat_panel: PanelContainer
+var skill_row: HBoxContainer
+var skill_btns: Dictionary = {}
+var btn_atk: Button
+var btn_stop: Button
+var btn_bag: Button
+var btn_pot: Button
+var quest_lbl: Label
 
 var bar_hp: ProgressBar
 var bar_mp: ProgressBar
@@ -203,22 +223,40 @@ func _build_hud() -> void:
 	cb.custom_minimum_size = Vector2(70, 40)
 	cb.pressed.connect(_toggle_chat)
 	cv.add_child(cb)
-	_put(cp, 0.0, 1.0, 10, -196, 440, -10)
+	chat_panel = cp
 
 	# кнопки боя (снизу справа)
-	var atk := Button.new()
-	atk.text = "Атака"
-	atk.custom_minimum_size = Vector2(130, 130)
-	atk.add_theme_font_size_override("font_size", 24)
-	atk.pressed.connect(do_attack)
-	root.add_child(atk)
-	_put(atk, 1.0, 1.0, -154, -154, -24, -24)
-	var stp := Button.new()
-	stp.text = "Стоп"
-	stp.custom_minimum_size = Vector2(100, 56)
-	stp.pressed.connect(func(): net.send_frame(0x18))
-	root.add_child(stp)
-	_put(stp, 1.0, 1.0, -264, -80, -164, -24)
+	btn_atk = Button.new()
+	btn_atk.text = "Атака"
+	btn_atk.add_theme_font_size_override("font_size", 24)
+	btn_atk.pressed.connect(do_attack)
+	root.add_child(btn_atk)
+	btn_stop = Button.new()
+	btn_stop.text = "Стоп"
+	btn_stop.pressed.connect(func(): net.send_frame(0x18))
+	root.add_child(btn_stop)
+	btn_bag = Button.new()
+	btn_bag.text = "Сумка"
+	btn_bag.pressed.connect(show_inventory)
+	root.add_child(btn_bag)
+	btn_pot = Button.new()
+	btn_pot.text = "Зелье"
+	btn_pot.pressed.connect(use_potion)
+	root.add_child(btn_pot)
+	skill_row = HBoxContainer.new()
+	skill_row.add_theme_constant_override("separation", 6)
+	skill_row.alignment = BoxContainer.ALIGNMENT_END
+	root.add_child(skill_row)
+	quest_lbl = Label.new()
+	quest_lbl.add_theme_font_size_override("font_size", 14)
+	quest_lbl.add_theme_color_override("font_color", Color("e0b85c"))
+	quest_lbl.position = Vector2(14, 98)
+	quest_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(quest_lbl)
+	hud_root = root
+	root.resized.connect(layout)
+	layout()
+	layout.call_deferred()
 
 	# смерть
 	dead_box = ColorRect.new()
@@ -244,6 +282,22 @@ func _build_hud() -> void:
 	db.custom_minimum_size = Vector2(280, 56)
 	db.pressed.connect(func(): net.send_frame(0x16))
 	dv.add_child(db)
+
+func layout() -> void:
+	if hud_root == null or btn_atk == null:
+		return
+	var sz := hud_root.size
+	var port := sz.y > sz.x
+	var m := 16.0
+	_put(btn_atk, 1.0, 1.0, -m - 120, -m - 120, -m, -m)
+	_put(btn_stop, 1.0, 1.0, -m - 120 - 96, -m - 50, -m - 120 - 6, -m)
+	_put(btn_pot, 1.0, 1.0, -m - 120 - 96 - 96, -m - 50, -m - 120 - 6 - 96, -m)
+	_put(btn_bag, 1.0, 1.0, -m - 120 - 96 - 96 - 96, -m - 50, -m - 120 - 6 - 96 - 96, -m)
+	_put(skill_row, 1.0, 1.0, -m - 4 * 90, -m - 120 - 10 - 76, -m, -m - 120 - 10)
+	if port:
+		_put(chat_panel, 0.0, 1.0, 10, -m - 120 - 10 - 76 - 10 - 185, sz.x - 10, -m - 120 - 10 - 76 - 10)
+	else:
+		_put(chat_panel, 0.0, 1.0, 10, -196, 440, -10)
 
 func _menu(key: String) -> void:
 	menu_box.visible = false
@@ -366,6 +420,37 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 			_refresh_me()
 		0x19: chat_add(9, "", NetS.read_str(r))
 		0x1A: _set_target(r.get_32())
+		0x20:
+			var d = JSON.parse_string(NetS.read_str(r))
+			if typeof(d) == TYPE_DICTIONARY:
+				inv = d
+				_after_inv()
+		0x21:
+			var d = JSON.parse_string(NetS.read_str(r))
+			if typeof(d) == TYPE_DICTIONARY:
+				defs = d.get("defs", {})
+				slot_names = d.get("slots", [])
+		0x22:
+			var d = JSON.parse_string(NetS.read_str(r))
+			if typeof(d) == TYPE_DICTIONARY:
+				quests = d.get("list", [])
+				_refresh_quest_lbl()
+		0x23:
+			var d = JSON.parse_string(NetS.read_str(r))
+			if typeof(d) == TYPE_DICTIONARY:
+				npc_data = d
+				if d.get("kind", "") == "shop":
+					show_shop()
+				else:
+					show_quest()
+		0x24:
+			var sid := r.get_32()
+			cds[sid] = Time.get_ticks_msec() + r.get_32()
+		0x25:
+			var d = JSON.parse_string(NetS.read_str(r))
+			if typeof(d) == TYPE_DICTIONARY:
+				skills = d.get("list", [])
+				_rebuild_skills()
 		0x1B:
 			var id := r.get_32()
 			if ents.has(id):
@@ -391,6 +476,13 @@ func _user_info(r: StreamPeerBuffer) -> void:
 	var y := r.get_float()
 	dead = false
 	dead_box.visible = false
+	if ents.has(me_id) and ents[me_id].get("maxhp", 0) > 0:
+		var old: Dictionary = ents[me_id]
+		old.level = info.level
+		old.hp = info.hp
+		old.maxhp = info.maxhp
+		_refresh_me()
+		return
 	ents[me_id] = {"id": me_id, "type": 0, "tpl": info.cls, "name": info.name, "x": x, "y": y, "tx": x, "ty": y,
 		"level": info.level, "hp": info.hp, "maxhp": info.maxhp, "speed": info.speed, "moving": false, "dead": false}
 	cam.position = Vector2(x, y)
@@ -480,7 +572,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 			if d < bd:
 				bd = d
 				best = id
-		if best != 0:
+		if best != 0 and ents[best].type == 2:
+			_npc_click(best)
+		elif best != 0:
 			_set_target(best)
 			net.send_i32(0x11, best)
 			if ents[best].type == 1 and not ents[best].dead:
@@ -535,6 +629,13 @@ func _process(delta: float) -> void:
 				e.y += n.y
 	if ents.has(me_id):
 		cam.position = Vector2(ents[me_id].x, ents[me_id].y)
+		if pending_npc != 0:
+			if not ents.has(pending_npc):
+				pending_npc = 0
+			elif Vector2(ents[me_id].x - ents[pending_npc].x, ents[me_id].y - ents[pending_npc].y).length() < 170.0:
+				net.send_i32(0x23, pending_npc)
+				pending_npc = 0
+	_tick_skills()
 	var i := floats.size() - 1
 	while i >= 0:
 		floats[i].a += delta
@@ -625,7 +726,24 @@ func _draw() -> void:
 		draw_string(font, f.p + Vector2(-60, 0) + Vector2(1, 1), f.t, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, Color(0, 0, 0, al))
 		draw_string(font, f.p + Vector2(-60, 0), f.t, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, Color(f.c.r, f.c.g, f.c.b, al))
 
+func _draw_npc(e: Dictionary, p: Vector2, font: Font) -> void:
+	var col := Color("c9a05a") if e.tpl == 1 else Color("9b6fd6")
+	draw_set_transform(p + Vector2(0, 10), 0.0, Vector2(1.0, 0.4))
+	draw_circle(Vector2.ZERO, 16.0, Color(0, 0, 0, 0.35))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_circle(p, 15.0, col)
+	draw_circle(p + Vector2(0, -9), 8.0, col.lightened(0.3))
+	draw_arc(p, 19.0, 0, TAU, 28, Color(1, 0.9, 0.5, 0.5), 2.0)
+	var mark := "$" if e.tpl == 1 else "!"
+	var bob := sin(Time.get_ticks_msec() / 250.0) * 3.0
+	draw_string(font, p + Vector2(-20, -34 + bob), mark, HORIZONTAL_ALIGNMENT_CENTER, 40, 24, Color("ffd24a"))
+	draw_string(font, p + Vector2(-80, -48), e.name, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, Color(0, 0, 0, 0.8))
+	draw_string(font, p + Vector2(-80.5, -48.5), e.name, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, Color("ffd24a"))
+
 func _draw_ent(e: Dictionary, p: Vector2, font: Font, q: int, my_lvl: int) -> void:
+	if e.type == 2:
+		_draw_npc(e, p, font)
+		return
 	var is_me: bool = e.id == me_id
 	var mob: bool = e.type == 1
 	var r := 13.0
@@ -679,3 +797,278 @@ func _draw_ent(e: Dictionary, p: Vector2, font: Font, q: int, my_lvl: int) -> vo
 		var k := clampf(float(e.hp) / float(e.maxhp), 0.0, 1.0)
 		draw_rect(Rect2(p.x - w / 2.0, p.y - r - 9.0, w, 4.0), Color(0, 0, 0, 0.7))
 		draw_rect(Rect2(p.x - w / 2.0, p.y - r - 9.0, w * k, 4.0), Color("d9534f") if mob else Color("5cb85c"))
+
+
+# ---------------------------------------------------------------- предметы, умения, задания
+func _npc_click(id: int) -> void:
+	var me: Dictionary = ents[me_id]
+	var n: Dictionary = ents[id]
+	if Vector2(me.x - n.x, me.y - n.y).length() < 170.0:
+		net.send_i32(0x23, id)
+		return
+	pending_npc = id
+	var w := NetS.W()
+	w.put_float(n.x + 30.0)
+	w.put_float(n.y + 50.0)
+	net.send_frame(0x10, w.data_array)
+
+func item_name(t: int) -> String:
+	var d: Dictionary = defs.get(str(t), {})
+	var s: String = str(d.get("name", "Предмет"))
+	if d.has("grade"):
+		s += " [D]"
+	return s
+
+func item_desc(t: int) -> String:
+	var d: Dictionary = defs.get(str(t), {})
+	var p: Array = []
+	if d.has("patk"):
+		p.append("физ. атака +%d" % int(d.patk))
+	if d.has("matk"):
+		p.append("маг. атака +%d" % int(d.matk))
+	if d.has("pdef"):
+		p.append("физ. защита +%d" % int(d.pdef))
+	if d.has("mdef"):
+		p.append("маг. защита +%d" % int(d.mdef))
+	if d.has("use"):
+		var u: Dictionary = d.use
+		if u.has("hp"):
+			p.append("здоровье +%d" % int(u.hp))
+		if u.has("mp"):
+			p.append("мана +%d" % int(u.mp))
+	if d.has("slot") and slot_names.size() > int(d.slot):
+		p.append(str(slot_names[int(d.slot)]).to_lower())
+	if d.has("lvl") and int(d.lvl) > 1:
+		p.append("с ур. %d" % int(d.lvl))
+	return ", ".join(p)
+
+func sell_price(t: int, k: float) -> int:
+	var d: Dictionary = defs.get(str(t), {})
+	return maxi(1, int(floor(float(d.get("price", 1)) * k)))
+
+func _after_inv() -> void:
+	var cnt := 0
+	for it in inv.get("items", []):
+		var d: Dictionary = defs.get(str(int(it.t)), {})
+		if d.has("use") and d.use.has("hp"):
+			cnt += int(it.n)
+	btn_pot.text = "Зелье\n×%d" % cnt
+	if open_kind == "inv":
+		show_inventory()
+	elif open_kind == "shop":
+		show_shop()
+
+func use_potion() -> void:
+	for it in inv.get("items", []):
+		var d: Dictionary = defs.get(str(int(it.t)), {})
+		if d.has("use") and d.use.has("hp"):
+			net.send_i32(0x20, int(it.u))
+			return
+	chat_add(9, "", "Нет зелий здоровья")
+
+func _scroll_of(node: Node) -> ScrollContainer:
+	if node is ScrollContainer:
+		return node
+	for c in node.get_children():
+		var f := _scroll_of(c)
+		if f != null:
+			return f
+	return null
+
+func _keep_scroll() -> int:
+	var sc := _scroll_of(main.overlay)
+	return sc.scroll_vertical if sc != null else 0
+
+func _restore_scroll(v: int) -> void:
+	var sc := _scroll_of(main.overlay)
+	if sc != null:
+		sc.set_deferred("scroll_vertical", v)
+
+func _close_modal() -> void:
+	open_kind = ""
+	main.close_modal()
+
+func _list_box(vb: VBoxContainer, h: int) -> VBoxContainer:
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(0, h)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vb.add_child(sc)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 6)
+	sc.add_child(list)
+	return list
+
+func _row(list: VBoxContainer, title: String, sub: String, btn_text: String, cb: Callable, col := C_TEXT) -> void:
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.13, 0.19, 0.31, 0.9)
+	sb.set_corner_radius_all(8)
+	sb.set_content_margin_all(8)
+	p.add_theme_stylebox_override("panel", sb)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	p.add_child(hb)
+	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(vb)
+	var l1: Label = main.mk_label(title, 17, col)
+	vb.add_child(l1)
+	if sub != "":
+		vb.add_child(main.mk_label(sub, 13, C_DIM))
+	if btn_text != "":
+		var b: Button = main.mk_btn(btn_text, cb, 120, 48)
+		hb.add_child(b)
+	list.add_child(p)
+
+func show_inventory() -> void:
+	var keep := _keep_scroll() if open_kind == "inv" else 0
+	open_kind = "inv"
+	var vb: VBoxContainer = main.modal("Сумка")
+	vb.add_child(main.mk_label("Адена: %d · предметов %d из %d" % [int(inv.adena), inv.items.size(), int(inv.cap)], 17, C_GOLD, true))
+	vb.add_child(main.mk_label("Физ. атака %d · физ. защита %d · маг. атака %d · маг. защита %d" % [int(info.get("patk", 0)), int(info.get("pdef", 0)), int(info.get("matk", 0)), int(info.get("mdef", 0))], 14, C_DIM, true))
+	var list := _list_box(vb, 380 if main.portrait else 330)
+	var items: Array = inv.items.duplicate()
+	items.sort_custom(func(a, b): return int(a.e) > int(b.e))
+	if items.is_empty():
+		list.add_child(main.mk_label("Сумка пуста", 17, C_DIM, true))
+	for it in items:
+		var t := int(it.t)
+		var d: Dictionary = defs.get(str(t), {})
+		var uid := int(it.u)
+		var title := item_name(t) + (" ×%d" % int(it.n) if int(it.n) > 1 else "") + ("  [надето]" if int(it.e) == 1 else "")
+		var act := ""
+		if d.has("slot"):
+			act = "Снять" if int(it.e) == 1 else "Надеть"
+		elif d.has("use"):
+			act = "Использовать"
+		_row(list, title, item_desc(t) if item_desc(t) != "" else "Продаётся торговцу", act, func(): net.send_i32(0x20, uid), C_TEAL if int(it.e) == 1 else C_TEXT)
+	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
+	_restore_scroll(keep)
+
+func show_shop() -> void:
+	var keep := _keep_scroll() if open_kind == "shop" else 0
+	open_kind = "shop"
+	var vb: VBoxContainer = main.modal(str(npc_data.get("name", "Торговец")))
+	vb.add_child(main.mk_label("Ваша адена: %d" % int(inv.adena), 17, C_GOLD, true))
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	vb.add_child(tabs)
+	var b1: Button = main.mk_btn("Купить", func():
+		shop_tab = 0
+		show_shop(), 0, 46)
+	b1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tabs.add_child(b1)
+	var b2: Button = main.mk_btn("Продать", func():
+		shop_tab = 1
+		show_shop(), 0, 46)
+	b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tabs.add_child(b2)
+	(b1 if shop_tab == 0 else b2).add_theme_color_override("font_color", C_GOLD)
+	var list := _list_box(vb, 330 if main.portrait else 290)
+	var nid := int(npc_data.get("id", 0))
+	if shop_tab == 0:
+		for s in npc_data.get("stock", []):
+			var t := int(s.t)
+			var price := int(s.price)
+			_row(list, item_name(t), item_desc(t), "Купить\n%d" % price, func():
+				var w := NetS.W()
+				w.put_32(nid)
+				w.put_32(t)
+				w.put_32(1)
+				net.send_frame(0x21, w.data_array))
+	else:
+		var k := float(npc_data.get("sellk", 0.3))
+		var any := false
+		for it in inv.items:
+			if int(it.e) == 1:
+				continue
+			any = true
+			var t := int(it.t)
+			var uid := int(it.u)
+			var n := int(it.n)
+			_row(list, item_name(t) + (" ×%d" % n if n > 1 else ""), "Цена за штуку: %d" % sell_price(t, k), "Продать\n%d" % (sell_price(t, k) * n), func():
+				var w := NetS.W()
+				w.put_32(uid)
+				w.put_32(n)
+				net.send_frame(0x22, w.data_array))
+		if not any:
+			list.add_child(main.mk_label("Продавать нечего", 17, C_DIM, true))
+	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
+	_restore_scroll(keep)
+
+func show_quest() -> void:
+	open_kind = "quest"
+	var vb: VBoxContainer = main.modal(str(npc_data.get("name", "Староста")))
+	var list := _list_box(vb, 380 if main.portrait else 330)
+	var nid := int(npc_data.get("id", 0))
+	var qs: Array = npc_data.get("quests", [])
+	if qs.is_empty():
+		list.add_child(main.mk_label("Пока заданий нет. Загляни позже.", 17, C_DIM, true))
+	for q in qs:
+		var qid := int(q.id)
+		var st := int(q.state)
+		var sub := "%s\nНаграда: %s" % [str(q.text), str(q.reward)]
+		var btn := ""
+		var title := str(q.name)
+		if st == 0:
+			btn = "Взять"
+		elif st == 1:
+			title += "  (%d/%d)" % [int(q.n), int(q.need)]
+		elif st == 2:
+			title += "  (выполнено)"
+			btn = "Сдать"
+		else:
+			title += "  (нужен ур. %d)" % int(q.lvl)
+			sub = "Награда: %s" % str(q.reward)
+		var act := 0 if st == 0 else 1
+		_row(list, title, sub, btn, func():
+			var w := NetS.W()
+			w.put_32(nid)
+			w.put_32(qid)
+			w.put_u8(act)
+			net.send_frame(0x24, w.data_array), C_GOLD if st == 2 else C_TEXT)
+	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
+
+func _refresh_quest_lbl() -> void:
+	var txt := ""
+	for q in quests:
+		if int(q.s) == 1:
+			txt = "%s: выполнено, вернитесь к старосте" % str(q.name)
+		else:
+			txt = "%s: %d/%d" % [str(q.name), int(q.n), int(q.need)]
+		break
+	quest_lbl.text = txt
+
+func _rebuild_skills() -> void:
+	for c in skill_row.get_children():
+		c.queue_free()
+	skill_btns = {}
+	for s in skills:
+		if int(s.ok) != 1:
+			continue
+		var sid := int(s.id)
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(84, 76)
+		b.add_theme_font_size_override("font_size", 13)
+		b.text = str(s.name)
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.clip_text = true
+		b.pressed.connect(func(): net.send_i32(0x15, sid))
+		skill_row.add_child(b)
+		skill_btns[sid] = b
+
+func _tick_skills() -> void:
+	var now := Time.get_ticks_msec()
+	for s in skills:
+		var sid := int(s.id)
+		if not skill_btns.has(sid) or not is_instance_valid(skill_btns[sid]):
+			continue
+		var rem: int = int(cds.get(sid, 0)) - now
+		var b: Button = skill_btns[sid]
+		if rem > 0:
+			b.text = "%s\n%.0f с" % [str(s.name), ceil(rem / 1000.0)]
+			b.modulate = Color(0.6, 0.6, 0.7)
+		else:
+			b.text = "%s\n%d MP" % [str(s.name), int(s.mp)]
+			b.modulate = Color.WHITE

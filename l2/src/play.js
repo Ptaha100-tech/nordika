@@ -1,0 +1,212 @@
+'use strict';
+/* Игровые системы: сумка и снаряжение, торговля, добыча, умения, задания. Добавляются к World. */
+const { Writer, S } = require('./proto');
+const D = require('./data');
+const X = require('./content');
+const store = require('./store');
+
+const CAP = 60, NPC_R = 260;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const stackable = t => !X.ITEMS[t].slot;
+const json = (op, obj) => new Writer(op).str(JSON.stringify(obj)).done();
+
+module.exports = function install(World) {
+  Object.assign(World.prototype, {
+    // ---------- жители деревни
+    spawnNpcs() {
+      this.npcs = [];
+      for (const n of X.NPCS) {
+        const e = { id: 268400000 + n.tpl, type: 2, tpl: n.tpl, name: n.name, level: 1, x: n.x, y: n.y, hx: 0, maxHp: 1, hp: 1, maxMp: 0, mp: 0, speed: 0,
+          dead: false, dx: n.x, dy: n.y, moving: false, target: 0, npc: n };
+        this.ents.set(e.id, e); this.npcs.push(e);
+      }
+    },
+
+    // ---------- сумка
+    initChar(c) {
+      if (c.items) return;
+      c.items = []; c.nextUid = 1; c.adena = 0; c.quests = {};
+      const w = this.addItem(c, c.cls === 1 ? 2 : 1, 1), a = this.addItem(c, 10, 1);
+      if (w) w.eq = true; if (a) a.eq = true;
+      this.addItem(c, 100, 5); if (c.cls === 1) this.addItem(c, 102, 5);
+    },
+    addItem(c, tpl, n) {
+      const T = X.ITEMS[tpl]; if (!T) return null;
+      if (stackable(tpl)) {
+        const ex = c.items.find(i => i.t === tpl);
+        if (ex) { ex.n += n; return ex; }
+      }
+      if (c.items.length >= CAP) return null;
+      const it = { u: c.nextUid++, t: tpl, n: stackable(tpl) ? n : 1, eq: false };
+      c.items.push(it);
+      if (!stackable(tpl) && n > 1) for (let i = 1; i < n; i++) this.addItem(c, tpl, 1);
+      return it;
+    },
+    invPacket(c) { return json(S.INV, { adena: c.adena, cap: CAP, items: c.items.map(i => ({ u: i.u, t: i.t, n: i.n, e: i.eq ? 1 : 0 })) }); },
+    sendInv(sess) { sess.send(this.invPacket(sess.ent.char)); },
+    sendAll(sess) {
+      const c = sess.ent.char;
+      const defs = {}; for (const k in X.ITEMS) { const T = X.ITEMS[k]; defs[k] = Object.assign({}, T); }
+      sess.send(json(S.ITEMDEF, { defs, slots: X.SLOTS }));
+      this.sendInv(sess); this.sendSkills(sess); this.sendQuests(sess);
+    },
+    recalc(e) {
+      const c = e.char, st = D.statsOf(c.race, c.cls, e.level);
+      for (const it of c.items) {
+        if (!it.eq) continue; const T = X.ITEMS[it.t];
+        st.patk += T.patk || 0; st.matk += T.matk || 0; st.pdef += T.pdef || 0; st.mdef += T.mdef || 0;
+      }
+      e.st = st; e.maxHp = st.maxHp; e.maxMp = st.maxMp; e.hp = Math.min(e.hp, e.maxHp); e.mp = Math.min(e.mp, e.maxMp);
+    },
+    useItem(sess, uid) {
+      const e = sess.ent; if (!e || e.dead) return;
+      const c = e.char, it = c.items.find(i => i.u === uid); if (!it) return;
+      const T = X.ITEMS[it.t];
+      if (T.slot !== undefined) {
+        if (it.eq) it.eq = false;
+        else {
+          if (e.level < T.lvl) return this.sysmsg(sess, 'Нужен уровень ' + T.lvl + '.');
+          if (T.cls !== undefined && T.cls !== c.cls) return this.sysmsg(sess, 'Это оружие для другого класса.');
+          for (const o of c.items) if (o.eq && X.ITEMS[o.t].slot === T.slot) o.eq = false;
+          it.eq = true;
+        }
+        this.recalc(e); sess.send(this.userInfo(e)); this.sendInv(sess); store.save(); return;
+      }
+      if (T.use) {
+        const now = Date.now(); if (now < (sess.potAt || 0)) return this.sysmsg(sess, 'Зелье ещё нельзя использовать.');
+        sess.potAt = now + 1500;
+        if (T.use.hp) e.hp = Math.min(e.maxHp, e.hp + T.use.hp);
+        if (T.use.mp) e.mp = Math.min(e.maxMp, e.mp + T.use.mp);
+        if (--it.n <= 0) c.items = c.items.filter(i => i !== it);
+        this.tell(e, this.statusPacket(e)); this.sendInv(sess); store.save(); return;
+      }
+      this.sysmsg(sess, 'Этот предмет можно продать торговцу.');
+    },
+
+    // ---------- торговля
+    nearNpc(sess, id, kind) {
+      const n = this.ents.get(id); if (!n || n.type !== 2 || (kind && n.npc.kind !== kind)) return null;
+      if (dist(sess.ent, n) > NPC_R) { this.sysmsg(sess, 'Подойдите ближе.'); return null; }
+      return n;
+    },
+    npcOpen(sess, id) {
+      const e = sess.ent; if (!e || e.dead) return;
+      const n = this.nearNpc(sess, id); if (!n) return;
+      if (n.npc.kind === 'shop') {
+        sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'shop', stock: n.npc.stock.map(t => ({ t, price: X.ITEMS[t].price })), sellk: X.SELL_K }));
+      } else sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'quest', quests: this.questOffers(e.char, e.level) }));
+    },
+    buy(sess, id, tpl, n) {
+      const e = sess.ent; if (!e || e.dead) return;
+      const npc = this.nearNpc(sess, id, 'shop'); if (!npc) return;
+      n = Math.max(1, Math.min(99, n | 0)); if (!npc.npc.stock.includes(tpl)) return;
+      const T = X.ITEMS[tpl], c = e.char, cost = T.price * n;
+      if (c.adena < cost) return this.sysmsg(sess, 'Не хватает адены.');
+      if (!this.addItem(c, tpl, n)) return this.sysmsg(sess, 'Сумка заполнена.');
+      c.adena -= cost; this.sendInv(sess); this.sysmsg(sess, 'Куплено: ' + T.name + (n > 1 ? ' ×' + n : '') + '.'); store.save();
+    },
+    sell(sess, uid, n) {
+      const e = sess.ent; if (!e || e.dead) return;
+      const c = e.char, it = c.items.find(i => i.u === uid); if (!it || it.eq) return;
+      const near = this.npcs.find(x => x.npc.kind === 'shop' && dist(e, x) <= NPC_R); if (!near) return this.sysmsg(sess, 'Подойдите к торговцу.');
+      n = Math.max(1, Math.min(it.n, n | 0)); const T = X.ITEMS[it.t], gain = Math.max(1, Math.floor(T.price * X.SELL_K)) * n;
+      it.n -= n; if (it.n <= 0) c.items = c.items.filter(i => i !== it);
+      c.adena += gain; this.sendInv(sess); this.sysmsg(sess, 'Продано: ' + T.name + (n > 1 ? ' ×' + n : '') + ', получено ' + gain + ' адены.'); store.save();
+    },
+
+    // ---------- добыча
+    onKill(p, m) {
+      const c = p.char, dr = X.DROPS[m.tpl], got = [];
+      if (dr) {
+        const k = p.level - m.level > 8 ? 0.3 : 1;
+        const ad = Math.floor(rnd(dr.adena[0], dr.adena[1]) * X.RATE_ADENA * k);
+        if (ad > 0) { c.adena += ad; got.push(ad + ' адены'); }
+        for (const [t, ch, a, b] of dr.items) if (Math.random() < Math.min(1, ch * X.RATE_DROP * k)) {
+          const n = rnd(a, b); if (this.addItem(c, t, n)) got.push(X.ITEMS[t].name + (n > 1 ? ' ×' + n : ''));
+          else { this.sysmsg(p.sess, 'Сумка заполнена, добыча потеряна.'); }
+        }
+        if (got.length) this.sysmsg(p.sess, 'Добыча: ' + got.join(', ') + '.');
+        this.sendInv(p.sess);
+      }
+      let q = false;
+      for (const d of X.QUESTS) { const s = c.quests[d.id]; if (s && s.s === 0 && d.mob === m.tpl) { s.n = Math.min(d.need, s.n + 1); if (s.n >= d.need) { s.s = 1; this.sysmsg(p.sess, 'Задание «' + d.name + '» выполнено. Вернитесь к старосте.'); } q = true; } }
+      if (q) { this.sendQuests(p.sess); store.save(); }
+    },
+
+    // ---------- задания
+    questOffers(c, level) {
+      const out = [];
+      for (const d of X.QUESTS) {
+        const s = c.quests[d.id];
+        if (s && s.s === 2) continue;
+        const prevOk = !d.prev || (c.quests[d.prev] && c.quests[d.prev].s === 2);
+        if (!prevOk) continue;
+        out.push({ id: d.id, name: d.name, text: d.text, need: d.need, lvl: d.lvl, n: s ? s.n : 0, state: s ? s.s + 1 : (level >= d.lvl ? 0 : -1), reward: this.rewardText(d, c) });
+        if (!s && level < d.lvl) break;
+      }
+      return out;
+    },
+    rewardItems(d, c) { const l = []; for (const [t, n] of d.items || []) l.push([t, n]); if (d.byCls) l.push([d.byCls[c.cls], 1]); return l; },
+    rewardText(d, c) { return [d.exp + ' опыта', d.adena + ' адены'].concat(this.rewardItems(d, c).map(([t, n]) => X.ITEMS[t].name + (n > 1 ? ' ×' + n : ''))).join(', '); },
+    questList(c) { return X.QUESTS.filter(d => c.quests[d.id] && c.quests[d.id].s < 2).map(d => ({ id: d.id, name: d.name, need: d.need, n: c.quests[d.id].n, s: c.quests[d.id].s })); },
+    sendQuests(sess) { sess.send(json(S.QUESTS, { list: this.questList(sess.ent.char) })); },
+    questAction(sess, npcId, qid, action) {
+      const e = sess.ent; if (!e || e.dead) return;
+      const npc = this.nearNpc(sess, npcId, 'quest'); if (!npc) return;
+      const c = e.char, d = X.QUESTS.find(x => x.id === qid); if (!d) return;
+      const s = c.quests[qid];
+      if (action === 0) {
+        const prevOk = !d.prev || (c.quests[d.prev] && c.quests[d.prev].s === 2);
+        if (s || !prevOk) return;
+        if (e.level < d.lvl) return this.sysmsg(sess, 'Нужен уровень ' + d.lvl + '.');
+        c.quests[qid] = { n: 0, s: 0 }; this.sysmsg(sess, 'Задание принято: ' + d.name + '.');
+      } else {
+        if (!s || s.s !== 1) return;
+        const items = this.rewardItems(d, c);
+        if (c.items.length + items.length > CAP) return this.sysmsg(sess, 'Освободите место в сумке.');
+        s.s = 2; c.adena += d.adena; for (const [t, n] of items) this.addItem(c, t, n);
+        this.addExp(e, d.exp); this.sendInv(sess);
+        this.sysmsg(sess, 'Задание «' + d.name + '» сдано. Награда: ' + this.rewardText(d, c) + '.');
+      }
+      this.sendQuests(sess); store.save();
+      sess.send(json(S.NPC, { id: npc.id, name: npc.name, kind: 'quest', quests: this.questOffers(c, e.level) }));
+    },
+
+    // ---------- умения
+    skillsOf(e) { return X.SKILLS.filter(k => k.cls === e.char.cls && e.level >= k.lvl); },
+    sendSkills(sess) {
+      const e = sess.ent;
+      const all = X.SKILLS.filter(k => k.cls === e.char.cls).map(k => ({ id: k.id, name: k.name, lvl: k.lvl, mp: k.mp, cd: k.cd, desc: k.desc, ok: e.level >= k.lvl ? 1 : 0 }));
+      sess.send(json(S.SKILLS, { list: all }));
+    },
+    skill(sess, id) {
+      const e = sess.ent; if (!e || e.dead) return;
+      const sk = this.skillsOf(e).find(k => k.id === id); if (!sk) return;
+      const now = Date.now();
+      if (now < (e.cds[id] || 0)) return this.sysmsg(sess, sk.name + ': ещё перезаряжается.');
+      if (e.mp < sk.mp) return this.sysmsg(sess, 'Не хватает маны.');
+      if (sk.kind === 'dmg') {
+        const t = this.ents.get(e.target);
+        if (!t || t.dead || t.type !== 1 || !sess.known.has(t.id)) return this.sysmsg(sess, 'Выберите цель.');
+        if (dist(e, t) > sk.range + 20) { e.queued = { id, until: now + 8000 }; e.auto = true; return; }
+        this.cast(e, sk, t);
+      } else this.cast(e, sk, e);
+    },
+    stepQueued(e, now) {
+      const q = e.queued; if (!q) return;
+      const sk = X.SKILLS.find(k => k.id === q.id), t = this.ents.get(e.target);
+      if (!sk || !t || t.dead || now > q.until) { e.queued = null; return; }
+      if (dist(e, t) <= sk.range + 20) { e.queued = null; if (now >= (e.cds[sk.id] || 0) && e.mp >= sk.mp) this.cast(e, sk, t); }
+    },
+    cast(e, sk, t) {
+      const now = Date.now();
+      e.mp -= sk.mp; e.cds[sk.id] = now + sk.cd; e.combatUntil = now + 8000;
+      e.sess.send(new Writer(S.SKILL_USE).i32(sk.id).i32(sk.cd).done());
+      if (sk.kind === 'dmg') { e.auto = true; e.target = t.id; this.strike(e, t, { mult: sk.mult, magic: !!sk.magic }); if (!t.dead) t.target = e.id; }
+      else if (sk.kind === 'buff') { e.buffUntil = now + sk.dur; e.buffMul = sk.patk; this.sysmsg(e.sess, sk.name + ': ' + sk.desc); }
+      else if (sk.kind === 'heal') { e.hp = Math.min(e.maxHp, e.hp + Math.ceil(e.maxHp * sk.heal)); }
+      this.tell(e, this.statusPacket(e));
+    }
+  });
+};

@@ -19,7 +19,7 @@ const J = r => JSON.parse(r.body.toString());
 
 /* клиент: TCP или WebSocket, одинаковый разбор пакетов */
 function client(kind) {
-  const c = { got: [], ents: new Map(), fr: new Framer(), kind };
+  const c = { got: [], ents: new Map(), fr: new Framer(), kind, json: {} };
   const feed = buf => { for (const f of c.fr.push(buf)) { const r = new Reader(f), op = r.u8(); c.got.push({ op, r, raw: f }); c.on(op, r); } };
   c.on = (op, r) => {
     if (op === S.SPAWN) { const id = r.i32(), type = r.u8(), tpl = r.i32(), name = r.str(), x = r.f32(), y = r.f32(); c.ents.set(id, { id, type, tpl, name, x, y }); }
@@ -29,6 +29,8 @@ function client(kind) {
     else if (op === S.CHAT) { const ch = r.u8(); r.i32(); c.chat = { ch, name: r.str(), text: r.str() }; }
     else if (op === S.ATTACK) c.hits = (c.hits || 0) + 1;
     else if (op === S.KICK) c.kick = r.str();
+    else if (op === S.SYSMSG) c.sys = r.str();
+    else if ([S.INV, S.ITEMDEF, S.QUESTS, S.NPC, S.SKILLS].includes(op)) c.json[op] = JSON.parse(r.str(60000));
   };
   c.has = op => c.got.some(g => g.op === op);
   c.wait = async (op, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { if (c.has(op)) return true; await sleep(30); } return false; };
@@ -87,6 +89,23 @@ const login_ = login;
   ok(b.chat && b.chat.text === 'привет всем' && b.chat.name === 'Рагнар', 'чат между TCP и WebSocket');
   a.send(new Writer(C.PING).i32(123).done()); ok(await a.wait(S.PONG), 'пинг-понг');
 
+  /* предметы, умения, жители деревни, задания */
+  ok(a.json[S.ITEMDEF] && a.json[S.ITEMDEF].defs[1].name === 'Ржавый меч', 'описания предметов получены');
+  const inv0 = a.json[S.INV]; ok(inv0 && inv0.items.some(i => i.t === 1 && i.e === 1) && inv0.items.some(i => i.t === 10 && i.e === 1) && inv0.items.some(i => i.t === 100 && i.n === 5), 'стартовое снаряжение надето, зелья выданы');
+  ok(a.json[S.SKILLS].list.some(k => k.id === 1 && k.ok === 1) && b.json[S.SKILLS].list.some(k => k.id === 11 && k.ok === 1), 'умения классов выданы');
+  const npcs = [...a.ents.values()].filter(e => e.type === 2); ok(npcs.length === 2, 'жители деревни видны: ' + npcs.length);
+  const qn = npcs.find(e => e.name.includes('Ивар')), shop = npcs.find(e => e.name.includes('Борис'));
+  a.send(new Writer(C.NPC).i32(qn.id).done()); ok(await a.wait(S.NPC), 'диалог старосты открылся');
+  ok(a.json[S.NPC].quests[0].id === 1 && a.json[S.NPC].quests[0].state === 0, 'первое задание доступно');
+  a.send(new Writer(C.QUEST).i32(qn.id).i32(1).u8(0).done()); await sleep(250);
+  ok(a.json[S.QUESTS].list.length === 1 && a.json[S.QUESTS].list[0].n === 0, 'задание принято');
+  a.send(new Writer(C.NPC).i32(shop.id).done()); await sleep(200); ok(a.json[S.NPC].kind === 'shop' && a.json[S.NPC].stock.length >= 5, 'магазин открылся');
+  a.send(new Writer(C.BUY).i32(shop.id).i32(100).i32(1).done()); await sleep(200);
+  ok(a.json[S.INV].adena === 0 && a.json[S.INV].items.find(i => i.t === 100).n === 5, 'без адены купить нельзя');
+  a.clear(); a.send(new Writer(C.SKILL).i32(1).done()); await sleep(200); ok(a.sys === 'Выберите цель.', 'умение без цели не срабатывает');
+  const swd = a.json[S.INV].items.find(i => i.t === 1); a.send(new Writer(C.USE_ITEM).i32(swd.u).done()); await sleep(200);
+  ok(a.json[S.INV].items.find(i => i.t === 1).e === 0, 'оружие снимается');
+  a.send(new Writer(C.USE_ITEM).i32(swd.u).done()); await sleep(200); ok(a.json[S.INV].items.find(i => i.t === 1).e === 1, 'оружие надевается');
   /* бой: идём к ближайшему волку и убиваем */
   const wolf = [...a.ents.values()].filter(e => e.type === 1 && e.tpl === 1).sort((p, q) => Math.hypot(p.x - 2000, p.y - 2000) - Math.hypot(q.x - 2000, q.y - 2000))[0];
   ok(!!wolf, 'волк найден');
@@ -94,7 +113,16 @@ const login_ = login;
   a.send(new Writer(C.ATTACK).i32(wolf.id).done());
   const t0 = Date.now(); while (!a.exp && Date.now() - t0 < 25000) await sleep(100);
   ok(a.hits > 0, 'удары идут (' + a.hits + ')'); ok(a.exp && a.exp.exp >= 400, 'опыт получен с множителем x10: ' + (a.exp && a.exp.exp));
-  a.close(); b.close(); await sleep(300);
+  await sleep(300);
+  const inv1 = a.json[S.INV]; ok(inv1.adena >= 6 && inv1.items.some(i => i.t === 200), 'добыча с волка: ' + inv1.adena + ' адены, шкура');
+  ok(a.json[S.QUESTS].list[0].n === 1, 'прогресс задания учтён');
+  a.send(new Writer(C.MOVE).f32(2030).f32(1990).done()); await sleep(9000);
+  const skin = inv1.items.find(i => i.t === 200); a.send(new Writer(C.SELL).i32(skin.u).i32(skin.n).done()); await sleep(250);
+  ok(a.json[S.INV].adena > inv1.adena && !a.json[S.INV].items.some(i => i.t === 200), 'шкура продана торговцу');
+  a.send(new Writer(C.BUY).i32(shop.id).i32(100).i32(1).done()); await sleep(250);
+  const adn = a.json[S.INV].adena, pot = a.json[S.INV].items.find(i => i.t === 100).n;
+  ok(pot === (inv1.adena + 2 * skin.n >= 30 ? 6 : 5), 'покупка зелья по адене (адены было ' + (adn + (pot === 6 ? 30 : 0)) + ')');
+  a.close(); b.close(); await sleep(2000);
   const st = J(await req('GET', '/api/status')); ok(st.online === 0, 'после выхода онлайн 0');
   /* персонаж сохранился */
   const db = JSON.parse(fs.readFileSync(path.join(data, 'db.json'), 'utf8').toString() || '{}'); void db;

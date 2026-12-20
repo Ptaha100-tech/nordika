@@ -82,6 +82,12 @@ function handle(s, buf) {
     case C.ATTACK: world.attack(s, r.i32()); break;
     case C.CHAT: { const ch = r.u8(), text = r.str(200), to = ch === 3 ? r.str(20) : ''; world.chat(s, ch, text, to); break; }
     case C.RESTART: world.restart(s); break;
+    case C.SKILL: world.skill(s, r.i32()); break;
+    case C.USE_ITEM: world.useItem(s, r.i32()); break;
+    case C.BUY: world.buy(s, r.i32(), r.i32(), r.i32()); break;
+    case C.SELL: world.sell(s, r.i32(), r.i32()); break;
+    case C.NPC: world.npcOpen(s, r.i32()); break;
+    case C.QUEST: world.questAction(s, r.i32(), r.i32(), r.u8()); break;
   }
 }
 const safeHandle = (s, buf) => { try { handle(s, buf); } catch (e) { kick(s, 'Ошибка пакета'); } };
