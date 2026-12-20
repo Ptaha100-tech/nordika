@@ -58,7 +58,7 @@ class World {
   }
   leave(sess) {
     const e = sess.ent; if (!e) return;
-    this.persist(e); if (e.party) this.partyLeave(e);
+    this.persist(e); if (e.party) this.partyLeave(e); if (e.trade) this.tradeEnd(e.trade, 'Игрок вышел, обмен отменён.');
     this.ents.delete(e.id); this.players.delete(e.id); this.byName.delete(e.name.toLowerCase());
     for (const s of this.players.values()) if (s.known.delete(e.id)) s.send(new Writer(S.DESPAWN).i32(e.id).done());
     sess.ent = null;
@@ -232,5 +232,5 @@ class World {
   }
   online() { return this.players.size; }
 }
-require('./play')(World); require('./party')(World);
+require('./play')(World); require('./party')(World); require('./trade')(World);
 module.exports = { World };

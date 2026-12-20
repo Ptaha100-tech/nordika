@@ -51,6 +51,7 @@ var btn_pot: Button
 var quest_lbl: Label
 var party_lbl: Label
 var party: Array = []
+var trade: Dictionary = {}
 
 var bar_hp: ProgressBar
 var bar_mp: ProgressBar
@@ -185,14 +186,14 @@ func _build_hud() -> void:
 	var mv := VBoxContainer.new()
 	mv.add_theme_constant_override("separation", 6)
 	menu_box.add_child(mv)
-	for it in [["Группа", "party"], ["Настройки", "settings"], ["Диагностика", "diag"], ["К выбору персонажа", "chars"], ["Выйти из игры", "logout"]]:
+	for it in [["Группа", "party"], ["Обмен", "trade"], ["Настройки", "settings"], ["Диагностика", "diag"], ["К выбору персонажа", "chars"], ["Выйти из игры", "logout"]]:
 		var b := Button.new()
 		b.text = it[0]
 		b.custom_minimum_size = Vector2(220, 46)
 		var key: String = it[1]
 		b.pressed.connect(func(): _menu(key))
 		mv.add_child(b)
-	_put(menu_box, 1.0, 0.0, -258, 64, -12, 334)
+	_put(menu_box, 1.0, 0.0, -258, 64, -12, 388)
 	menu_box.visible = false
 
 	# чат (снизу слева)
@@ -314,6 +315,7 @@ func _menu(key: String) -> void:
 	menu_box.visible = false
 	match key:
 		"party": show_party()
+		"trade": show_trade()
 		"settings": main.show_settings()
 		"diag": main.show_diag()
 		"chars": main.leave_to_chars()
@@ -472,6 +474,18 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 					show_party()
 		0x27:
 			_party_invite(NetS.read_str(r))
+		0x28:
+			var d = JSON.parse_string(NetS.read_str(r))
+			if typeof(d) == TYPE_DICTIONARY:
+				var was_open := not trade.is_empty() and int(trade.get("open", 0)) == 1
+				trade = d
+				if int(d.get("open", 0)) == 1:
+					if open_kind != "tradepick":
+						show_trade()
+				elif was_open and (open_kind == "trade" or open_kind == "tradepick"):
+					_close_modal()
+		0x29:
+			_trade_invite(NetS.read_str(r))
 		0x24:
 			var sid := r.get_32()
 			cds[sid] = Time.get_ticks_msec() + r.get_32()
@@ -1113,6 +1127,108 @@ func show_quest() -> void:
 			w.put_u8(act)
 			net.send_frame(0x24, w.data_array), C_GOLD if st == 2 else C_TEXT)
 	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
+
+func _trade_send(act: int, body: String = "") -> void:
+	var w := NetS.W()
+	w.put_u8(act)
+	NetS.put_str(w, body)
+	net.send_frame(0x28, w.data_array)
+
+func _trade_invite(from: String) -> void:
+	var vb: VBoxContainer = main.modal("Предложение обмена")
+	vb.add_child(main.mk_label("%s предлагает обменяться вещами." % from, 18, C_TEXT, true))
+	vb.add_child(main.mk_btn("Принять", func(): _trade_send(1); _close_modal(), 0, 56))
+	vb.add_child(main.mk_btn("Отказаться", func(): _trade_send(2); _close_modal(), 0, 52))
+
+func _item_name(t: int) -> String:
+	return str(defs.get(str(t), {}).get("name", "Предмет"))
+
+func _trade_offer(items: Array, adena: int) -> void:
+	_trade_send(3, JSON.stringify({"items": items, "adena": adena}))
+
+func show_trade() -> void:
+	if int(trade.get("open", 0)) != 1:
+		open_kind = "trade"
+		var vb0: VBoxContainer = main.modal("Обмен")
+		vb0.add_child(main.mk_label("Подойдите к игроку и введите его имя. Обмен происходит, когда подтвердят оба.", 16, C_DIM, true))
+		var le0 := LineEdit.new()
+		le0.placeholder_text = "Имя игрока"
+		le0.custom_minimum_size = Vector2(0, 52)
+		le0.add_theme_font_size_override("font_size", 20)
+		vb0.add_child(le0)
+		vb0.add_child(main.mk_btn("Предложить обмен", func():
+			if le0.text.strip_edges() != "":
+				_trade_send(0, le0.text.strip_edges())
+				_close_modal(), 0, 52))
+		vb0.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
+		return
+	open_kind = "trade"
+	var vb: VBoxContainer = main.modal("Обмен с " + str(trade.get("with", "")))
+	var mine: Dictionary = trade.get("mine", {"items": [], "adena": 0})
+	var theirs: Dictionary = trade.get("theirs", {"items": [], "adena": 0})
+	var list := _list_box(vb, 360 if main.portrait else 300)
+	list.add_child(main.mk_label("Вы отдаёте (нажмите, чтобы убрать):", 16, C_GOLD, false))
+	var cur_items: Array = mine.get("items", [])
+	for i in range(cur_items.size()):
+		var l: Dictionary = cur_items[i]
+		var idx := i
+		_row(list, "%s ×%d" % [_item_name(int(l.t)), int(l.n)], "", "Убрать", func():
+			var arr: Array = []
+			for j in range(cur_items.size()):
+				if j != idx:
+					arr.append({"u": int(cur_items[j].u), "n": int(cur_items[j].n)})
+			_trade_offer(arr, int(mine.get("adena", 0))))
+	list.add_child(main.mk_label("Адена: %d" % int(mine.get("adena", 0)), 16, C_TEXT, false))
+	list.add_child(main.mk_label("Вы получаете:", 16, C_GOLD, false))
+	for l in theirs.get("items", []):
+		list.add_child(main.mk_label("%s ×%d" % [_item_name(int(l.t)), int(l.n)], 16, C_TEXT, false))
+	list.add_child(main.mk_label("Адена: %d" % int(theirs.get("adena", 0)), 16, C_TEXT, false))
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	vb.add_child(hb)
+	var ae := LineEdit.new()
+	ae.placeholder_text = "Адена"
+	ae.text = str(int(mine.get("adena", 0)))
+	ae.custom_minimum_size = Vector2(0, 48)
+	ae.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ae.add_theme_font_size_override("font_size", 18)
+	hb.add_child(ae)
+	hb.add_child(main.mk_btn("Задать", func():
+		var arr: Array = []
+		for l in cur_items:
+			arr.append({"u": int(l.u), "n": int(l.n)})
+		_trade_offer(arr, maxi(0, int(ae.text))), 110, 48))
+	vb.add_child(main.mk_btn("Добавить предмет", func(): _trade_pick(cur_items, int(mine.get("adena", 0))), 0, 48))
+	var st := "Ждём подтверждения." if int(trade.get("myOk", 0)) == 1 else ("Партнёр подтвердил, проверьте и подтвердите." if int(trade.get("theirOk", 0)) == 1 else "Проверьте предложение и подтвердите.")
+	vb.add_child(main.mk_label(st, 14, C_DIM, true))
+	vb.add_child(main.mk_btn("Подтвердить обмен", func(): _trade_send(4), 0, 52))
+	vb.add_child(main.mk_btn("Отменить", func(): _trade_send(2); _close_modal(), 0, 48))
+
+func _trade_pick(cur_items: Array, adena: int) -> void:
+	open_kind = "tradepick"
+	var vb: VBoxContainer = main.modal("Что отдать?")
+	var list := _list_box(vb, 400 if main.portrait else 320)
+	var taken := {}
+	for l in cur_items:
+		taken[int(l.u)] = true
+	var any := false
+	for it in inv.get("items", []):
+		if int(it.e) == 1 or taken.has(int(it.u)):
+			continue
+		any = true
+		var u := int(it.u)
+		var n := int(it.n)
+		_row(list, "%s ×%d" % [_item_name(int(it.t)), n], "", "Добавить", func():
+			var arr: Array = []
+			for l in cur_items:
+				arr.append({"u": int(l.u), "n": int(l.n)})
+			arr.append({"u": u, "n": n})
+			open_kind = "trade"
+			_trade_offer(arr, adena)
+			show_trade())
+	if not any:
+		list.add_child(main.mk_label("Нечего добавить: надетые вещи не обмениваются.", 16, C_DIM, true))
+	vb.add_child(main.mk_btn("Назад", func(): open_kind = "trade"; show_trade(), 0, 52))
 
 func _refresh_party_lbl() -> void:
 	if party.size() < 2:

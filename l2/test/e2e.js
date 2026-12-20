@@ -30,7 +30,7 @@ function client(kind) {
     else if (op === S.ATTACK) c.hits = (c.hits || 0) + 1;
     else if (op === S.KICK) c.kick = r.str();
     else if (op === S.SYSMSG) c.sys = r.str();
-    else if ([S.INV, S.ITEMDEF, S.QUESTS, S.NPC, S.SKILLS, S.PARTY].includes(op)) c.json[op] = JSON.parse(r.str(60000));
+    else if ([S.INV, S.ITEMDEF, S.QUESTS, S.NPC, S.SKILLS, S.PARTY, S.TRADE].includes(op)) c.json[op] = JSON.parse(r.str(60000));
   };
   c.has = op => c.got.some(g => g.op === op);
   c.wait = async (op, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { if (c.has(op)) return true; await sleep(30); } return false; };
@@ -125,9 +125,16 @@ const login_ = login;
   const tp = [...a.ents.values()].find(e => e.name.includes('Орвин'));
   a.send(new Writer(C.NPC).i32(tp.id).done()); await sleep(250); ok(a.json[S.NPC].kind === 'tp' && a.json[S.NPC].dests[0].id === 2, 'проводник предлагает Грозовой Перевал');
   a.clear(); a.send(new Writer(C.TELEPORT).i32(tp.id).i32(2).done()); await sleep(250); ok(/нужен уровень 15/.test(a.sys || ''), 'до 15 уровня в Перевал не пускают');
-  a.send(new Writer(C.BUY).i32(shop.id).i32(100).i32(1).done()); await sleep(250);
+  a.send(new Writer(C.BUY).i32(shop.id).i32(100).i32(1).done()); await sleep(600);
   const adn = a.json[S.INV].adena, pot = a.json[S.INV].items.find(i => i.t === 100).n;
   ok(pot === (inv1.adena + 2 * skin.n >= 30 ? 6 : 5), 'покупка зелья по адене (адены было ' + (adn + (pot === 6 ? 30 : 0)) + ')');
+  /* обмен */
+  b.clear(); a.send(new Writer(C.TRADE).u8(0).str('Элис').done()); await sleep(300);
+  ok(b.got.some(g => g.op === S.TRADE_REQ), 'предложение обмена дошло');
+  b.send(new Writer(C.TRADE).u8(1).str('').done()); await sleep(300);
+  ok(a.json[S.TRADE] && a.json[S.TRADE].open === 1 && b.json[S.TRADE].with === 'Рагнар', 'окно обмена открылось у обоих');
+  a.send(new Writer(C.TRADE).u8(4).str('').done()); b.send(new Writer(C.TRADE).u8(4).str('').done()); await sleep(300);
+  ok(a.json[S.TRADE].open === 0, 'пустой обмен завершается');
   /* группа */
   b.clear(); a.send(new Writer(C.PARTY).u8(0).str('Элис').done()); await sleep(300);
   ok(b.got.some(g => g.op === S.PARTY_INVITE), 'приглашение в группу дошло');

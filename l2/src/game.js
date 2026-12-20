@@ -88,6 +88,7 @@ function handle(s, buf) {
     case C.SELL: world.sell(s, r.i32(), r.i32()); break;
     case C.NPC: world.npcOpen(s, r.i32()); break;
     case C.QUEST: world.questAction(s, r.i32(), r.i32(), r.u8()); break;
+    case C.TRADE: { const act = r.u8(); world.tradeAction(s, act, r.str(1500)); break; }
     case C.PROF: world.chooseProf(s, r.i32(), r.u8()); break;
     case C.PARTY: world.partyAction(s, r.u8(), r.str(24)); break;
     case C.TELEPORT: world.teleport(s, r.i32(), r.i32()); break;
@@ -115,6 +116,6 @@ function acceptWs(req, socket) {
 function start() {
   setInterval(() => { try { world.step(cfg.tickMs / 1000); } catch (e) { console.error('мир:', e); } }, cfg.tickMs).unref();
   setInterval(() => { const n = Date.now(); for (const s of [...sessions.values()]) if (n - s.last > 60000) kick(s, 'Нет связи'); }, 10000).unref();
-  setInterval(() => { try { world.partyTick(); } catch (e) { console.error('группа:', e); } }, 1500).unref();
+  setInterval(() => { try { world.partyTick(); world.tradeTick(); } catch (e) { console.error('группа:', e); } }, 1500).unref();
 }
 module.exports = { start, startTcp, acceptWs, issueToken, world, online: () => world.online() };

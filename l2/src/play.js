@@ -9,7 +9,7 @@ const cfg = require('./config');
 const CAP = 60, NPC_R = 260;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
-const stackable = t => !X.ITEMS[t].slot;
+const stackable = t => X.ITEMS[t].slot === undefined;
 const json = (op, obj) => new Writer(op).str(JSON.stringify(obj)).done();
 
 module.exports = function install(World) {
