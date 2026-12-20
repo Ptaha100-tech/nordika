@@ -48,6 +48,8 @@ var btn_stop: Button
 var btn_bag: Button
 var btn_pot: Button
 var quest_lbl: Label
+var party_lbl: Label
+var party: Array = []
 
 var bar_hp: ProgressBar
 var bar_mp: ProgressBar
@@ -182,14 +184,14 @@ func _build_hud() -> void:
 	var mv := VBoxContainer.new()
 	mv.add_theme_constant_override("separation", 6)
 	menu_box.add_child(mv)
-	for it in [["Настройки", "settings"], ["Диагностика", "diag"], ["К выбору персонажа", "chars"], ["Выйти из игры", "logout"]]:
+	for it in [["Группа", "party"], ["Настройки", "settings"], ["Диагностика", "diag"], ["К выбору персонажа", "chars"], ["Выйти из игры", "logout"]]:
 		var b := Button.new()
 		b.text = it[0]
 		b.custom_minimum_size = Vector2(220, 46)
 		var key: String = it[1]
 		b.pressed.connect(func(): _menu(key))
 		mv.add_child(b)
-	_put(menu_box, 1.0, 0.0, -258, 64, -12, 280)
+	_put(menu_box, 1.0, 0.0, -258, 64, -12, 334)
 	menu_box.visible = false
 
 	# чат (снизу слева)
@@ -255,6 +257,12 @@ func _build_hud() -> void:
 	quest_lbl.position = Vector2(14, 98)
 	quest_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(quest_lbl)
+	party_lbl = Label.new()
+	party_lbl.add_theme_font_size_override("font_size", 14)
+	party_lbl.add_theme_color_override("font_color", Color("8fe0a8"))
+	party_lbl.position = Vector2(14, 168)
+	party_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(party_lbl)
 	hud_root = root
 	root.resized.connect(layout)
 	layout()
@@ -304,6 +312,7 @@ func layout() -> void:
 func _menu(key: String) -> void:
 	menu_box.visible = false
 	match key:
+		"party": show_party()
 		"settings": main.show_settings()
 		"diag": main.show_diag()
 		"chars": main.leave_to_chars()
@@ -348,6 +357,9 @@ func chat_add(ch: int, who: String, text: String) -> void:
 		4:
 			col = "#ff9be3"
 			tag = "[Вы → %s] " % who
+		5:
+			col = "#8fe0a8"
+			tag = "[Группа] "
 		9:
 			col = "#7fd6c8"
 	var t := text.replace("[", "[lb]")
@@ -448,6 +460,15 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 					show_tp()
 				else:
 					show_quest()
+		0x26:
+			var d = JSON.parse_string(NetS.read_str(r))
+			if typeof(d) == TYPE_DICTIONARY:
+				party = d.get("members", [])
+				_refresh_party_lbl()
+				if open_kind == "party":
+					show_party()
+		0x27:
+			_party_invite(NetS.read_str(r))
 		0x24:
 			var sid := r.get_32()
 			cds[sid] = Time.get_ticks_msec() + r.get_32()
@@ -1061,6 +1082,49 @@ func show_quest() -> void:
 			w.put_32(qid)
 			w.put_u8(act)
 			net.send_frame(0x24, w.data_array), C_GOLD if st == 2 else C_TEXT)
+	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
+
+func _refresh_party_lbl() -> void:
+	if party.size() < 2:
+		party_lbl.text = ""
+		return
+	var lines := PackedStringArray(["Группа:"])
+	for m in party:
+		var pct := int(100.0 * float(m.hp) / maxf(1.0, float(m.mhp)))
+		lines.append("%s%s  ур.%d  %d%%" % ["★ " if int(m.lead) == 1 else "· ", str(m.name), int(m.lvl), pct])
+	party_lbl.text = "\n".join(lines)
+
+func _party_send(act: int, name: String = "") -> void:
+	var w := NetS.W()
+	w.put_u8(act)
+	NetS.put_str(w, name)
+	net.send_frame(0x26, w.data_array)
+
+func _party_invite(from: String) -> void:
+	var vb: VBoxContainer = main.modal("Приглашение в группу")
+	vb.add_child(main.mk_label("%s приглашает вас в группу. Опыт и задания будут общими." % from, 18, C_TEXT, true))
+	vb.add_child(main.mk_btn("Принять", func(): _party_send(1); _close_modal(), 0, 56))
+	vb.add_child(main.mk_btn("Отказаться", func(): _party_send(2); _close_modal(), 0, 52))
+
+func show_party() -> void:
+	open_kind = "party"
+	var vb: VBoxContainer = main.modal("Группа")
+	if party.size() < 2:
+		vb.add_child(main.mk_label("Вы не в группе. Введите имя игрока, чтобы пригласить его (до 5 человек). Опыт делится между всеми, кто рядом, плюс бонус за каждого.", 16, C_DIM, true))
+	else:
+		for m in party:
+			vb.add_child(main.mk_label("%s%s — ур. %d" % ["★ " if int(m.lead) == 1 else "· ", str(m.name), int(m.lvl)], 18, C_TEXT, false))
+	var le := LineEdit.new()
+	le.placeholder_text = "Имя игрока"
+	le.custom_minimum_size = Vector2(0, 52)
+	le.add_theme_font_size_override("font_size", 20)
+	vb.add_child(le)
+	vb.add_child(main.mk_btn("Пригласить", func():
+		if le.text.strip_edges() != "":
+			_party_send(0, le.text.strip_edges())
+			_close_modal(), 0, 52))
+	if party.size() >= 2:
+		vb.add_child(main.mk_btn("Покинуть группу", func(): _party_send(3); _close_modal(), 0, 52))
 	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
 
 func _refresh_quest_lbl() -> void:

@@ -30,7 +30,7 @@ function client(kind) {
     else if (op === S.ATTACK) c.hits = (c.hits || 0) + 1;
     else if (op === S.KICK) c.kick = r.str();
     else if (op === S.SYSMSG) c.sys = r.str();
-    else if ([S.INV, S.ITEMDEF, S.QUESTS, S.NPC, S.SKILLS].includes(op)) c.json[op] = JSON.parse(r.str(60000));
+    else if ([S.INV, S.ITEMDEF, S.QUESTS, S.NPC, S.SKILLS, S.PARTY].includes(op)) c.json[op] = JSON.parse(r.str(60000));
   };
   c.has = op => c.got.some(g => g.op === op);
   c.wait = async (op, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { if (c.has(op)) return true; await sleep(30); } return false; };
@@ -125,6 +125,17 @@ const login_ = login;
   a.send(new Writer(C.BUY).i32(shop.id).i32(100).i32(1).done()); await sleep(250);
   const adn = a.json[S.INV].adena, pot = a.json[S.INV].items.find(i => i.t === 100).n;
   ok(pot === (inv1.adena + 2 * skin.n >= 30 ? 6 : 5), 'покупка зелья по адене (адены было ' + (adn + (pot === 6 ? 30 : 0)) + ')');
+  /* группа */
+  b.clear(); a.send(new Writer(C.PARTY).u8(0).str('Элис').done()); await sleep(300);
+  ok(b.got.some(g => g.op === S.PARTY_INVITE), 'приглашение в группу дошло');
+  b.send(new Writer(C.PARTY).u8(1).str('').done()); await sleep(1800);
+  const pa = a.json[S.PARTY], pb = b.json[S.PARTY];
+  ok(pa && pa.members.length === 2 && pa.members[0].lead === 1, 'группа из двух, вожак — пригласивший');
+  ok(pb && pb.members.length === 2, 'второй игрок видит группу');
+  b.clear(); a.send(new Writer(C.CHAT).u8(0).str('/г привет группе').str('').done()); await sleep(300);
+  ok(b.got.some(g => g.op === S.CHAT), 'сообщение группе дошло');
+  b.send(new Writer(C.PARTY).u8(3).str('').done()); await sleep(1800);
+  ok(a.json[S.PARTY].members.length === 0, 'после выхода второго группа распалась');
   a.close(); b.close(); await sleep(2000);
   const st = J(await req('GET', '/api/status')); ok(st.online === 0, 'после выхода онлайн 0');
   /* персонаж сохранился */

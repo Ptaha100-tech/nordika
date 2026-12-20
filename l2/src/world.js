@@ -58,7 +58,7 @@ class World {
   }
   leave(sess) {
     const e = sess.ent; if (!e) return;
-    this.persist(e);
+    this.persist(e); if (e.party) this.partyLeave(e);
     this.ents.delete(e.id); this.players.delete(e.id); this.byName.delete(e.name.toLowerCase());
     for (const s of this.players.values()) if (s.known.delete(e.id)) s.send(new Writer(S.DESPAWN).i32(e.id).done());
     sess.ent = null;
@@ -107,6 +107,14 @@ class World {
     const e = sess.ent; if (!e) return;
     text = String(text || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 160); if (!text) return;
     const now = Date.now(); if (now - (sess.lastChat || 0) < 700) return; sess.lastChat = now;
+    if (text[0] === '/') {
+      const m = /^\/(\S+)\s*(.*)$/.exec(text), cmd = m ? m[1].toLowerCase() : '', arg = m ? m[2] : '';
+      if (cmd === 'inv' || cmd === 'пригласить') return this.partyAction(sess, 0, arg);
+      if (cmd === 'г' || cmd === 'p') { const p = e.party; if (!p) return this.sysmsg(sess, 'Вы не в группе.'); const pk = new Writer(S.CHAT).u8(5).i32(e.id).str(e.name).str(arg.slice(0, 160)).done(); for (const x of p.members) x.sess.send(pk); return; }
+      if (cmd === 'принять') return this.partyAction(sess, 1, '');
+      if (cmd === 'выйти' || cmd === 'leave') return this.partyAction(sess, 3, '');
+      return this.sysmsg(sess, 'Команды: /пригласить Имя, /принять, /выйти. Сообщение группе: /г текст.');
+    }
     const mk = c => new Writer(S.CHAT).u8(c).i32(e.id).str(e.name).str(text).done();
     if (ch === 0) { for (const s of this.players.values()) if (dist(s.ent, e) <= CHAT_R) s.send(mk(0)); }
     else if (ch === 1 || ch === 2) { for (const s of this.players.values()) s.send(mk(ch)); }
@@ -143,13 +151,13 @@ class World {
     this.tell(e, new Writer(S.DIE).i32(e.id).done());
     if (e.type === 1) {
       e.respawnAt = Date.now() + RESPAWN_MS;
-      if (killer && killer.type === 0) { this.giveExp(killer, e); this.onKill(killer, e); }
+      if (killer && killer.type === 0) this.partyKill(killer, e);
       for (const s of this.players.values()) if (s.ent.target === e.id) { s.ent.target = 0; s.ent.auto = false; }
     } else this.sysmsg(e.sess, 'Вы погибли. Нажмите «Вернуться в деревню».');
   }
-  giveExp(p, m) {
+  giveExp(p, m, share) {
     const diff = p.level - m.level, k = diff > 8 ? 0.1 : diff > 5 ? 0.4 : diff > 3 ? 0.75 : 1;
-    const gain = Math.floor(m.exp * k * cfg.rates.xp);
+    const gain = Math.floor(m.exp * k * cfg.rates.xp * (share || 1));
     this.addExp(p, gain);
   }
   addExp(p, gain) {
@@ -223,5 +231,5 @@ class World {
   }
   online() { return this.players.size; }
 }
-require('./play')(World);
+require('./play')(World); require('./party')(World);
 module.exports = { World };

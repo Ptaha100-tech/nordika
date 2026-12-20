@@ -133,8 +133,8 @@ module.exports = function install(World) {
     },
 
     // ---------- добыча
-    onKill(p, m) {
-      const c = p.char, dr = X.DROPS[m.tpl], got = [];
+    onKill(p, m, noDrop) {
+      const c = p.char, dr = noDrop ? null : X.DROPS[m.tpl], got = [];
       if (dr) {
         const k = p.level - m.level > 8 ? 0.3 : 1;
         const ad = Math.floor(rnd(dr.adena[0], dr.adena[1]) * X.RATE_ADENA * k);
