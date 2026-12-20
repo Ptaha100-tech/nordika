@@ -36,7 +36,7 @@ class World {
   userInfo(e) {
     const c = e.char, st = e.st;
     return new Writer(S.USER_INFO).i32(e.id).str(e.name).u8(c.race).u8(c.cls).u8(c.sex).i32(e.level).i64(e.exp).i64(D.expFor(e.level)).i64(D.expFor(e.level + 1))
-      .i32(e.sp).i32(e.hp).i32(e.maxHp).i32(e.mp).i32(e.maxMp).f32(st.patk).f32(st.pdef).f32(st.matk).f32(st.mdef).i32(st.atkSpd).f32(st.speed).f32(e.x).f32(e.y).done();
+      .i32(e.sp).i32(e.hp).i32(e.maxHp).i32(e.mp).i32(e.maxMp).f32(st.patk).f32(st.pdef).f32(st.matk).f32(st.mdef).i32(st.atkSpd).f32(st.speed).f32(e.x).f32(e.y).u8(c.prof || 0).done();
   }
   statusPacket(e) { return new Writer(S.STATUS).i32(e.id).i32(e.hp).i32(e.maxHp).i32(e.mp).i32(e.maxMp).done(); }
   movePacket(e) { return new Writer(S.MOVE).i32(e.id).f32(e.x).f32(e.y).f32(e.dx).f32(e.dy).f32(e.speed).done(); }
@@ -138,7 +138,8 @@ class World {
       const buff = Date.now() < att.buffUntil && !o.magic ? att.buffMul : 1;
       base = (o.magic || (!o.mult && att.char.cls === 1) ? att.st.matk * (o.mult ? 1 : 0.7) : att.st.patk) * (o.mult || 1) * buff;
     }
-    const r = this.hit(def.type === 0 ? (o.magic ? def.st.mdef : def.st.pdef) : def.def, base);
+    const gm = def.type === 0 && !o.magic && Date.now() < (def.guardUntil || 0) ? def.guardMul : 1;
+    const r = this.hit(def.type === 0 ? (o.magic ? def.st.mdef : def.st.pdef * gm) : def.def, base);
     def.hp = Math.max(0, def.hp - r.dmg);
     const pk = new Writer(S.ATTACK).i32(att.id).i32(def.id).i32(r.dmg).u8(r.flag).done();
     const seen = new Set([...this.watchers(att), ...this.watchers(def)]); for (const s of seen) s.send(pk);

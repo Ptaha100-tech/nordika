@@ -2,6 +2,7 @@ extends Node2D
 ## Игровой мир: рисование, ввод, интерфейс боя и чата.
 
 const NetS = preload("res://net.gd")
+const PROF_NAMES := {1: "Паладин", 2: "Берсерк", 3: "Чародей", 4: "Целитель"}
 const WORLD_W := 6000.0
 const WORLD_H := 4000.0
 const TOWNS := [{"id": 1, "name": "Деревня Рассвета", "p": Vector2(2000, 2000)}, {"id": 2, "name": "Грозовой Перевал", "p": Vector2(4900, 2000)}]
@@ -303,7 +304,7 @@ func layout() -> void:
 	_put(btn_stop, 1.0, 1.0, -m - 120 - 96, -m - 50, -m - 120 - 6, -m)
 	_put(btn_pot, 1.0, 1.0, -m - 120 - 96 - 96, -m - 50, -m - 120 - 6 - 96, -m)
 	_put(btn_bag, 1.0, 1.0, -m - 120 - 96 - 96 - 96, -m - 50, -m - 120 - 6 - 96 - 96, -m)
-	_put(skill_row, 1.0, 1.0, -m - 7 * 90, -m - 120 - 10 - 76, -m, -m - 120 - 10)
+	_put(skill_row, 1.0, 1.0, -m - 8 * 84, -m - 120 - 10 - 76, -m, -m - 120 - 10)
 	if port:
 		_put(chat_panel, 0.0, 1.0, 10, -m - 120 - 10 - 76 - 10 - 185, sz.x - 10, -m - 120 - 10 - 76 - 10)
 	else:
@@ -458,6 +459,8 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 					show_shop()
 				elif k == "tp":
 					show_tp()
+				elif k == "master":
+					show_master()
 				else:
 					show_quest()
 		0x26:
@@ -500,6 +503,7 @@ func _user_info(r: StreamPeerBuffer) -> void:
 	info.speed = r.get_float()
 	var x := r.get_float()
 	var y := r.get_float()
+	info.prof = r.get_u8() if r.get_available_bytes() > 0 else 0
 	dead = false
 	dead_box.visible = false
 	if ents.has(me_id) and ents[me_id].get("maxhp", 0) > 0:
@@ -560,7 +564,7 @@ func _float(t: String, p: Vector2, c: Color) -> void:
 func _refresh_me() -> void:
 	if info.is_empty():
 		return
-	lbl_me.text = "%s  ур. %d\nЗдоровье %d/%d  Мана %d/%d" % [info.name, info.level, info.hp, info.maxhp, info.mp, info.maxmp]
+	lbl_me.text = "%s  ур. %d%s\nЗдоровье %d/%d  Мана %d/%d" % [info.name, info.level, (" · " + str(PROF_NAMES.get(int(info.get("prof", 0)), "")) if int(info.get("prof", 0)) > 0 else ""), info.hp, info.maxhp, info.mp, info.maxmp]
 	bar_hp.max_value = max(1, info.maxhp)
 	bar_hp.value = info.hp
 	bar_mp.max_value = max(1, info.maxmp)
@@ -763,14 +767,15 @@ func _near_town(p: Vector2, r: float) -> bool:
 func _draw_npc(e: Dictionary, p: Vector2, font: Font) -> void:
 	var is_shop: bool = e.tpl == 1 or e.tpl == 4
 	var is_tp: bool = e.tpl == 3 or e.tpl == 6
-	var col := Color("c9a05a") if is_shop else (Color("4fb3c9") if is_tp else Color("9b6fd6"))
+	var is_master: bool = e.tpl == 7 or e.tpl == 8
+	var col := Color("c9a05a") if is_shop else (Color("4fb3c9") if is_tp else (Color("d65f5f") if is_master else Color("9b6fd6")))
 	draw_set_transform(p + Vector2(0, 10), 0.0, Vector2(1.0, 0.4))
 	draw_circle(Vector2.ZERO, 16.0, Color(0, 0, 0, 0.35))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	draw_circle(p, 15.0, col)
 	draw_circle(p + Vector2(0, -9), 8.0, col.lightened(0.3))
 	draw_arc(p, 19.0, 0, TAU, 28, Color(1, 0.9, 0.5, 0.5), 2.0)
-	var mark := "$" if is_shop else ("»" if is_tp else "!")
+	var mark := "$" if is_shop else ("»" if is_tp else ("+" if is_master else "!"))
 	var bob := sin(Time.get_ticks_msec() / 250.0) * 3.0
 	draw_string(font, p + Vector2(-20, -34 + bob), mark, HORIZONTAL_ALIGNMENT_CENTER, 40, 24, Color("ffd24a"))
 	draw_string(font, p + Vector2(-80, -48), e.name, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, Color(0, 0, 0, 0.8))
@@ -1033,6 +1038,31 @@ func show_shop() -> void:
 	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
 	_restore_scroll(keep)
 
+func show_master() -> void:
+	open_kind = "master"
+	var vb: VBoxContainer = main.modal(str(npc_data.get("name", "Наставник")))
+	var nid := int(npc_data.get("id", 0))
+	var price := int(npc_data.get("price", 0))
+	if int(npc_data.get("cur", 0)) > 0:
+		vb.add_child(main.mk_label("Ваша профессия: %s. Вторая профессия выбирается один раз." % str(npc_data.get("curName", "")), 17, C_TEXT, true))
+	elif int(npc_data.get("can", 0)) == 0:
+		vb.add_child(main.mk_label("Вторая профессия доступна с %d уровня и стоит %d адены. Посмотри, что тебя ждёт:" % [int(npc_data.get("lvl", 20)), price], 16, C_DIM, true))
+	else:
+		vb.add_child(main.mk_label("Выбери путь. Это можно сделать один раз, цена %d адены." % price, 16, C_DIM, true))
+	var list := _list_box(vb, 320 if main.portrait else 260)
+	for o in npc_data.get("opts", []):
+		var pid := int(o.id)
+		var can := int(npc_data.get("can", 0)) == 1
+		_row(list, str(o.name), str(o.desc), "Выбрать" if can else "", func():
+			if not can:
+				return
+			var w := NetS.W()
+			w.put_32(nid)
+			w.put_u8(pid)
+			net.send_frame(0x27, w.data_array)
+			_close_modal(), C_GOLD if can else C_DIM)
+	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
+
 func show_tp() -> void:
 	open_kind = "tp"
 	var vb: VBoxContainer = main.modal(str(npc_data.get("name", "Телепорт")))
@@ -1091,7 +1121,7 @@ func _refresh_party_lbl() -> void:
 	var lines := PackedStringArray(["Группа:"])
 	for m in party:
 		var pct := int(100.0 * float(m.hp) / maxf(1.0, float(m.mhp)))
-		lines.append("%s%s  ур.%d  %d%%" % ["★ " if int(m.lead) == 1 else "· ", str(m.name), int(m.lvl), pct])
+		lines.append("%s%s  ур.%d  %d%%" % ["(в) " if int(m.lead) == 1 else "· ", str(m.name), int(m.lvl), pct])
 	party_lbl.text = "\n".join(lines)
 
 func _party_send(act: int, name: String = "") -> void:
@@ -1113,7 +1143,7 @@ func show_party() -> void:
 		vb.add_child(main.mk_label("Вы не в группе. Введите имя игрока, чтобы пригласить его (до 5 человек). Опыт делится между всеми, кто рядом, плюс бонус за каждого.", 16, C_DIM, true))
 	else:
 		for m in party:
-			vb.add_child(main.mk_label("%s%s — ур. %d" % ["★ " if int(m.lead) == 1 else "· ", str(m.name), int(m.lvl)], 18, C_TEXT, false))
+			vb.add_child(main.mk_label("%s%s — ур. %d" % ["(в) " if int(m.lead) == 1 else "· ", str(m.name), int(m.lvl)], 18, C_TEXT, false))
 	var le := LineEdit.new()
 	le.placeholder_text = "Имя игрока"
 	le.custom_minimum_size = Vector2(0, 52)
@@ -1146,7 +1176,7 @@ func _rebuild_skills() -> void:
 			continue
 		var sid := int(s.id)
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(84, 76)
+		b.custom_minimum_size = Vector2(78, 76)
 		b.add_theme_font_size_override("font_size", 13)
 		b.text = str(s.name)
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

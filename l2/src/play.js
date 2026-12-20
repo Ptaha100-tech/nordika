@@ -58,6 +58,8 @@ module.exports = function install(World) {
         if (!it.eq) continue; const T = X.ITEMS[it.t];
         st.patk += T.patk || 0; st.matk += T.matk || 0; st.pdef += T.pdef || 0; st.mdef += T.mdef || 0;
       }
+      const pr = c.prof && X.PROFS.find(x => x.id === c.prof);
+      if (pr) { const m = pr.m; st.maxHp = Math.floor(st.maxHp * (m.hp || 1)); st.maxMp = Math.floor(st.maxMp * (m.mp || 1)); st.patk = Math.floor(st.patk * (m.patk || 1) * 10) / 10; st.pdef = Math.floor(st.pdef * (m.pdef || 1) * 10) / 10; st.matk = Math.floor(st.matk * (m.matk || 1) * 10) / 10; st.mdef = Math.floor(st.mdef * (m.mdef || 1) * 10) / 10; }
       e.st = st; e.maxHp = st.maxHp; e.maxMp = st.maxMp; e.hp = Math.min(e.hp, e.maxHp); e.mp = Math.min(e.mp, e.maxMp);
     },
     useItem(sess, uid) {
@@ -96,9 +98,25 @@ module.exports = function install(World) {
       const n = this.nearNpc(sess, id); if (!n) return;
       if (n.npc.kind === 'shop') {
         sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'shop', stock: n.npc.stock.map(t => ({ t, price: X.ITEMS[t].price })), sellk: X.SELL_K }));
+      } else if (n.npc.kind === 'master') {
+        const c = e.char, opts = X.PROFS.filter(x => x.cls === c.cls);
+        sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'master', lvl: X.PROF_LVL, price: X.PROF_PRICE, cur: c.prof || 0, curName: (X.PROFS.find(x => x.id === c.prof) || {}).name || '', can: !c.prof && e.level >= X.PROF_LVL ? 1 : 0, opts: opts.map(x => ({ id: x.id, name: x.name, desc: x.desc })) }));
       } else if (n.npc.kind === 'tp') {
         sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'tp', price: X.TP_PRICE, dests: X.TOWNS.filter(t => t.id !== n.npc.town).map(t => ({ id: t.id, name: t.name, lvl: t.lvl })) }));
       } else sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'quest', quests: this.questOffers(e.char, e.level, n.npc.tpl) }));
+    },
+    chooseProf(sess, npcId, profId) {
+      const e = sess.ent; if (!e || e.dead) return;
+      const n = this.nearNpc(sess, npcId, 'master'); if (!n) return;
+      const c = e.char, pr = X.PROFS.find(x => x.id === profId);
+      if (c.prof) return this.sysmsg(sess, 'Вторая профессия уже выбрана.');
+      if (!pr || pr.cls !== c.cls) return;
+      if (e.level < X.PROF_LVL) return this.sysmsg(sess, 'Нужен уровень ' + X.PROF_LVL + '.');
+      if (c.adena < X.PROF_PRICE) return this.sysmsg(sess, 'Обучение стоит ' + X.PROF_PRICE + ' адены.');
+      c.adena -= X.PROF_PRICE; c.prof = pr.id;
+      const fh = e.hp >= e.maxHp; this.recalc(e); e.hp = e.maxHp; e.mp = e.maxMp; void fh;
+      sess.send(this.userInfo(e)); this.tell(e, this.statusPacket(e)); this.sendSkills(sess); this.sendInv(sess); this.persist(e);
+      this.sysmsg(sess, 'Теперь вы — ' + pr.name + '! Получены новые умения.');
     },
     teleport(sess, npcId, townId) {
       const e = sess.ent; if (!e || e.dead) return;
@@ -196,10 +214,11 @@ module.exports = function install(World) {
     },
 
     // ---------- умения
-    skillsOf(e) { return X.SKILLS.filter(k => k.cls === e.char.cls && e.level >= k.lvl); },
+    skillMine(k, c) { return k.cls === c.cls && (!k.prof || k.prof === c.prof); },
+    skillsOf(e) { return X.SKILLS.filter(k => this.skillMine(k, e.char) && e.level >= k.lvl); },
     sendSkills(sess) {
       const e = sess.ent;
-      const all = X.SKILLS.filter(k => k.cls === e.char.cls).map(k => ({ id: k.id, name: k.name, lvl: k.lvl, mp: k.mp, cd: k.cd, desc: k.desc, ok: e.level >= k.lvl ? 1 : 0 }));
+      const all = X.SKILLS.filter(k => this.skillMine(k, e.char)).map(k => ({ id: k.id, name: k.name, lvl: k.lvl, mp: k.mp, cd: k.cd, desc: k.desc, ok: e.level >= k.lvl ? 1 : 0 }));
       sess.send(json(S.SKILLS, { list: all }));
     },
     skill(sess, id) {
@@ -227,6 +246,11 @@ module.exports = function install(World) {
       e.sess.send(new Writer(S.SKILL_USE).i32(sk.id).i32(sk.cd).done());
       if (sk.kind === 'dmg') { e.auto = true; e.target = t.id; this.strike(e, t, { mult: sk.mult, magic: !!sk.magic }); if (!t.dead) t.target = e.id; }
       else if (sk.kind === 'buff') { e.buffUntil = now + sk.dur; e.buffMul = sk.patk; this.sysmsg(e.sess, sk.name + ': ' + sk.desc); }
+      else if (sk.kind === 'guard') { e.guardUntil = now + sk.dur; e.guardMul = sk.pdef; this.sysmsg(e.sess, sk.name + ': ' + sk.desc); }
+      else if (sk.kind === 'gheal') {
+        const grp = e.party ? e.party.members.filter(m => !m.dead && dist(m, e) <= 800) : [e];
+        for (const m of grp) { m.hp = Math.min(m.maxHp, m.hp + Math.ceil(m.maxHp * sk.heal)); this.tell(m, this.statusPacket(m)); }
+      }
       else if (sk.kind === 'heal') { e.hp = Math.min(e.maxHp, e.hp + Math.ceil(e.maxHp * sk.heal)); }
       this.tell(e, this.statusPacket(e));
     }

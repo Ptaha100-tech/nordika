@@ -85,7 +85,28 @@ const SKILLS = [
   { id: 14, cls: 1, name: 'Лечение', lvl: 8, mp: 25, cd: 15000, kind: 'heal', heal: 0.35, desc: 'Восстанавливает 35% здоровья.' },
   { id: 13, cls: 1, name: 'Огненный шар', lvl: 10, mp: 32, cd: 10000, kind: 'dmg', magic: true, mult: 4.2, range: 600, desc: 'Огненный шар, урон ×4,2.' },
   { id: 15, cls: 1, name: 'Молния', lvl: 20, mp: 50, cd: 12000, kind: 'dmg', magic: true, mult: 6.3, range: 600, desc: 'Удар молнии, урон ×6,3.' },
-  { id: 16, cls: 1, name: 'Ледяная буря', lvl: 30, mp: 70, cd: 16000, kind: 'dmg', magic: true, mult: 9.2, range: 600, desc: 'Ледяная буря, урон ×9,2.' }
+  { id: 16, cls: 1, name: 'Ледяная буря', lvl: 30, mp: 70, cd: 16000, kind: 'dmg', magic: true, mult: 9.2, range: 600, desc: 'Ледяная буря, урон ×9,2.' },
+  // вторая профессия (prof): открываются после выбора у наставника
+  { id: 21, cls: 0, prof: 1, name: 'Щит веры', lvl: 20, mp: 25, cd: 60000, kind: 'guard', dur: 30000, pdef: 1.6, desc: 'Физическая защита +60% на 30 секунд.' },
+  { id: 22, cls: 0, prof: 1, name: 'Удар щитом', lvl: 25, mp: 45, cd: 16000, kind: 'dmg', mult: 6.0, range: 50, desc: 'Тяжёлый удар щитом, урон ×6.' },
+  { id: 23, cls: 0, prof: 1, name: 'Кара небес', lvl: 32, mp: 70, cd: 20000, kind: 'dmg', mult: 8.8, range: 50, desc: 'Карающий удар, урон ×8,8.' },
+  { id: 24, cls: 0, prof: 2, name: 'Ярость', lvl: 20, mp: 30, cd: 60000, kind: 'buff', dur: 20000, patk: 1.5, desc: 'Физическая атака +50% на 20 секунд.' },
+  { id: 25, cls: 0, prof: 2, name: 'Рассекающий удар', lvl: 25, mp: 50, cd: 14000, kind: 'dmg', mult: 6.8, range: 50, desc: 'Мощный рубящий удар, урон ×6,8.' },
+  { id: 26, cls: 0, prof: 2, name: 'Кровавая жатва', lvl: 32, mp: 75, cd: 20000, kind: 'dmg', mult: 10.5, range: 50, desc: 'Свирепый удар, урон ×10,5.' },
+  { id: 27, cls: 1, prof: 3, name: 'Метеор', lvl: 20, mp: 60, cd: 12000, kind: 'dmg', magic: true, mult: 7.6, range: 600, desc: 'Огненный метеор, урон ×7,6.' },
+  { id: 28, cls: 1, prof: 3, name: 'Цепная молния', lvl: 30, mp: 85, cd: 16000, kind: 'dmg', magic: true, mult: 11.5, range: 600, desc: 'Разряд огромной силы, урон ×11,5.' },
+  { id: 29, cls: 1, prof: 4, name: 'Великое лечение', lvl: 20, mp: 45, cd: 18000, kind: 'heal', heal: 0.6, desc: 'Восстанавливает 60% здоровья.' },
+  { id: 30, cls: 1, prof: 4, name: 'Лечение группы', lvl: 25, mp: 70, cd: 25000, kind: 'gheal', heal: 0.4, desc: 'Лечит всю группу рядом на 40% здоровья.' },
+  { id: 31, cls: 1, prof: 4, name: 'Священный свет', lvl: 30, mp: 50, cd: 10000, kind: 'dmg', magic: true, mult: 6.4, range: 600, desc: 'Луч света, урон ×6,4.' }
+];
+
+// вторая профессия: выбирается один раз на уровне PROF_LVL у наставника, множители действуют на итоговые характеристики
+const PROF_LVL = 20, PROF_PRICE = 2000;
+const PROFS = [
+  { id: 1, cls: 0, name: 'Паладин', desc: 'Крепкий защитник: здоровье +25%, защита +30%, атака −10%. Щит веры и тяжёлые удары.', m: { hp: 1.25, pdef: 1.3, patk: 0.9 } },
+  { id: 2, cls: 0, name: 'Берсерк', desc: 'Свирепый боец: атака +20%, защита −10%. Ярость и самые сильные удары.', m: { patk: 1.2, pdef: 0.9, hp: 1.05 } },
+  { id: 3, cls: 1, name: 'Чародей', desc: 'Мастер разрушения: магическая атака +15%, мана +10%. Метеор и Цепная молния.', m: { matk: 1.15, mp: 1.1 } },
+  { id: 4, cls: 1, name: 'Целитель', desc: 'Поддержка: здоровье +10%, мана +15%, защита от магии +20%, атака −10%. Лечит себя и всю группу.', m: { matk: 0.9, mdef: 1.2, hp: 1.1, mp: 1.15 } }
 ];
 
 // жители (tpl: 1 и 4 торговцы, 2 и 5 старосты с заданиями, 3 и 6 проводники между селениями)
@@ -100,7 +121,9 @@ const NPCS = [
   { tpl: 3, name: 'Проводник Орвин', kind: 'tp', x: 2000, y: 2085, town: 1 },
   { tpl: 4, name: 'Торговка Хильда', kind: 'shop', x: 4975, y: 1935, stock: [101, 103, 102, 104, 13, 90, 40, 50, 60] },
   { tpl: 5, name: 'Старейшина Грим', kind: 'quest', x: 4825, y: 1935, town: 2 },
-  { tpl: 6, name: 'Проводник Лидия', kind: 'tp', x: 4900, y: 2085, town: 2 }
+  { tpl: 6, name: 'Проводник Лидия', kind: 'tp', x: 4900, y: 2085, town: 2 },
+  { tpl: 7, name: 'Наставник Горвин', kind: 'master', x: 2085, y: 2050, town: 1 },
+  { tpl: 8, name: 'Наставница Ингрид', kind: 'master', x: 4985, y: 2050, town: 2 }
 ];
 
 // задания: награда опытом считается от числа убитых монстров (k), см. play.js
@@ -116,4 +139,4 @@ const QUESTS = [
   { id: 9, giver: 5, name: 'Тёмные маги', mob: 9, need: 14, lvl: 30, prev: 8, text: 'Тёмные маги готовят ритуал. Остановите четырнадцать из них.', k: 1.2, adena: 38000, items: [[103, 5]] },
   { id: 10, giver: 5, name: 'Сердце гор', mob: 10, need: 10, lvl: 34, prev: 9, text: 'Ледяные великаны спустились с вершин. Победишь десять, и твоё имя запомнят.', k: 1.4, adena: 70000, byCls: [16, 93] }
 ];
-module.exports = { SLOTS, GRADES, ITEMS, SELL_K, DROPS, RATE_ADENA, RATE_DROP, SKILLS, TOWNS, TP_PRICE, NPCS, QUESTS };
+module.exports = { SLOTS, GRADES, ITEMS, SELL_K, DROPS, RATE_ADENA, RATE_DROP, SKILLS, PROFS, PROF_LVL, PROF_PRICE, TOWNS, TP_PRICE, NPCS, QUESTS };

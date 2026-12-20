@@ -32,7 +32,7 @@ function dps(D, cls, L, def) {
   let d = autoBase * k / (500000 / s.atkSpd / 1000);
   let buff = 1;
   for (const sk of X.SKILLS) {
-    if (sk.cls !== cls || sk.lvl > L) continue;
+    if (sk.cls !== cls || sk.prof || sk.lvl > L) continue;
     if (sk.kind === 'dmg') d += (sk.magic ? s.matk : s.patk) * sk.mult * k / (sk.cd / 1000);
     else if (sk.kind === 'buff') buff += (sk.patk - 1) * Math.min(1, sk.dur / sk.cd);
   }
