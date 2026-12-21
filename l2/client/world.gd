@@ -552,7 +552,7 @@ func _user_info(r: StreamPeerBuffer) -> void:
 		old.maxhp = info.maxhp
 		_refresh_me()
 		return
-	ents[me_id] = {"id": me_id, "type": 0, "tpl": info.cls, "name": info.name, "x": x, "y": y, "tx": x, "ty": y,
+	ents[me_id] = {"id": me_id, "type": 0, "tpl": int(info.race) * 10 + int(info.cls), "name": info.name, "x": x, "y": y, "tx": x, "ty": y,
 		"level": info.level, "hp": info.hp, "maxhp": info.maxhp, "speed": info.speed, "moving": false, "dead": false}
 	cam.position = Vector2(x, y)
 	cam.reset_smoothing()
@@ -808,6 +808,23 @@ func _near_town(p: Vector2, r: float) -> bool:
 			return true
 	return false
 
+var tex_cache: Dictionary = {}
+
+func _tex(nm: String) -> Texture2D:
+	if tex_cache.has(nm):
+		return tex_cache[nm]
+	var t: Texture2D = null
+	var path := "res://art/units/%s.png" % nm
+	if ResourceLoader.exists(path):
+		t = load(path)
+	tex_cache[nm] = t
+	return t
+
+func _sprite(t: Texture2D, p: Vector2, size: float, face: float, tint: Color = Color.WHITE) -> void:
+	draw_set_transform(p, 0.0, Vector2(face, 1.0))
+	draw_texture_rect(t, Rect2(Vector2(-size * 0.5, -size * 0.8), Vector2(size, size)), false, tint)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 func _draw_npc(e: Dictionary, p: Vector2, font: Font) -> void:
 	var is_shop: bool = e.tpl == 1 or e.tpl == 4 or e.tpl == 9
 	var is_tp: bool = e.tpl == 3 or e.tpl == 6 or e.tpl == 11
@@ -816,8 +833,13 @@ func _draw_npc(e: Dictionary, p: Vector2, font: Font) -> void:
 	draw_set_transform(p + Vector2(0, 10), 0.0, Vector2(1.0, 0.4))
 	draw_circle(Vector2.ZERO, 16.0, Color(0, 0, 0, 0.35))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	draw_circle(p, 15.0, col)
-	draw_circle(p + Vector2(0, -9), 8.0, col.lightened(0.3))
+	var kind := "merchant" if is_shop else ("guide" if is_tp else ("master" if is_master else "elder"))
+	var nt := _tex("n_" + kind)
+	if nt != null:
+		_sprite(nt, p + Vector2(0, 12), 72.0, 1.0)
+	else:
+		draw_circle(p, 15.0, col)
+		draw_circle(p + Vector2(0, -9), 8.0, col.lightened(0.3))
 	draw_arc(p, 19.0, 0, TAU, 28, Color(1, 0.9, 0.5, 0.5), 2.0)
 	var mark := "$" if is_shop else ("»" if is_tp else ("+" if is_master else "!"))
 	var bob := sin(Time.get_ticks_msec() / 250.0) * 3.0
@@ -836,10 +858,14 @@ func _draw_ent(e: Dictionary, p: Vector2, font: Font, q: int, my_lvl: int) -> vo
 	if mob:
 		r = 11.0 + float(e.tpl) * 1.6
 		body = MOB_COLORS[(int(e.tpl) - 1) % MOB_COLORS.size()]
-	elif e.tpl == 1:
+	elif int(e.tpl) % 10 == 1:
 		body = Color("5f8fe0")
 	else:
 		body = Color("c98a4a")
+	var st: Texture2D = _tex("m_%d" % int(e.tpl)) if mob else _tex("c_%d_%d" % [int(e.tpl) / 10, int(e.tpl) % 10])
+	if e.moving and absf(float(e.tx) - float(e.x)) > 1.0:
+		e["face"] = 1.0 if float(e.tx) > float(e.x) else -1.0
+	var face: float = e.get("face", 1.0)
 	if e.dead:
 		body = body.darkened(0.6)
 	if q >= 1:
@@ -848,20 +874,29 @@ func _draw_ent(e: Dictionary, p: Vector2, font: Font, q: int, my_lvl: int) -> vo
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if e.id == target_id:
 		draw_arc(p, r + 7.0, 0, TAU, 32, Color("ffd24a"), 2.5)
+	var ssize := (64.0 if not mob else 80.0 * (0.7 + 0.025 * float(e.tpl)))
 	if e.dead:
-		draw_set_transform(p, 0.0, Vector2(1.0, 0.45))
-		draw_circle(Vector2.ZERO, r, body)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		if st != null:
+			draw_set_transform(p + Vector2(0, r * 0.6), 0.0, Vector2(face, 0.4))
+			draw_texture_rect(st, Rect2(Vector2(-ssize * 0.5, -ssize * 0.8), Vector2(ssize, ssize)), false, Color(0.45, 0.45, 0.45, 0.8))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:
+			draw_set_transform(p, 0.0, Vector2(1.0, 0.45))
+			draw_circle(Vector2.ZERO, r, body)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:
-		var off := Vector2(0, -sin(Time.get_ticks_msec() / 90.0) * 1.5) if e.moving else Vector2.ZERO
-		draw_circle(p + off, r, body)
-		draw_circle(p + off + Vector2(0, -r * 0.55), r * 0.55, body.lightened(0.25))
-		if not mob:
-			if e.tpl == 1:
-				draw_line(p + off + Vector2(r + 3, -r), p + off + Vector2(r + 3, r), Color("9be3ff"), 3.0)
-				draw_circle(p + off + Vector2(r + 3, -r - 3), 4.0, Color("ffd24a"))
-			else:
-				draw_line(p + off + Vector2(r, 0), p + off + Vector2(r + 14, -8), Color("e6e6e6"), 3.0)
+		var off := Vector2(0, -absf(sin(Time.get_ticks_msec() / 110.0)) * 3.0) if e.moving else Vector2(0, sin(Time.get_ticks_msec() / 500.0 + float(e.id)) * 0.8)
+		if st != null:
+			_sprite(st, p + Vector2(0, r * 0.7) + off, ssize, face)
+		else:
+			draw_circle(p + off, r, body)
+			draw_circle(p + off + Vector2(0, -r * 0.55), r * 0.55, body.lightened(0.25))
+			if not mob:
+				if int(e.tpl) % 10 == 1:
+					draw_line(p + off + Vector2(r + 3, -r), p + off + Vector2(r + 3, r), Color("9be3ff"), 3.0)
+					draw_circle(p + off + Vector2(r + 3, -r - 3), 4.0, Color("ffd24a"))
+				else:
+					draw_line(p + off + Vector2(r, 0), p + off + Vector2(r + 14, -8), Color("e6e6e6"), 3.0)
 		if e.get("swing", 0.0) > 0.0:
 			draw_arc(p, r + 14.0, -0.6, 0.6, 8, Color(1, 1, 1, 0.7), 3.0)
 	if is_me:
