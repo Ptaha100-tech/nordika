@@ -753,7 +753,6 @@ func _draw() -> void:
 		else:
 			draw_circle(tp, VILLAGE_R, Color(0.86, 0.72, 0.36, 0.10))
 		draw_arc(tp, VILLAGE_R, 0, TAU, 96, Color(0.88, 0.72, 0.36, 0.35), 2.0)
-		draw_string(font, tp + Vector2(-110, -VILLAGE_R + 24), str(t.name), HORIZONTAL_ALIGNMENT_CENTER, 220, 18, Color(0.95, 0.85, 0.55, 0.9))
 	# метка движения
 	if marker_t > 0.0:
 		draw_arc(marker, 10.0 + (1.0 - marker_t) * 14.0, 0, TAU, 24, Color(0.45, 0.9, 0.8, marker_t), 2.0)
@@ -778,6 +777,10 @@ func _draw() -> void:
 			var sc: float = it.s
 			var sz := dt.get_size() * sc
 			draw_texture_rect(dt, Rect2(dp - Vector2(sz.x * 0.5, sz.y * it.f), sz), false)
+	for t in TOWNS:
+		var tn: Vector2 = t.p + Vector2(-130, -300)
+		draw_string(font, tn + Vector2(1, 1), str(t.name), HORIZONTAL_ALIGNMENT_CENTER, 260, 22, Color(0, 0, 0, 0.85))
+		draw_string(font, tn, str(t.name), HORIZONTAL_ALIGNMENT_CENTER, 260, 22, Color(0.98, 0.88, 0.55, 0.95))
 	# плавающий текст
 	for f in floats:
 		var al := clampf(1.0 - f.a / 1.1, 0.0, 1.0)
@@ -886,17 +889,17 @@ func _collect_decor(list: Array, lo: Vector2, hi: Vector2) -> void:
 		if ht != null:
 			for k in range(7):
 				var ang := -PI * 0.5 + (float(k) + 0.5) * TAU / 7.0 + 0.2
-				var hp := tp + Vector2(cos(ang), sin(ang)) * (VILLAGE_R + 8.0)
+				var hp := tp + Vector2(cos(ang), sin(ang)) * 180.0
 				list.append({"y": hp.y, "t": ht, "p": hp, "s": 0.95, "f": 0.92})
 		var ft := _wtex("d_fountain")
 		if ft != null:
 			list.append({"y": tp.y - 8.0, "t": ft, "p": tp + Vector2(0, -12), "s": 0.8, "f": 0.82})
 		var fi := _wtex("d_fire")
 		if fi != null:
-			list.append({"y": tp.y + 118.0, "t": fi, "p": tp + Vector2(-130, 118), "s": 0.85, "f": 0.85})
+			list.append({"y": tp.y + 130.0, "t": fi, "p": tp + Vector2(20, 130), "s": 0.85, "f": 0.85})
 		var to := _wtex("d_torch")
 		if to != null:
-			for off in [Vector2(-150, -40), Vector2(150, -40), Vector2(-150, 140), Vector2(150, 140)]:
+			for off in [Vector2(-70, -60), Vector2(70, -60), Vector2(-70, 60), Vector2(90, 60)]:
 				list.append({"y": tp.y + off.y, "t": to, "p": tp + off, "s": 1.0, "f": 0.93})
 
 func _near_town(p: Vector2, r: float) -> bool:

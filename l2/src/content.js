@@ -157,18 +157,18 @@ const TOWNS = [
 ];
 const TP_PRICE = 400;
 const NPCS = [
-  { tpl: 1, name: 'Торговец Борис', kind: 'shop', x: 2075, y: 1935, stock: [100, 101, 102, 3, 6, 11, 20, 30] },
-  { tpl: 2, name: 'Староста Ивар', kind: 'quest', x: 1925, y: 1935, town: 1 },
-  { tpl: 3, name: 'Проводник Орвин', kind: 'tp', x: 2000, y: 2085, town: 1 },
-  { tpl: 4, name: 'Торговка Хильда', kind: 'shop', x: 4975, y: 1935, stock: [101, 103, 102, 104, 13, 90, 40, 50, 60] },
-  { tpl: 5, name: 'Старейшина Грим', kind: 'quest', x: 4825, y: 1935, town: 2 },
-  { tpl: 6, name: 'Проводник Лидия', kind: 'tp', x: 4900, y: 2085, town: 2 },
-  { tpl: 7, name: 'Наставник Горвин', kind: 'master', x: 2085, y: 2050, town: 1 },
-  { tpl: 8, name: 'Наставница Ингрид', kind: 'master', x: 4985, y: 2050, town: 2 },
-  { tpl: 9, name: 'Торговец Олаф', kind: 'shop', x: 8075, y: 1935, stock: [105, 106, 103, 104, 70, 74, 43, 52, 62] },
-  { tpl: 10, name: 'Ярл Свен', kind: 'quest', x: 7925, y: 1935, town: 3 },
-  { tpl: 11, name: 'Проводник Бьорн', kind: 'tp', x: 8000, y: 2085, town: 3 },
-  { tpl: 12, name: 'Наставник Эйрик', kind: 'master', x: 8085, y: 2050, town: 3 }
+  { tpl: 1, name: 'Торговец Борис', kind: 'shop', x: 2108, y: 1887, stock: [100, 101, 102, 3, 6, 11, 20, 30] },
+  { tpl: 2, name: 'Староста Ивар', kind: 'quest', x: 2180, y: 2026, town: 1 },
+  { tpl: 3, name: 'Проводник Орвин', kind: 'tp', x: 1840, y: 2112, town: 1 },
+  { tpl: 4, name: 'Торговка Хильда', kind: 'shop', x: 5008, y: 1887, stock: [101, 103, 102, 104, 13, 90, 40, 50, 60] },
+  { tpl: 5, name: 'Старейшина Грим', kind: 'quest', x: 5080, y: 2026, town: 2 },
+  { tpl: 6, name: 'Проводник Лидия', kind: 'tp', x: 4740, y: 2112, town: 2 },
+  { tpl: 7, name: 'Наставник Горвин', kind: 'master', x: 1836, y: 1957, town: 1 },
+  { tpl: 8, name: 'Наставница Ингрид', kind: 'master', x: 4736, y: 1957, town: 2 },
+  { tpl: 9, name: 'Торговец Олаф', kind: 'shop', x: 8108, y: 1887, stock: [105, 106, 103, 104, 70, 74, 43, 52, 62] },
+  { tpl: 10, name: 'Ярл Свен', kind: 'quest', x: 8180, y: 2026, town: 3 },
+  { tpl: 11, name: 'Проводник Бьорн', kind: 'tp', x: 7840, y: 2112, town: 3 },
+  { tpl: 12, name: 'Наставник Эйрик', kind: 'master', x: 7836, y: 1957, town: 3 }
 ];
 
 // задания: награда опытом считается от числа убитых монстров (k), см. play.js
