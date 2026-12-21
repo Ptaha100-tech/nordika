@@ -24,6 +24,12 @@ if git fetch --quiet origin l2-web:refs/remotes/origin/l2-web 2>/dev/null; then
     rm -rf "$APP/web.old"
     [ -d "$APP/web" ] && mv "$APP/web" "$APP/web.old"
     mv "$APP/web.new" "$APP/web"
+    # обновление для установленных приложений: свежий client-N.pck кладём в updates, старые убираем
+    if ls "$APP"/web/client-*.pck >/dev/null 2>&1; then
+      rm -f "$APP"/updates/client-*.pck
+      cp "$APP"/web/client-*.pck "$APP/updates/"
+      echo "Обновление для приложения: $(ls "$APP"/updates | grep '^client-')"
+    fi
     echo "$NEW" > "$DATA/webrev"
     echo "Клиент обновлён: ${NEW:0:7}"
   fi

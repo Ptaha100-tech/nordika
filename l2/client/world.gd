@@ -621,12 +621,15 @@ func _unhandled_input(ev: InputEvent) -> void:
 		menu_box.visible = false
 		var p := get_global_mouse_position()
 		var best := 0
-		var bd := 34.0 * 1.0
+		var bd := 50.0
 		for id in ents:
 			if id == me_id:
 				continue
 			var e: Dictionary = ents[id]
-			var d := Vector2(e.x, e.y - 8).distance_to(p)
+			# жители: тело и подпись над ним нажимаются одинаково, палец на телефоне неточный
+			var d := Vector2(e.x, e.y - (34.0 if e.type == 2 else 8.0)).distance_to(p)
+			if e.type == 2:
+				d = minf(d, Vector2(e.x, e.y).distance_to(p)) * 0.8
 			if d < bd:
 				bd = d
 				best = id

@@ -482,6 +482,19 @@ func run_update(bar: ProgressBar, lbl: Label) -> void:
 	bar.value = bar.max_value
 	lbl.text = "Обновление: %s / %s МБ" % [mb(total), mb(total)]
 	L("Обновление завершено, файлов: %d" % files.size())
+	if OS.has_feature("android"):
+		var cur := int(FileAccess.get_file_as_string("res://build.txt").strip_edges())
+		var newest := 0
+		for f in files:
+			var nm := str(f.path)
+			if nm.begins_with("client-") and nm.ends_with(".pck"):
+				newest = maxi(newest, int(nm.trim_prefix("client-").trim_suffix(".pck")))
+		if newest > cur:
+			L("Установлено обновление игры %d (было %d), перезапуск" % [newest, cur])
+			lbl.text = "Игра обновлена. Приложение закроется: откройте его снова."
+			await get_tree().create_timer(2.5).timeout
+			get_tree().quit()
+			return
 	await get_tree().create_timer(0.4).timeout
 	if st == "loader":
 		show_login()
