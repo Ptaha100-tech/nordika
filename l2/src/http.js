@@ -74,8 +74,10 @@ function servers() {
   return [{ id: 1, name: cfg.serverName, host: cfg.gameHost, port: cfg.gamePort, ws: cfg.wsPath, online: game.online(), max: cfg.maxPlayers, rates: 'x' + cfg.rates.xp, status: 'online' }];
 }
 
+let adminHandle = null;
 async function api(req, res, url) {
   const ip = ipOf(req);
+  if (url.startsWith('/api/admin/')) { if (!adminHandle) adminHandle = require('./admin')(game, send, body, limited, ipOf); return adminHandle(req, res, url); }
   if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Allow-Methods': 'GET,POST' }); return res.end(); }
   if (url === '/api/status') return send(res, 200, { name: cfg.serverName, online: game.online(), max: cfg.maxPlayers, rates: 'x' + cfg.rates.xp, version: VERSION, servers: servers() });
   if (url === '/api/manifest') { if (Date.now() - manifest.at > 60000) buildManifest(); return send(res, 200, manifest); }
@@ -113,6 +115,7 @@ function start() {
       if (url === '/sw.js') { res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
         return res.end("self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.map(x=>caches.delete(x)))).then(()=>self.registration.unregister())));"); }
       if (url.startsWith('/updates/')) { const f = safeJoin(cfg.updatesDir, url.slice(9)); return f ? serveFile(req, res, f, { 'Cache-Control': 'public, max-age=3600' }) : (res.writeHead(400), res.end()); }
+      if (url === '/admin') return serveFile(req, res, path.join(__dirname, 'admin.html'), { 'Cache-Control': 'no-store' });
       const rel = url === '/' ? 'index.html' : url.slice(1);
       const f = safeJoin(cfg.webDir, rel); if (!f) { res.writeHead(400); return res.end(); }
       const big = /\.(wasm|pck)$/.test(f);

@@ -108,6 +108,7 @@ class World {
     const e = sess.ent; if (!e) return;
     text = String(text || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 160); if (!text) return;
     const now = Date.now(); if (now - (sess.lastChat || 0) < 700) return; sess.lastChat = now;
+    const mu = (require('./store').raw().mutes || {})[e.char.id]; if (mu && mu > now) return this.sysmsg(sess, 'Вам запрещено писать в чат ещё ' + Math.ceil((mu - now) / 60000) + ' мин.');
     if (text[0] === '/') {
       const m = /^\/(\S+)\s*(.*)$/.exec(text), cmd = m ? m[1].toLowerCase() : '', arg = m ? m[2] : '';
       if (cmd === 'inv' || cmd === 'пригласить') return this.partyAction(sess, 0, arg);

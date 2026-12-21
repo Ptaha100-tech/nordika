@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Мир Рассвета — управление</title>
+<style>
+:root{--bg:#10151d;--card:#18202c;--line:#2a3547;--fg:#e6ebf2;--dim:#8d9bb0;--gold:#e0b85c;--red:#d65f5f;--green:#6fcf97}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,sans-serif;padding:12px max(12px,env(safe-area-inset-left))}
+h1{font-size:18px;margin:4px 0 12px;color:var(--gold)}h2{font-size:15px;margin:14px 0 6px;color:var(--gold)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+input,select,button{font:inherit;color:var(--fg);background:#0e131a;border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-width:0}
+button{background:#22304a;cursor:pointer}button:hover{border-color:var(--gold)}button.red{background:#4a2326}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}.row>input{flex:1 1 140px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.tabs button.on{border-color:var(--gold);color:var(--gold)}
+table{width:100%;border-collapse:collapse}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}th{color:var(--dim);font-weight:500}
+tr.p{cursor:pointer}tr.p:hover{background:#1d2838}.dim{color:var(--dim)}.on{color:var(--green)}.bad{color:var(--red)}
+.wrap{overflow-x:auto}#msg{position:fixed;left:12px;right:12px;bottom:12px;background:#22304a;border:1px solid var(--gold);padding:10px;border-radius:8px;display:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.grid div{background:#0e131a;border-radius:8px;padding:8px}.grid b{display:block;font-size:20px;color:var(--gold)}
+</style></head><body>
+<h1>Мир Рассвета — управление</h1>
+<div id="login" class="card"><div class="row"><input id="key" type="password" placeholder="Ключ владельца"><button id="go">Войти</button></div></div>
+<div id="app" hidden>
+<div class="tabs"><button data-t="ov" class="on">Обзор</button><button data-t="pl">Игроки</button><button data-t="an">Объявление</button><button data-t="bk">Копии</button></div>
+<div id="t-ov"></div><div id="t-pl" hidden></div><div id="t-an" hidden></div><div id="t-bk" hidden></div>
+</div><div id="msg"></div>
+<script>
+const $=s=>document.querySelector(s);let tok='',OV=null,cur=null;
+try{tok=sessionStorage.getItem('adm')||''}catch(e){}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function note(t){const m=$('#msg');m.textContent=t;m.style.display='block';clearTimeout(note.t);note.t=setTimeout(()=>m.style.display='none',4000)}
+async function api(u,b){const o={headers:{Authorization:'Bearer '+tok}};if(b!==undefined){o.method='POST';o.body=JSON.stringify(b);o.headers['Content-Type']='application/json'}
+ const r=await fetch(u,o);const j=await r.json().catch(()=>({error:'Ошибка ответа'}));if(r.status===401&&tok){tok='';$('#app').hidden=true;$('#login').hidden=false}if(!r.ok)throw new Error(j.error||'Ошибка');return j}
+$('#go').onclick=async()=>{try{const r=await fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:$('#key').value})});const j=await r.json();if(!r.ok)throw new Error(j.error);tok=j.token;try{sessionStorage.setItem('adm',tok)}catch(e){}$('#key').value='';start()}catch(e){note(e.message)}};
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));for(const t of['ov','pl','an','bk'])$('#t-'+t).hidden=t!==b.dataset.t;if(b.dataset.t==='ov')ov();if(b.dataset.t==='bk')bk()});
+const cls=p=>['Воин','Маг'][p.cls]+(p.prof?' · '+['','Паладин','Берсерк','Чародей','Целитель'][p.prof]:'');
+const prow=p=>`<tr class="p" data-id="${p.id}"><td>${esc(p.name)}</td><td>${p.level}</td><td class="dim">${cls(p)}</td><td class="${p.online?'on':'dim'}">${p.online?'в игре':'нет'}</td><td class="bad">${p.banned?'бан':''}${p.muted?' мут':''}</td></tr>`;
+const ptable=l=>`<div class="wrap"><table><tr><th>Имя</th><th>Ур.</th><th>Класс</th><th></th><th></th></tr>${l.map(prow).join('')}</table></div>`;
+function bindRows(root){root.querySelectorAll('tr.p').forEach(r=>r.onclick=()=>show(+r.dataset.id))}
+async function ov(){OV=await api('/api/admin/overview');const o=OV;$('#t-ov').innerHTML=`<div class="card"><div class="grid"><div><b>${o.online}</b>в игре</div><div><b>${o.chars}</b>персонажей</div><div><b>${o.accounts}</b>аккаунтов</div><div><b>${o.clans}</b>кланов</div><div><b>${o.banned}</b>заблокировано</div></div></div><div class="card"><h2>Сильнейшие</h2>${ptable(o.top)}</div><div class="card"><h2>Журнал панели</h2>${o.log.map(l=>`<div class="dim">${new Date(l.t).toLocaleString('ru')} — ${esc(l.what)}</div>`).join('')||'<span class="dim">пусто</span>'}</div>`;bindRows($('#t-ov'))}
+function plist(){$('#t-pl').innerHTML=`<div class="card"><div class="row"><input id="q" placeholder="Имя персонажа или логин"><button id="sq">Найти</button></div><div id="res"></div></div><div id="one"></div>`;$('#sq').onclick=find;$('#q').onkeydown=e=>{if(e.key==='Enter')find()};find()}
+async function find(){const j=await api('/api/admin/players?q='+encodeURIComponent($('#q').value));$('#res').innerHTML=ptable(j.players)||'';bindRows($('#res'))}
+async function show(id){document.querySelector('[data-t=pl]').click();if(!$('#one'))plist();const j=await api('/api/admin/player?id='+id);cur=j.player;const p=cur;
+ $('#one').innerHTML=`<div class="card"><h2>${esc(p.name)} <span class="dim">· ${esc(p.account)}</span></h2><div>Уровень ${p.level} · ${cls(p)} · адены ${p.adena}${p.clan?' · клан «'+esc(p.clan)+'»':''}</div>
+ <div class="${p.banned?'bad':'dim'}">${p.banned?'Заблокирован: '+esc(p.banned):'Не заблокирован'}${p.muted?' · мут до '+new Date(p.muted).toLocaleString('ru'):''}</div>
+ <h2>Выдать</h2><div class="row"><input id="ad" type="number" placeholder="Адена (можно минус)"><button id="bad">Адена</button></div>
+ <div class="row"><select id="it" style="flex:1 1 200px">${OV.items.map(i=>`<option value="${i.t}">${esc(i.name)} (${i.t})</option>`).join('')}</select><input id="ic" type="number" value="1" style="flex:0 0 80px"><button id="bit">Предмет</button></div>
+ <div class="row"><input id="lv" type="number" placeholder="Уровень 1–80"><button id="blv">Уровень</button></div>
+ <h2>Перенести</h2><div class="row"><select id="tw">${OV.towns.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select><button id="btw">Перенести</button></div>
+ <h2>Наказания</h2><div class="row"><input id="rs" placeholder="Причина бана"><button id="bb" class="red">Бан</button><button id="bu">Разбан</button></div>
+ <div class="row"><input id="mm" type="number" value="60" style="flex:0 0 90px"><button id="bm">Мут, минут</button><button id="bum">Снять мут</button><button id="bk2">Выкинуть из игры</button></div></div>
+ <div class="card"><h2>Сумка</h2>${j.items.map(i=>`<div>${esc(i.name)} ×${i.n}${i.eq?' <span class="on">надето</span>':''}</div>`).join('')||'<span class="dim">пусто</span>'}</div>`;
+ const A=async(o,ok)=>{try{await api('/api/admin/act',Object.assign({id:p.id},o));note(ok||'Готово');show(p.id)}catch(e){note(e.message)}};
+ $('#bad').onclick=()=>A({act:'adena',n:+$('#ad').value},'Адена изменена');$('#bit').onclick=()=>A({act:'item',t:+$('#it').value,n:+$('#ic').value},'Предмет выдан');
+ $('#blv').onclick=()=>A({act:'level',n:+$('#lv').value},'Уровень изменён');$('#btw').onclick=()=>A({act:'town',town:+$('#tw').value},'Перенесён');
+ $('#bb').onclick=()=>A({act:'ban',reason:$('#rs').value},'Заблокирован');$('#bu').onclick=()=>A({act:'unban'},'Разблокирован');
+ $('#bm').onclick=()=>A({act:'mute',n:+$('#mm').value},'Мут выдан');$('#bum').onclick=()=>A({act:'unmute'},'Мут снят');$('#bk2').onclick=()=>A({act:'kick'},'Игрок выкинут');
+ $('#one').scrollIntoView()}
+function an(){$('#t-an').innerHTML=`<div class="card"><h2>Сообщение всем в игре</h2><div class="row"><input id="tx" maxlength="200" placeholder="Текст объявления"><button id="sn">Отправить</button></div></div>`;$('#sn').onclick=async()=>{try{const j=await api('/api/admin/announce',{text:$('#tx').value});note('Отправлено игрокам: '+j.sent);$('#tx').value=''}catch(e){note(e.message)}}}
+async function bk(){const o=await api('/api/admin/overview');$('#t-bk').innerHTML=`<div class="card"><h2>Копии данных</h2><div class="dim">Делаются сами раз в сутки, хранятся последние 10.</div>${o.backupErr?'<div class="bad">Ошибка: '+esc(o.backupErr)+'</div>':''}${o.backups.map(b=>`<div>${esc(b.name)} · ${(b.size/1024).toFixed(0)} КБ</div>`).join('')||'<div class="dim">копий пока нет</div>'}<div class="row"><button id="mk">Сделать копию сейчас</button><button id="dl">Скачать последнюю</button></div></div>`;
+ $('#mk').onclick=async()=>{try{const j=await api('/api/admin/backup',{});note('Копия готова: '+j.name);bk()}catch(e){note(e.message)}};
+ $('#dl').onclick=async()=>{try{const r=await fetch('/api/admin/backup/download',{headers:{Authorization:'Bearer '+tok}});if(!r.ok)throw new Error('Копий нет');const b=await r.blob(),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=(r.headers.get('content-disposition')||'').split('"')[1]||'copy.tar.gz';a.click()}catch(e){note(e.message)}}}
+async function start(){try{await ov();$('#login').hidden=true;$('#app').hidden=false;plist();an()}catch(e){$('#login').hidden=false}}
+if(tok)start();
+</script></body></html>

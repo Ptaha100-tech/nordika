@@ -125,12 +125,17 @@ module.exports = function install(World) {
       if (e.level < t.lvl) return this.sysmsg(sess, 'Для этого селения нужен уровень ' + t.lvl + '.');
       const c = e.char; if (c.adena < X.TP_PRICE) return this.sysmsg(sess, 'Телепорт стоит ' + X.TP_PRICE + ' адены.');
       c.adena -= X.TP_PRICE;
-      e.x = t.x + (Math.random() * 60 - 30); e.y = t.y + 110 + Math.random() * 30; e.dx = e.x; e.dy = e.y; e.moving = false; e.auto = false; e.target = 0; e.queued = null;
+      this.teleportTo(e, t.x + (Math.random() * 60 - 30), t.y + 110 + Math.random() * 30);
+      this.sendInv(sess); this.sysmsg(sess, 'Вы перенеслись: ' + t.name + '.'); store.save();
+    },
+    /** мгновенный перенос игрока в точку: сбрасывает цель и обновляет окружение у него и у соседей */
+    teleportTo(e, x, y) {
+      const sess = e.sess;
+      e.x = x; e.y = y; e.dx = x; e.dy = y; e.moving = false; e.auto = false; e.target = 0; e.queued = null;
       sess.send(new Writer(S.TELEPORT).i32(e.id).f32(e.x).f32(e.y).done());
       for (const id of [...sess.known]) { sess.known.delete(id); sess.send(new Writer(S.DESPAWN).i32(id).done()); }
-      this.refreshView(sess); this.sendInv(sess);
+      this.refreshView(sess);
       for (const o of this.players.values()) if (o !== sess && o.known.delete(e.id)) o.send(new Writer(S.DESPAWN).i32(e.id).done());
-      this.sysmsg(sess, 'Вы перенеслись: ' + t.name + '.'); store.save();
     },
     buy(sess, id, tpl, n) {
       const e = sess.ent; if (!e || e.dead) return;

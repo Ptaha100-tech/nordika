@@ -10,6 +10,7 @@ id l2 >/dev/null 2>&1 || useradd --system --home "$APP" --shell /usr/sbin/nologi
 # 1. сервер
 rm -rf "$APP/src"
 cp -r "$SRC/l2/src" "$SRC/l2/package.json" "$APP/"
+[ -f "$SRC/admin.json" ] && cp "$SRC/admin.json" "$APP/admin.json" || true
 mkdir -p "$APP/updates"
 cp -r "$SRC/l2/updates/." "$APP/updates/" 2>/dev/null || true
 
