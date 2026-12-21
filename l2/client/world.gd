@@ -5,7 +5,8 @@ const NetS = preload("res://net.gd")
 const PROF_NAMES := {1: "Паладин", 2: "Берсерк", 3: "Чародей", 4: "Целитель"}
 const WORLD_W := 9500.0
 const WORLD_H := 4000.0
-const TOWNS := [{"id": 1, "name": "Деревня Рассвета", "p": Vector2(2000, 2000)}, {"id": 2, "name": "Грозовой Перевал", "p": Vector2(4900, 2000)}, {"id": 3, "name": "Ледяная Гавань", "p": Vector2(8000, 2000)}]
+const TOWNS := [{"id": 1, "name": "Деревня Рассвета", "p": Vector2(2000, 2000), "lv": "1–15"}, {"id": 2, "name": "Грозовой Перевал", "p": Vector2(4900, 2000), "lv": "15–36"}, {"id": 3, "name": "Ледяная Гавань", "p": Vector2(8000, 2000), "lv": "36–60"}]
+const ZONE_R := 1400.0
 const VILLAGE := Vector2(2000, 2000)
 const VILLAGE_R := 220.0
 const MOB_COLORS := [Color("8a7f72"), Color("7d8b4a"), Color("d8d2bd"), Color("5fa04e"), Color("4f8f8a")]
@@ -68,6 +69,7 @@ var chat_edit: LineEdit
 var chat_chan: OptionButton
 var dead_box: Control
 var menu_box: Control
+var mini: Control
 
 func setup(m: Control, n: Node) -> void:
 	main = m
@@ -196,6 +198,15 @@ func _build_hud() -> void:
 		mv.add_child(b)
 	_put(menu_box, 1.0, 0.0, -258, 64, -12, 442)
 	menu_box.visible = false
+	mini = Control.new()
+	mini.mouse_filter = Control.MOUSE_FILTER_STOP
+	mini.draw.connect(func(): _map_draw(mini, false))
+	mini.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			show_world_map())
+	root.add_child(mini)
+	_put(mini, 1.0, 0.0, -212, 72, -12, 160)
+	root.move_child(menu_box, -1)
 
 	# чат (снизу слева)
 	var cp := _panel(0.55)
@@ -696,6 +707,8 @@ func _process(delta: float) -> void:
 			elif Vector2(ents[me_id].x - ents[pending_npc].x, ents[me_id].y - ents[pending_npc].y).length() < 170.0:
 				net.send_i32(0x23, pending_npc)
 				pending_npc = 0
+	if mini != null:
+		mini.queue_redraw()
 	_tick_skills()
 	var i := floats.size() - 1
 	while i >= 0:
@@ -1143,6 +1156,50 @@ func show_quest() -> void:
 			w.put_32(qid)
 			w.put_u8(act)
 			net.send_frame(0x24, w.data_array), C_GOLD if st == 2 else C_TEXT)
+	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
+
+func _map_draw(c: Control, big: bool) -> void:
+	var sz := c.size
+	if sz.x < 10.0:
+		return
+	var f := minf(sz.x / WORLD_W, sz.y / WORLD_H)
+	var off := Vector2((sz.x - WORLD_W * f) * 0.5, (sz.y - WORLD_H * f) * 0.5)
+	c.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.05, 0.07, 0.1, 0.82))
+	c.draw_rect(Rect2(off, Vector2(WORLD_W, WORLD_H) * f), Color(0.11, 0.16, 0.13, 0.95))
+	c.draw_rect(Rect2(off, Vector2(WORLD_W, WORLD_H) * f), Color(0.55, 0.45, 0.25, 0.7), false, 1.0)
+	var font := ThemeDB.fallback_font
+	for t in TOWNS:
+		var p: Vector2 = off + (t.p as Vector2) * f
+		c.draw_circle(p, ZONE_R * f, Color(0.88, 0.72, 0.36, 0.10))
+		c.draw_arc(p, ZONE_R * f, 0, TAU, 48, Color(0.88, 0.72, 0.36, 0.35), 1.0)
+		c.draw_circle(p, 5.0 if big else 3.0, Color("e0b85c"))
+		if big:
+			c.draw_string(font, p + Vector2(-75, -ZONE_R * f - 6), str(t.name), HORIZONTAL_ALIGNMENT_CENTER, 150, 12, Color(0.95, 0.85, 0.55))
+	for id in ents:
+		var e: Dictionary = ents[id]
+		if id == me_id or e.get("dead", false):
+			continue
+		var col := Color(0.85, 0.3, 0.3) if e.type == 1 else (Color(0.4, 0.8, 1.0) if e.type == 0 else Color(0.9, 0.8, 0.4))
+		if e.type == 2:
+			continue
+		c.draw_circle(off + Vector2(e.x, e.y) * f, 2.5 if big else 1.5, col)
+	if ents.has(me_id):
+		var mp: Vector2 = off + Vector2(ents[me_id].x, ents[me_id].y) * f
+		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 250.0)
+		c.draw_circle(mp, (7.0 if big else 5.0) + pulse * 2.0, Color(1, 1, 1, 0.25))
+		c.draw_circle(mp, 4.0 if big else 3.0, Color(1, 1, 1))
+
+func show_world_map() -> void:
+	open_kind = "map"
+	var vb: VBoxContainer = main.modal("Карта мира")
+	var mc := Control.new()
+	mc.custom_minimum_size = Vector2(0, 230 if main.portrait else 250)
+	mc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mc.draw.connect(func(): _map_draw(mc, true))
+	vb.add_child(mc)
+	vb.add_child(main.mk_label("Белая точка — вы, красные — монстры рядом, голубые — игроки. Селения безопасны: там можно торговать, брать задания и телепортироваться между ними.", 14, C_DIM, true))
+	for t in TOWNS:
+		vb.add_child(main.mk_label("%s — монстры %s уровней" % [str(t.name), str(t.lv)], 15, C_TEXT, false))
 	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
 
 func _clan_send(act: int, body: String = "") -> void:
