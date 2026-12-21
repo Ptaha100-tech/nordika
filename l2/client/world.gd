@@ -741,66 +741,163 @@ func _draw() -> void:
 	var lo := c - half
 	var hi := c + half
 	# земля
-	draw_rect(Rect2(0, 0, WORLD_W, WORLD_H), Color("1c2a22"))
+	draw_rect(Rect2(-400, -400, WORLD_W + 800, WORLD_H + 800), Color("141c18"))
+	_draw_ground(lo, hi)
 	draw_rect(Rect2(0, 0, WORLD_W, WORLD_H), Color("3b4f43"), false, 6.0)
-	var g := 200.0
-	var x0 := floorf(max(lo.x, 0.0) / g) * g
-	var y0 := floorf(max(lo.y, 0.0) / g) * g
-	var gx := x0
-	while gx <= min(hi.x, WORLD_W):
-		draw_line(Vector2(gx, max(lo.y, 0.0)), Vector2(gx, min(hi.y, WORLD_H)), Color(1, 1, 1, 0.035), 1.0)
-		gx += g
-	var gy := y0
-	while gy <= min(hi.y, WORLD_H):
-		draw_line(Vector2(max(lo.x, 0.0), gy), Vector2(min(hi.x, WORLD_W), gy), Color(1, 1, 1, 0.035), 1.0)
-		gy += g
-	# деревья и камни
-	if q >= 1:
-		var cs := 150.0
-		var cx0 := int(floorf(lo.x / cs))
-		var cx1 := int(floorf(hi.x / cs))
-		var cy0 := int(floorf(lo.y / cs))
-		var cy1 := int(floorf(hi.y / cs))
-		for cx in range(cx0, cx1 + 1):
-			for cy in range(cy0, cy1 + 1):
-				var h := hash(Vector2i(cx, cy))
-				if (h & 0xFF) > 40:
-					continue
-				var p := Vector2(cx * cs + float((h >> 8) & 0x7F) / 127.0 * cs, cy * cs + float((h >> 16) & 0x7F) / 127.0 * cs)
-				if p.x < 0 or p.y < 0 or p.x > WORLD_W or p.y > WORLD_H or _near_town(p, VILLAGE_R + 40.0):
-					continue
-				if (h >> 24) & 1 == 0:
-					draw_rect(Rect2(p.x - 3, p.y - 4, 6, 14), Color("4a3a2a"))
-					draw_circle(p + Vector2(0, -12), 16.0, Color("2d5a3a"))
-					draw_circle(p + Vector2(-6, -8), 10.0, Color("356b45"))
-				else:
-					draw_circle(p, 9.0, Color("56606b"))
-					draw_circle(p + Vector2(-2, -3), 5.0, Color("6b7682"))
-	# деревня
+	# площади селений (под существами)
 	for t in TOWNS:
 		var tp: Vector2 = t.p
-		draw_circle(tp, VILLAGE_R, Color(0.86, 0.72, 0.36, 0.10))
-		draw_arc(tp, VILLAGE_R, 0, TAU, 96, Color(0.88, 0.72, 0.36, 0.55), 2.0)
-		draw_circle(tp, 26.0, Color("6b5b3a"))
-		draw_circle(tp, 14.0, Color("e0b85c"))
-		draw_string(font, tp + Vector2(-110, -VILLAGE_R + 24), str(t.name), HORIZONTAL_ALIGNMENT_CENTER, 220, 18, Color(0.95, 0.85, 0.55, 0.85))
+		var pl := _wtex("plaza")
+		if pl != null:
+			draw_texture_rect(pl, Rect2(tp - Vector2(VILLAGE_R + 20, VILLAGE_R + 20), Vector2(VILLAGE_R * 2 + 40, VILLAGE_R * 2 + 40)), false)
+		else:
+			draw_circle(tp, VILLAGE_R, Color(0.86, 0.72, 0.36, 0.10))
+		draw_arc(tp, VILLAGE_R, 0, TAU, 96, Color(0.88, 0.72, 0.36, 0.35), 2.0)
+		draw_string(font, tp + Vector2(-110, -VILLAGE_R + 24), str(t.name), HORIZONTAL_ALIGNMENT_CENTER, 220, 18, Color(0.95, 0.85, 0.55, 0.9))
 	# метка движения
 	if marker_t > 0.0:
 		draw_arc(marker, 10.0 + (1.0 - marker_t) * 14.0, 0, TAU, 24, Color(0.45, 0.9, 0.8, marker_t), 2.0)
-	# существа
-	var list: Array = ents.values()
+	# существа и украшения, по глубине
+	var list: Array = []
+	for e in ents.values():
+		list.append({"y": float(e.y), "e": e})
+	if q >= 1:
+		_collect_decor(list, lo, hi)
 	list.sort_custom(func(a, b): return a.y < b.y)
 	var my_lvl: int = info.get("level", 1)
-	for e in list:
-		var p := Vector2(e.x, e.y)
-		if p.x < lo.x - 60 or p.x > hi.x + 60 or p.y < lo.y - 60 or p.y > hi.y + 60:
-			continue
-		_draw_ent(e, p, font, q, my_lvl)
+	for it in list:
+		if it.has("e"):
+			var e: Dictionary = it.e
+			var p := Vector2(e.x, e.y)
+			if p.x < lo.x - 60 or p.x > hi.x + 60 or p.y < lo.y - 60 or p.y > hi.y + 60:
+				continue
+			_draw_ent(e, p, font, q, my_lvl)
+		else:
+			var dt: Texture2D = it.t
+			var dp: Vector2 = it.p
+			var sc: float = it.s
+			var sz := dt.get_size() * sc
+			draw_texture_rect(dt, Rect2(dp - Vector2(sz.x * 0.5, sz.y * it.f), sz), false)
 	# плавающий текст
 	for f in floats:
 		var al := clampf(1.0 - f.a / 1.1, 0.0, 1.0)
 		draw_string(font, f.p + Vector2(-60, 0) + Vector2(1, 1), f.t, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, Color(0, 0, 0, al))
 		draw_string(font, f.p + Vector2(-60, 0), f.t, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, Color(f.c.r, f.c.g, f.c.b, al))
+
+const ZONE_X1 := 3450.0
+const ZONE_X2 := 6450.0
+const BLEND := 380.0
+
+func _wtex(nm: String) -> Texture2D:
+	var key := "w/" + nm
+	if tex_cache.has(key):
+		return tex_cache[key]
+	var t: Texture2D = null
+	var path := "res://art/world/%s.png" % nm
+	if ResourceLoader.exists(path):
+		t = load(path)
+	tex_cache[key] = t
+	return t
+
+func _zone_w(x: float) -> Vector2:
+	## (номер нижней зоны 0..2, вес верхней зоны 0..1)
+	if x < ZONE_X1 - BLEND:
+		return Vector2(0, 0)
+	if x < ZONE_X1 + BLEND:
+		return Vector2(0, smoothstep(ZONE_X1 - BLEND, ZONE_X1 + BLEND, x))
+	if x < ZONE_X2 - BLEND:
+		return Vector2(1, 0)
+	if x < ZONE_X2 + BLEND:
+		return Vector2(1, smoothstep(ZONE_X2 - BLEND, ZONE_X2 + BLEND, x))
+	return Vector2(2, 0)
+
+func _ground_tex(z: int) -> Texture2D:
+	return _wtex(["g_grass", "g_rock", "g_snow"][clampi(z, 0, 2)])
+
+func _draw_ground(lo: Vector2, hi: Vector2) -> void:
+	var T := 256.0
+	var tx0 := int(floorf(maxf(lo.x, 0.0) / T))
+	var tx1 := int(floorf(minf(hi.x, WORLD_W - 1.0) / T))
+	var ty0 := int(floorf(maxf(lo.y, 0.0) / T))
+	var ty1 := int(floorf(minf(hi.y, WORLD_H - 1.0) / T))
+	for ty in range(ty0, ty1 + 1):
+		for tx in range(tx0, tx1 + 1):
+			var x := tx * T
+			var y := ty * T
+			var zl := _zone_w(x)
+			var zr := _zone_w(x + T - 1.0)
+			var tex := _ground_tex(int(zl.x))
+			if tex == null:
+				draw_rect(Rect2(x, y, T, T), Color("1c2a22"))
+				continue
+			if int(zl.x) == int(zr.x) and zl.y == 0.0 and zr.y == 0.0:
+				draw_texture_rect(tex, Rect2(x, y, T, T), false)
+				continue
+			var st := 64.0
+			var sx := 0.0
+			while sx < T:
+				var cx := x + sx + st * 0.5
+				var zc := _zone_w(cx)
+				var ta := _ground_tex(int(zc.x))
+				draw_texture_rect_region(ta, Rect2(x + sx, y, st, T), Rect2(sx, 0, st, T))
+				if zc.y > 0.0:
+					var tb := _ground_tex(int(zc.x) + 1)
+					draw_texture_rect_region(tb, Rect2(x + sx, y, st, T), Rect2(sx, 0, st, T), Color(1, 1, 1, zc.y))
+				sx += st
+
+func _collect_decor(list: Array, lo: Vector2, hi: Vector2) -> void:
+	var cs := 150.0
+	var cx0 := int(floorf(lo.x / cs))
+	var cx1 := int(floorf(hi.x / cs))
+	var cy0 := int(floorf(lo.y / cs)) - 1
+	var cy1 := int(floorf(hi.y / cs)) + 1
+	for cx in range(cx0 - 1, cx1 + 2):
+		for cy in range(cy0, cy1 + 1):
+			var h := hash(Vector2i(cx, cy))
+			if (h & 0xFF) > 46:
+				continue
+			var p := Vector2(cx * cs + float((h >> 8) & 0x7F) / 127.0 * cs, cy * cs + float((h >> 16) & 0x7F) / 127.0 * cs)
+			if p.x < 0 or p.y < 0 or p.x > WORLD_W or p.y > WORLD_H or _near_town(p, VILLAGE_R + 70.0):
+				continue
+			var z := int(_zone_w(p.x).x)
+			if _zone_w(p.x).y > 0.5:
+				z += 1
+			var pick := (h >> 24) & 7
+			var nm := ""
+			match z:
+				0:
+					nm = ["d_oak0", "d_oak1", "d_oak0", "d_bush0", "d_rock0", "d_oak1", "d_bush0", "d_rock1"][pick]
+				1:
+					nm = ["d_dead0", "d_dead1", "d_rock0", "d_rock1", "d_pine0", "d_dead0", "d_rock1", "d_pine1"][pick]
+				_:
+					nm = ["d_spine0", "d_spine1", "d_srock0", "d_spine0", "d_spine1", "d_srock0", "d_spine1", "d_spine0"][pick]
+			var t := _wtex(nm)
+			if t == null:
+				continue
+			var sc := 0.85 + float((h >> 12) & 0xF) / 15.0 * 0.35
+			list.append({"y": p.y, "t": t, "p": p, "s": sc, "f": 0.92})
+	# селения: дома, фонтан, костёр, факелы
+	for t in TOWNS:
+		var tp: Vector2 = t.p
+		if tp.x < lo.x - 400 or tp.x > hi.x + 400 or tp.y < lo.y - 400 or tp.y > hi.y + 400:
+			continue
+		var kind: int = int(t.id) - 1
+		var ht := _wtex("d_house%d" % kind)
+		if ht != null:
+			for k in range(7):
+				var ang := -PI * 0.5 + (float(k) + 0.5) * TAU / 7.0 + 0.2
+				var hp := tp + Vector2(cos(ang), sin(ang)) * (VILLAGE_R + 8.0)
+				list.append({"y": hp.y, "t": ht, "p": hp, "s": 0.95, "f": 0.92})
+		var ft := _wtex("d_fountain")
+		if ft != null:
+			list.append({"y": tp.y - 8.0, "t": ft, "p": tp + Vector2(0, -12), "s": 0.8, "f": 0.82})
+		var fi := _wtex("d_fire")
+		if fi != null:
+			list.append({"y": tp.y + 118.0, "t": fi, "p": tp + Vector2(-130, 118), "s": 0.85, "f": 0.85})
+		var to := _wtex("d_torch")
+		if to != null:
+			for off in [Vector2(-150, -40), Vector2(150, -40), Vector2(-150, 140), Vector2(150, 140)]:
+				list.append({"y": tp.y + off.y, "t": to, "p": tp + off, "s": 1.0, "f": 0.93})
 
 func _near_town(p: Vector2, r: float) -> bool:
 	for t in TOWNS:
