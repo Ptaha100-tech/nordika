@@ -30,13 +30,20 @@ const MOBS = [
   { id: 7, name: 'Горный огр', level: 24, aggro: 300, spd: 108 },
   { id: 8, name: 'Грозовой элементаль', level: 28, aggro: 320, spd: 112 },
   { id: 9, name: 'Тёмный маг', level: 32, aggro: 350, spd: 110 },
-  { id: 10, name: 'Ледяной великан', level: 36, aggro: 350, spd: 110 }
+  { id: 10, name: 'Ледяной великан', level: 36, aggro: 350, spd: 110 },
+  { id: 11, name: 'Снежный йети', level: 40, aggro: 380, spd: 112 },
+  { id: 12, name: 'Костяной рыцарь', level: 44, aggro: 380, spd: 110 },
+  { id: 13, name: 'Ледяной змей', level: 48, aggro: 400, spd: 116 },
+  { id: 14, name: 'Проклятый палач', level: 52, aggro: 420, spd: 112 },
+  { id: 15, name: 'Хранитель льдов', level: 56, aggro: 440, spd: 110 },
+  { id: 16, name: 'Королевский страж', level: 60, aggro: 460, spd: 114 }
 ];
 const TOWNS = [
   { id: 1, name: 'Деревня Рассвета', x: 2000, y: 2000, r: 220 },
-  { id: 2, name: 'Грозовой Перевал', x: 4900, y: 2000, r: 220 }
+  { id: 2, name: 'Грозовой Перевал', x: 4900, y: 2000, r: 220 },
+  { id: 3, name: 'Ледяная Гавань', x: 8000, y: 2000, r: 220 }
 ];
-const WORLD = { w: 6000, h: 4000, spawn: { x: 2000, y: 2000 }, safeR: 220, towns: TOWNS };
+const WORLD = { w: 9500, h: 4000, spawn: { x: 2000, y: 2000 }, safeR: 220, towns: TOWNS };
 const inSafe = p => TOWNS.some(t => Math.hypot(p.x - t.x, p.y - t.y) < t.r);
 const nearestTown = p => TOWNS.reduce((a, t) => (Math.hypot(p.x - t.x, p.y - t.y) < Math.hypot(p.x - a.x, p.y - a.y) ? t : a), TOWNS[0]);
 const SPAWNS = [];
@@ -54,6 +61,13 @@ const SPAWNS = [];
     const a = (rnd() * 2 - 1) * 1.95, r = r0 + rnd() * (r1 - r0);
     const x = Math.round(4900 + Math.cos(a) * r), y = Math.round(2000 + Math.sin(a) * r);
     if (x < 5990 && y > 20 && y < 3980) SPAWNS.push({ mob, x, y });
+  }
+  // третья область: вокруг Ледяной Гавани, весь круг (запад не пересекается со второй областью)
+  const rings3 = [[11, 380, 700, 12], [12, 650, 900, 12], [13, 850, 1050, 10], [14, 950, 1150, 8], [15, 1000, 1250, 8], [16, 1150, 1400, 6]];
+  for (const [mob, r0, r1, n] of rings3) for (let i = 0; i < n; i++) {
+    const a = rnd() * Math.PI * 2, r = r0 + rnd() * (r1 - r0);
+    const x = Math.round(8000 + Math.cos(a) * r), y = Math.round(2000 + Math.sin(a) * r);
+    if (x < 9490 && y > 20 && y < 3980) SPAWNS.push({ mob, x, y });
   }
 })();
 module.exports = { RACES, CLASSES, MOBS, WORLD, SPAWNS, MAX_LEVEL, expFor, statsOf, inSafe, nearestTown };

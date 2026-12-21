@@ -165,7 +165,7 @@ module.exports = function install(World) {
         this.sendInv(p.sess);
       }
       let q = false;
-      for (const d of X.QUESTS) { const s = c.quests[d.id]; if (s && s.s === 0 && d.mob === m.tpl) { s.n = Math.min(d.need, s.n + 1); if (s.n >= d.need) { s.s = 1; this.sysmsg(p.sess, 'Задание «' + d.name + '» выполнено. Вернитесь к ' + (d.giver === 5 ? 'старейшине.' : 'старосте.')); } q = true; } }
+      for (const d of X.QUESTS) { const s = c.quests[d.id]; if (s && s.s === 0 && d.mob === m.tpl) { s.n = Math.min(d.need, s.n + 1); if (s.n >= d.need) { s.s = 1; this.sysmsg(p.sess, 'Задание «' + d.name + '» выполнено. Вернитесь к ' + ((X.NPCS.find(n => n.tpl === d.giver) || {}).name || 'заказчику') + '.'); } q = true; } }
       if (q) { this.sendQuests(p.sess); store.save(); }
     },
 
@@ -215,10 +215,12 @@ module.exports = function install(World) {
 
     // ---------- умения
     skillMine(k, c) { return k.cls === c.cls && (!k.prof || k.prof === c.prof); },
-    skillsOf(e) { return X.SKILLS.filter(k => this.skillMine(k, e.char) && e.level >= k.lvl); },
+    /** умение заменено более сильным, которое уже изучено (в панели и в бою остаётся только оно) */
+    skillOld(k, e) { return X.SKILLS.some(o => o.repl === k.id && this.skillMine(o, e.char) && e.level >= o.lvl); },
+    skillsOf(e) { return X.SKILLS.filter(k => this.skillMine(k, e.char) && e.level >= k.lvl && !this.skillOld(k, e)); },
     sendSkills(sess) {
       const e = sess.ent;
-      const all = X.SKILLS.filter(k => this.skillMine(k, e.char)).map(k => ({ id: k.id, name: k.name, lvl: k.lvl, mp: k.mp, cd: k.cd, desc: k.desc, ok: e.level >= k.lvl ? 1 : 0 }));
+      const all = X.SKILLS.filter(k => this.skillMine(k, e.char) && !this.skillOld(k, e)).map(k => ({ id: k.id, name: k.name, lvl: k.lvl, mp: k.mp, cd: k.cd, desc: k.desc, ok: e.level >= k.lvl ? 1 : 0 }));
       sess.send(json(S.SKILLS, { list: all }));
     },
     skill(sess, id) {

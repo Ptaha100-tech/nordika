@@ -3,9 +3,9 @@ extends Node2D
 
 const NetS = preload("res://net.gd")
 const PROF_NAMES := {1: "Паладин", 2: "Берсерк", 3: "Чародей", 4: "Целитель"}
-const WORLD_W := 6000.0
+const WORLD_W := 9500.0
 const WORLD_H := 4000.0
-const TOWNS := [{"id": 1, "name": "Деревня Рассвета", "p": Vector2(2000, 2000)}, {"id": 2, "name": "Грозовой Перевал", "p": Vector2(4900, 2000)}]
+const TOWNS := [{"id": 1, "name": "Деревня Рассвета", "p": Vector2(2000, 2000)}, {"id": 2, "name": "Грозовой Перевал", "p": Vector2(4900, 2000)}, {"id": 3, "name": "Ледяная Гавань", "p": Vector2(8000, 2000)}]
 const VILLAGE := Vector2(2000, 2000)
 const VILLAGE_R := 220.0
 const MOB_COLORS := [Color("8a7f72"), Color("7d8b4a"), Color("d8d2bd"), Color("5fa04e"), Color("4f8f8a")]
@@ -793,9 +793,9 @@ func _near_town(p: Vector2, r: float) -> bool:
 	return false
 
 func _draw_npc(e: Dictionary, p: Vector2, font: Font) -> void:
-	var is_shop: bool = e.tpl == 1 or e.tpl == 4
-	var is_tp: bool = e.tpl == 3 or e.tpl == 6
-	var is_master: bool = e.tpl == 7 or e.tpl == 8
+	var is_shop: bool = e.tpl == 1 or e.tpl == 4 or e.tpl == 9
+	var is_tp: bool = e.tpl == 3 or e.tpl == 6 or e.tpl == 11
+	var is_master: bool = e.tpl == 7 or e.tpl == 8 or e.tpl == 12
 	var col := Color("c9a05a") if is_shop else (Color("4fb3c9") if is_tp else (Color("d65f5f") if is_master else Color("9b6fd6")))
 	draw_set_transform(p + Vector2(0, 10), 0.0, Vector2(1.0, 0.4))
 	draw_circle(Vector2.ZERO, 16.0, Color(0, 0, 0, 0.35))
