@@ -24,6 +24,7 @@ var target_id := 0
 var cam: Camera2D
 var hud: CanvasLayer
 var floats: Array = []
+var fxs: Array = []
 var marker := Vector2.ZERO
 var marker_t := 0.0
 var ping_ms := 0
@@ -425,6 +426,7 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 				ents[id].dead = true
 				ents[id].hp = 0
 				ents[id].moving = false
+				fxs.append({"k": "puff", "a": Vector2(ents[id].x, ents[id].y - 10), "b": Vector2.ZERO, "t": 0.0, "d": 0.7, "c": Color("c9c2b0")})
 			if id == me_id:
 				dead = true
 				dead_box.visible = true
@@ -596,6 +598,18 @@ func _attack(r: StreamPeerBuffer) -> void:
 		_float(txt, p, col)
 	if ents.has(who):
 		ents[who].swing = 0.25
+	if ents.has(who) and ents.has(whom) and flag != 1:
+		var a := Vector2(ents[who].x, ents[who].y - 22)
+		var b := Vector2(ents[whom].x, ents[whom].y - 22)
+		var caster_mage: bool = int(ents[who].type) == 0 and int(ents[who].tpl) % 10 == 1
+		if caster_mage:
+			fxs.append({"k": "bolt", "a": a, "b": b, "t": 0.0, "d": 0.22, "c": Color("8fd0ff") if flag != 2 else Color("ffd24a")})
+		elif int(ents[who].type) == 0:
+			fxs.append({"k": "slash", "a": a, "b": b, "t": 0.0, "d": 0.26, "c": Color("f4f6fa") if flag != 2 else Color("ffd24a")})
+		else:
+			fxs.append({"k": "claw", "a": a, "b": b, "t": 0.0, "d": 0.28, "c": Color("ff8a7a")})
+		if flag == 2:
+			fxs.append({"k": "burst", "a": b, "b": b, "t": -0.05, "d": 0.4, "c": Color("ffd24a")})
 
 func _float(t: String, p: Vector2, c: Color) -> void:
 	floats.append({"t": t, "p": p, "c": c, "a": 0.0})
@@ -717,6 +731,15 @@ func _process(delta: float) -> void:
 		if floats[i].a > 1.1:
 			floats.remove_at(i)
 		i -= 1
+	var fi := fxs.size() - 1
+	while fi >= 0:
+		var fx: Dictionary = fxs[fi]
+		fx.t += delta
+		if fx.t >= fx.d:
+			if fx.k == "bolt":
+				fxs.append({"k": "burst", "a": fx.b, "b": fx.b, "t": 0.0, "d": 0.3, "c": fx.c})
+			fxs.remove_at(fi)
+		fi -= 1
 	if marker_t > 0.0:
 		marker_t -= delta * 1.6
 	ping_timer -= delta
@@ -781,11 +804,55 @@ func _draw() -> void:
 		var tn: Vector2 = t.p + Vector2(-130, -300)
 		draw_string(font, tn + Vector2(1, 1), str(t.name), HORIZONTAL_ALIGNMENT_CENTER, 260, 22, Color(0, 0, 0, 0.85))
 		draw_string(font, tn, str(t.name), HORIZONTAL_ALIGNMENT_CENTER, 260, 22, Color(0.98, 0.88, 0.55, 0.95))
+	# эффекты ударов
+	for fx in fxs:
+		_draw_fx(fx)
 	# плавающий текст
 	for f in floats:
 		var al := clampf(1.0 - f.a / 1.1, 0.0, 1.0)
 		draw_string(font, f.p + Vector2(-60, 0) + Vector2(1, 1), f.t, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, Color(0, 0, 0, al))
 		draw_string(font, f.p + Vector2(-60, 0), f.t, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, Color(f.c.r, f.c.g, f.c.b, al))
+
+func _draw_fx(fx: Dictionary) -> void:
+	if fx.t < 0.0:
+		return
+	var u: float = clampf(fx.t / fx.d, 0.0, 1.0)
+	var c: Color = fx.c
+	var a: Vector2 = fx.a
+	var b: Vector2 = fx.b
+	match str(fx.k):
+		"bolt":
+			var pos := a.lerp(b, u)
+			var dir := (b - a).normalized()
+			for k in range(6):
+				var q := pos - dir * float(k) * 7.0
+				draw_circle(q, 6.0 - float(k) * 0.8, Color(c.r, c.g, c.b, 0.55 - float(k) * 0.08))
+			draw_circle(pos, 11.0, Color(c.r, c.g, c.b, 0.25))
+			draw_circle(pos, 5.0, Color(1, 1, 1, 0.95))
+		"slash":
+			var ang := (b - a).angle()
+			var cen := b - Vector2.from_angle(ang) * 12.0
+			var sweep := 2.0 * u
+			draw_arc(cen, 30.0, ang - 1.0, ang - 1.0 + sweep, 14, Color(c.r, c.g, c.b, 1.0 - u), 5.0 * (1.0 - u * 0.6))
+			draw_arc(cen, 24.0, ang - 0.9, ang - 0.9 + sweep * 0.9, 12, Color(c.r, c.g, c.b, 0.5 * (1.0 - u)), 2.0)
+		"claw":
+			var ang2 := (b - a).angle() + PI * 0.5
+			var off := Vector2.from_angle(ang2) * 7.0
+			var d := Vector2.from_angle(ang2 + 0.9) * 22.0 * minf(1.0, u * 2.5)
+			for k in range(-1, 2):
+				var s := b + off * float(k) - d * 0.5
+				draw_line(s, s + d, Color(c.r, c.g, c.b, 1.0 - u), 3.0)
+		"burst":
+			var r := 8.0 + 30.0 * u
+			draw_arc(b, r, 0, TAU, 28, Color(c.r, c.g, c.b, 1.0 - u), 3.0)
+			for k in range(8):
+				var dv := Vector2.from_angle(float(k) * TAU / 8.0 + 0.2)
+				draw_line(b + dv * (r * 0.5), b + dv * (r * 0.5 + 10.0), Color(1, 1, 1, 1.0 - u), 2.0)
+		"puff":
+			for k in range(5):
+				var dv2 := Vector2.from_angle(float(k) * TAU / 5.0 + 0.5)
+				var q2 := a + dv2 * (6.0 + 22.0 * u) + Vector2(0, -26.0 * u)
+				draw_circle(q2, 6.0 + 10.0 * u, Color(c.r, c.g, c.b, 0.5 * (1.0 - u)))
 
 const ZONE_X1 := 3450.0
 const ZONE_X2 := 6450.0
