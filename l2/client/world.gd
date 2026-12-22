@@ -1032,6 +1032,42 @@ func _npc_click(id: int) -> void:
 	w.put_float(n.y + 50.0)
 	net.send_frame(0x10, w.data_array)
 
+func _itex(nm: String) -> Texture2D:
+	var key := "i/" + nm
+	if tex_cache.has(key):
+		return tex_cache[key]
+	var t: Texture2D = null
+	var path := "res://art/icons/%s.png" % nm
+	if ResourceLoader.exists(path):
+		t = load(path)
+	tex_cache[key] = t
+	return t
+
+func item_icon(t: int) -> Texture2D:
+	var d: Dictionary = defs.get(str(t), {})
+	if t >= 200:
+		return _itex("i_t%d" % t)
+	if d.has("use"):
+		var u: Dictionary = d.use
+		var sz := 1 if t in [100, 102] else (3 if t in [105, 106] else (2 if t in [103, 104] else 1))
+		if t == 101:
+			sz = 2
+		return _itex(("i_hp%d" if u.has("hp") else "i_mp%d") % sz)
+	var g := clampi(int(d.get("grade", 0)), 0, 3)
+	match int(d.get("slot", 0)):
+		1:
+			return _itex("i_armor%d" % g)
+		2:
+			return _itex("i_helm%d" % g)
+		3:
+			return _itex("i_boots%d" % g)
+	if d.has("matk") and int(d.matk) > int(d.get("patk", 0)):
+		return _itex("i_staff%d" % g)
+	return _itex("i_sword%d" % g)
+
+func skill_icon(sid: int) -> Texture2D:
+	return _itex("s_%d" % sid)
+
 func item_name(t: int) -> String:
 	var d: Dictionary = defs.get(str(t), {})
 	var s: String = str(d.get("name", "Предмет"))
@@ -1119,7 +1155,12 @@ func _list_box(vb: VBoxContainer, h: int) -> VBoxContainer:
 	sc.add_child(list)
 	return list
 
-func _row(list: VBoxContainer, title: String, sub: String, btn_text: String, cb: Callable, col := C_TEXT) -> void:
+var _next_icon: Texture2D = null
+
+func _row(list: VBoxContainer, title: String, sub: String, btn_text: String, cb: Callable, col := C_TEXT, icon: Texture2D = null) -> void:
+	if icon == null and _next_icon != null:
+		icon = _next_icon
+	_next_icon = null
 	var p := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.13, 0.19, 0.31, 0.9)
@@ -1129,6 +1170,14 @@ func _row(list: VBoxContainer, title: String, sub: String, btn_text: String, cb:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 10)
 	p.add_child(hb)
+	if icon != null:
+		var ic := TextureRect.new()
+		ic.texture = icon
+		ic.custom_minimum_size = Vector2(44, 44)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hb.add_child(ic)
 	var vb := VBoxContainer.new()
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(vb)
@@ -1162,7 +1211,7 @@ func show_inventory() -> void:
 			act = "Снять" if int(it.e) == 1 else "Надеть"
 		elif d.has("use"):
 			act = "Использовать"
-		_row(list, title, item_desc(t) if item_desc(t) != "" else "Продаётся торговцу", act, func(): net.send_i32(0x20, uid), C_TEAL if int(it.e) == 1 else C_TEXT)
+		_row(list, title, item_desc(t) if item_desc(t) != "" else "Продаётся торговцу", act, func(): net.send_i32(0x20, uid), C_TEAL if int(it.e) == 1 else C_TEXT, item_icon(t))
 	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
 	_restore_scroll(keep)
 
@@ -1191,6 +1240,7 @@ func show_shop() -> void:
 		for s in npc_data.get("stock", []):
 			var t := int(s.t)
 			var price := int(s.price)
+			_next_icon = item_icon(t)
 			_row(list, item_name(t), item_desc(t), "Купить\n%d" % price, func():
 				var w := NetS.W()
 				w.put_32(nid)
@@ -1207,6 +1257,7 @@ func show_shop() -> void:
 			var t := int(it.t)
 			var uid := int(it.u)
 			var n := int(it.n)
+			_next_icon = item_icon(t)
 			_row(list, item_name(t) + (" ×%d" % n if n > 1 else ""), "Цена за штуку: %d" % sell_price(t, k), "Продать\n%d" % (sell_price(t, k) * n), func():
 				var w := NetS.W()
 				w.put_32(uid)
@@ -1442,6 +1493,7 @@ func show_trade() -> void:
 	for i in range(cur_items.size()):
 		var l: Dictionary = cur_items[i]
 		var idx := i
+		_next_icon = item_icon(int(l.t))
 		_row(list, "%s ×%d" % [_item_name(int(l.t)), int(l.n)], "", "Убрать", func():
 			var arr: Array = []
 			for j in range(cur_items.size()):
@@ -1488,6 +1540,7 @@ func _trade_pick(cur_items: Array, adena: int) -> void:
 		any = true
 		var u := int(it.u)
 		var n := int(it.n)
+		_next_icon = item_icon(int(it.t))
 		_row(list, "%s ×%d" % [_item_name(int(it.t)), n], "", "Добавить", func():
 			var arr: Array = []
 			for l in cur_items:
@@ -1562,8 +1615,15 @@ func _rebuild_skills() -> void:
 			continue
 		var sid := int(s.id)
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(78, 76)
-		b.add_theme_font_size_override("font_size", 13)
+		b.custom_minimum_size = Vector2(78, 92)
+		b.add_theme_font_size_override("font_size", 11)
+		var sic := skill_icon(sid)
+		if sic != null:
+			b.icon = sic
+			b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			b.add_theme_constant_override("icon_max_width", 36)
+			b.add_theme_constant_override("h_separation", 0)
 		b.text = str(s.name)
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b.clip_text = true
