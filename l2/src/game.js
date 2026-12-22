@@ -12,15 +12,36 @@ const { World } = require('./world');
 const world = new World();
 const tokens = new Map();      // токен входа -> { login, exp }
 const sessions = new Map();    // login -> сессия
+const allSess = new Set();     // все открытые соединения, в том числе без входа
 let total = 0;
+const perIp = new Map();       // ip -> число соединений
+const MAX_PER_IP = 8;
+const flags = [];              // журнал подозрительного поведения (для админки)
+const load = { ticks: 0, sum: 0, max: 0, slow: 0, since: Date.now() };
+function flag(s, why) {
+  const n = s.ent ? s.ent.name : '';
+  flags.unshift({ at: Date.now(), login: s.login || '', name: n, ip: s.ip || '', why });
+  if (flags.length > 60) flags.pop();
+}
+// какие действия считаются «тяжёлыми» и сколько их можно в секунду
+const HEAVY = new Set([C.BUY, C.SELL, C.NPC, C.QUEST, C.CLAN, C.TRADE, C.PROF, C.PARTY, C.TELEPORT, C.USE_ITEM]);
 
 function issueToken(login) { const t = crypto.randomBytes(24).toString('hex'); tokens.set(t, { login, exp: Date.now() + cfg.tokenTtlMs }); return t; }
 setInterval(() => { const n = Date.now(); for (const [t, v] of tokens) if (v.exp < n) tokens.delete(t); }, 30000).unref();
 
-function newSession(rawSend, rawClose, addr) {
-  const s = { id: ++total, addr, state: 'new', login: '', ent: null, known: new Set(), last: Date.now(), n: 0, nAt: Date.now(), closed: false, char: null };
-  s.send = buf => { if (!s.closed) rawSend(buf); };
-  s.close = () => { if (s.closed) return; s.closed = true; try { rawClose(); } catch (e) { /* уже закрыт */ } end(s); };
+function newSession(rawSend, rawClose, addr, ip) {
+  const s = { id: ++total, addr, ip: ip || addr, heavy: 0, spam: 0, spamAt: Date.now(), born: Date.now(), state: 'new', login: '', ent: null, known: new Set(), last: Date.now(), n: 0, nAt: Date.now(), closed: false, char: null };
+  // пакеты за один такт склеиваются в одну запись: так дешевле и для сервера, и для сети
+  s.q = []; s.qn = 0;
+  const flush = () => {
+    s.flushing = false; if (s.closed || !s.q.length) return;
+    const q = s.q; s.q = []; s.qn = 0;
+    const wl = rawSend(q);
+    if (wl > 4 * 1048576) { flag(s, 'клиент не успевает принимать данные'); s.close(); }
+  };
+  s.send = buf => { if (s.closed) return; s.q.push(buf); s.qn += buf.length; if (!s.flushing) { s.flushing = true; setImmediate(flush); } };
+  s.close = () => { if (s.closed) return; s.closed = true; try { rawClose(); } catch (e) { /* уже закрыт */ } end(s); allSess.delete(s); const n = (perIp.get(s.ip) || 1) - 1; if (n > 0) perIp.set(s.ip, n); else perIp.delete(s.ip); };
+  perIp.set(s.ip, (perIp.get(s.ip) || 0) + 1); allSess.add(s);
   return s;
 }
 function end(s) { if (s.ent) world.leave(s); if (s.login && sessions.get(s.login) === s) sessions.delete(s.login); }
@@ -36,6 +57,20 @@ function handle(s, buf) {
   if (now - s.nAt > 1000) { s.nAt = now; s.n = 0; }
   if (++s.n > 80) return kick(s, 'Слишком много запросов');
   const r = new Reader(buf), op = r.u8();
+  if (s.state === 'world') {
+    // лёгкие лимиты по типам действий: лишнее молча отбрасываем, за упорство выгоняем
+    if (now - s.hAt > 1000 || !s.hAt) { s.hAt = now; s.heavy = 0; s.mv = 0; s.sk = 0; }
+    let over = false;
+    if (HEAVY.has(op)) over = ++s.heavy > 8;
+    else if (op === C.MOVE) over = ++s.mv > 25;
+    else if (op === C.SKILL || op === C.ATTACK) over = ++s.sk > 12;
+    if (over) {
+      if (now - s.spamAt > 60000) { s.spamAt = now; s.spam = 0; }
+      if (++s.spam === 30) flag(s, 'слишком частые действия (код ' + op + ')');
+      if (s.spam > 200) return kick(s, 'Слишком много запросов');
+      return;
+    }
+  }
   if (s.state === 'new') {
     if (op !== C.AUTH) return kick(s, 'Нужна авторизация');
     const key = r.str(64), t = tokens.get(key);
@@ -95,12 +130,14 @@ function handle(s, buf) {
     case C.TELEPORT: world.teleport(s, r.i32(), r.i32()); break;
   }
 }
-const safeHandle = (s, buf) => { try { handle(s, buf); } catch (e) { kick(s, 'Ошибка пакета'); } };
+const safeHandle = (s, buf) => { try { handle(s, buf); } catch (e) { if (process.env.L2DEBUG) console.error(e); kick(s, 'Ошибка пакета'); } };
 
 function startTcp(port) {
   const srv = net.createServer(sock => {
     sock.setNoDelay(true);
-    const fr = new Framer(), s = newSession(b => sock.write(b), () => sock.destroy(), sock.remoteAddress);
+    const ip = sock.remoteAddress;
+    if ((perIp.get(ip) || 0) >= MAX_PER_IP) { sock.destroy(); return; }
+    const fr = new Framer(), s = newSession(q => { sock.write(Buffer.concat(q)); return sock.writableLength; }, () => sock.destroy(), sock.remoteAddress, ip);
     sock.on('data', d => { try { for (const f of fr.push(d)) safeHandle(s, f); } catch (e) { s.close(); } });
     sock.on('close', () => s.close()); sock.on('error', () => s.close());
   });
@@ -110,13 +147,25 @@ function startTcp(port) {
 function acceptWs(req, socket) {
   if (!WS.accept(req, socket)) return;
   socket.setNoDelay(true);
-  const fr = new Framer(), s = newSession(b => socket.write(WS.frame(2, b)), () => socket.destroy(), socket.remoteAddress);
+  const xf = req.headers['x-forwarded-for'];
+  const ip = (socket.remoteAddress === '127.0.0.1' && xf ? String(xf).split(',')[0].trim() : socket.remoteAddress) || '?';
+  if ((perIp.get(ip) || 0) >= MAX_PER_IP) { socket.destroy(); return; }
+  const fr = new Framer(), s = newSession(q => { socket.write(Buffer.concat(q.map(b => WS.frame(2, b)))); return socket.writableLength; }, () => socket.destroy(), socket.remoteAddress, ip);
   const push = WS.reader(socket, m => { try { for (const f of fr.push(m)) safeHandle(s, f); } catch (e) { s.close(); } }, () => s.close());
   socket.on('data', push); socket.on('close', () => s.close()); socket.on('error', () => s.close());
 }
 function start() {
-  setInterval(() => { try { world.step(cfg.tickMs / 1000); } catch (e) { console.error('мир:', e); } }, cfg.tickMs).unref();
+  setInterval(() => {
+    const t0 = process.hrtime.bigint();
+    try { world.step(cfg.tickMs / 1000); } catch (e) { console.error('мир:', e); }
+    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+    load.ticks++; load.sum += ms; if (ms > load.max) load.max = ms; if (ms > cfg.tickMs * 0.8) load.slow++;
+  }, cfg.tickMs).unref();
+  setInterval(() => { load.ticks = 0; load.sum = 0; load.max = 0; load.slow = 0; load.since = Date.now(); }, 300000).unref();
   setInterval(() => { const n = Date.now(); for (const s of [...sessions.values()]) if (n - s.last > 60000) kick(s, 'Нет связи'); }, 10000).unref();
+  // соединения, которые не прислали вход, не должны висеть
+  setInterval(() => { const n = Date.now(); for (const s of [...allSess]) if (s.state === 'new' && n - s.born > 15000) s.close(); else if (s.state !== 'new' && n - s.last > 180000) s.close(); }, 5000).unref();
   setInterval(() => { try { world.partyTick(); world.tradeTick(); } catch (e) { console.error('группа:', e); } }, 1500).unref();
 }
-module.exports = { start, startTcp, acceptWs, issueToken, world, online: () => world.online() };
+const stats = () => ({ conns: allSess.size, ips: perIp.size, flags, tickAvg: load.ticks ? load.sum / load.ticks : 0, tickMax: load.max, slow: load.slow, ticks: load.ticks, mem: Math.round(process.memoryUsage().rss / 1048576), up: Math.round(process.uptime()), mobs: world.mobCount ? world.mobCount() : 0 });
+module.exports = { start, startTcp, acceptWs, issueToken, world, online: () => world.online(), stats };

@@ -10,6 +10,12 @@ const VIEW = 1500, CHAT_R = 1200, RESPAWN_MS = 15000, LEASH = 700, SAVE_MS = 300
 let nextId = 268500000;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
+/** множество «кого видит игрок»: заодно ведёт у каждого существа список тех, кто его видит */
+class Known extends Set {
+  constructor(world, sess) { super(); this.world = world; this.sess = sess; }
+  add(id) { const e = this.world.ents.get(id); if (e) (e.seenBy || (e.seenBy = new Set())).add(this.sess); return super.add(id); }
+  delete(id) { const e = this.world.ents.get(id); if (e && e.seenBy) e.seenBy.delete(this.sess); return super.delete(id); }
+}
 class World {
   constructor() {
     this.ents = new Map(); this.players = new Map(); this.byName = new Map();
@@ -42,12 +48,12 @@ class World {
   movePacket(e) { return new Writer(S.MOVE).i32(e.id).f32(e.x).f32(e.y).f32(e.dx).f32(e.dy).f32(e.speed).done(); }
   stopPacket(e) { return new Writer(S.STOP).i32(e.id).f32(e.x).f32(e.y).f32(e.hx).done(); }
   sysmsg(s, text) { s.send(new Writer(S.SYSMSG).str(text).done()); }
-  watchers(e) { const out = []; for (const s of this.players.values()) if (s.known.has(e.id) || s.ent === e) out.push(s); return out; }
-  tell(e, buf) { for (const s of this.watchers(e)) s.send(buf); }
+  watchers(e) { const out = e.seenBy ? [...e.seenBy] : []; if (e.type === 0 && e.sess && !out.includes(e.sess)) out.push(e.sess); return out; }
+  tell(e, buf) { if (e.seenBy) for (const s of e.seenBy) s.send(buf); if (e.type === 0 && e.sess && !(e.seenBy && e.seenBy.has(e.sess))) e.sess.send(buf); }
 
   join(sess, c) {
     const e = this.makePlayer(sess, c);
-    sess.ent = e; sess.known = new Set();
+    sess.ent = e; sess.known = new Known(this, sess);
     this.ents.set(e.id, e); this.players.set(e.id, sess); this.byName.set(e.name.toLowerCase(), sess);
     this.recalc(e);
     sess.send(this.userInfo(e));
@@ -59,6 +65,7 @@ class World {
   }
   leave(sess) {
     const e = sess.ent; if (!e) return;
+    for (const id of sess.known) { const t = this.ents.get(id); if (t && t.seenBy) t.seenBy.delete(sess); }
     this.persist(e); if (e.party) this.partyLeave(e); if (e.trade) this.tradeEnd(e.trade, 'Игрок вышел, обмен отменён.'); const lc = this.clanOf(e); if (lc) setImmediate(() => this.clanPush(lc));
     this.ents.delete(e.id); this.players.delete(e.id); this.byName.delete(e.name.toLowerCase());
     for (const s of this.players.values()) if (s.known.delete(e.id)) s.send(new Writer(S.DESPAWN).i32(e.id).done());
@@ -108,6 +115,15 @@ class World {
     const e = sess.ent; if (!e) return;
     text = String(text || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 160); if (!text) return;
     const now = Date.now(); if (now - (sess.lastChat || 0) < 700) return; sess.lastChat = now;
+    if (text[0] !== '/') {
+      const wide = ch === 1 || ch === 2;
+      if (wide && e.level < 3) return this.sysmsg(sess, 'Общий чат открывается с 3 уровня.');
+      if (wide && now - (sess.lastWide || 0) < 4000) return this.sysmsg(sess, 'Общий чат: не чаще раза в 4 секунды.');
+      if (ch === 3 && now - (sess.lastWhisper || 0) < 1500) return;
+      const key = text.toLowerCase();
+      if (sess.lastText === key && now - (sess.lastTextAt || 0) < 20000) return this.sysmsg(sess, 'Не повторяйте одно и то же сообщение.');
+      sess.lastText = key; sess.lastTextAt = now; if (wide) sess.lastWide = now; if (ch === 3) sess.lastWhisper = now;
+    }
     const mu = (require('./store').raw().mutes || {})[e.char.id]; if (mu && mu > now) return this.sysmsg(sess, 'Вам запрещено писать в чат ещё ' + Math.ceil((mu - now) / 60000) + ' мин.');
     if (text[0] === '/') {
       const m = /^\/(\S+)\s*(.*)$/.exec(text), cmd = m ? m[1].toLowerCase() : '', arg = m ? m[2] : '';
@@ -227,9 +243,10 @@ class World {
     for (const s of this.players.values()) if (dist(s.ent, e) <= VIEW) { s.known.add(e.id); s.send(this.spawnPacket(e)); }
   }
   regen(now) {
+    this.regenN = (this.regenN || 0) + 1;
     for (const s of this.players.values()) {
       const e = s.ent; if (e.dead || now < e.combatUntil) continue;
-      if (e.hp < e.maxHp || e.mp < e.maxMp) { e.hp = Math.min(e.maxHp, e.hp + Math.ceil(e.maxHp * 0.01)); e.mp = Math.min(e.maxMp, e.mp + Math.ceil(e.maxMp * 0.01)); this.tell(e, this.statusPacket(e)); }
+      if (e.hp < e.maxHp || e.mp < e.maxMp) { e.hp = Math.min(e.maxHp, e.hp + Math.ceil(e.maxHp * 0.01)); e.mp = Math.min(e.maxMp, e.mp + Math.ceil(e.maxMp * 0.01)); const pk = this.statusPacket(e); s.send(pk); if (this.regenN % 4 === 0 && e.seenBy) for (const o of e.seenBy) o.send(pk); }
     }
   }
   online() { return this.players.size; }

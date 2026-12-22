@@ -66,7 +66,7 @@ module.exports = function makeAdmin(game, send, body, limited, ipOf) {
     if (req.method === 'GET' && url === '/api/admin/overview') {
       const chars = Object.values(db().chars);
       return send(res, 200, { accounts: Object.keys(db().accounts).length, chars: chars.length, online: world.online(), clans: Object.keys(db().clans || {}).length,
-        banned: Object.values(db().accounts).filter(a => a.banned).length, top: chars.sort((a, b) => b.level - a.level || b.exp - a.exp).slice(0, 10).map(row), log: recent, backups: backup.list().slice(0, 5), backupErr: backup.err(),
+        banned: Object.values(db().accounts).filter(a => a.banned).length, load: game.stats(), top: chars.sort((a, b) => b.level - a.level || b.exp - a.exp).slice(0, 10).map(row), log: recent, backups: backup.list().slice(0, 5), backupErr: backup.err(),
         items: Object.keys(X.ITEMS).map(k => ({ t: +k, name: X.ITEMS[k].name })), towns: D.WORLD.towns.map(t => ({ id: t.id, name: t.name })) });
     }
     if (req.method === 'GET' && url === '/api/admin/players') {
