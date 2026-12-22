@@ -79,6 +79,26 @@ def snow():
             d.point((x + 1, y), fill=(240, 248, 255))
     im.save(os.path.join(out, 'g_snow.png'))
 
+def ash():
+    t = 0.5 * noise(51, 16) + 0.3 * noise(52, 6) + 0.2 * noise(53, 2)
+    t = (t - t.min()) / (t.max() - t.min())
+    a = tint((58, 52, 54), (36, 32, 36), (86, 78, 76), t)
+    rs = np.random.RandomState(61)
+    im = Image.fromarray(a.astype('uint8'), 'RGB'); d = ImageDraw.Draw(im)
+    for _ in range(6):   # трещины с лавой
+        x, y = rs.randint(0, N), rs.randint(0, N)
+        pts = [(x, y)]
+        for k in range(rs.randint(3, 6)):
+            x += rs.randint(-14, 15); y += rs.randint(-14, 15); pts.append((x, y))
+        for dx in (-N, 0, N):
+            for dy in (-N, 0, N):
+                pp = [(px + dx, py + dy) for px, py in pts]
+                d.line(pp, fill=(90, 32, 16), width=2); d.line(pp, fill=(200, 90, 28), width=1)
+    for _ in range(60):
+        x, y = rs.randint(0, N), rs.randint(0, N)
+        d.point((x, y), fill=(255, 150, 60) if rs.rand() < 0.3 else (110, 100, 100))
+    im.save(os.path.join(out, 'g_ash.png'))
+
 def plaza():
     """Мощёная площадь селения, круглая с мягким краем, 480x480."""
     n = 480
@@ -145,6 +165,25 @@ def rocks(seed, snowy=False):
             c.ell(x, y - ry * .5, rx * .8, ry * .45, rgb('eef5fb'))
     return c.done()
 
+def ashtree(seed):
+    c = Canvas(96, 120)
+    ground_shadow(c, 48, 112, 22, 6)
+    c.line([(48, 112), (47, 60), (46, 20)], rgb('221c20'), 7)
+    for (x0, y0, x1, y1) in [(47, 80, 22, 56), (47, 66, 76, 40), (46, 44, 28, 22), (46, 36, 66, 14)]:
+        c.line([(x0, y0), (x1, y1)], rgb('221c20'), 4)
+    for (x, y) in [(22, 56), (76, 40), (28, 22), (66, 14), (46, 20)]:
+        c.glow(x, y, 6, (255, 120, 40, 120)); c.ell(x, y, 2, 2, rgb('ff9a3a'))
+    return c.done()
+
+def emberrock(seed):
+    c = Canvas(64, 48)
+    ground_shadow(c, 32, 42, 26, 6)
+    for (x, y, rx, ry) in [(24, 32, 18, 13), (42, 34, 14, 10), (34, 26, 12, 10)]:
+        c.ell(x, y, rx, ry, rgb('3a3438'), outline=rgb('1c181c'), ow=1)
+        c.ell(x - 3, y - 3, rx * .6, ry * .55, rgb('524a50'))
+    c.line([(18, 34), (28, 28), (36, 32)], rgb('ff7a2a'), 1.6)
+    return c.done()
+
 def bush(seed):
     c = Canvas(56, 40)
     ground_shadow(c, 28, 34, 20, 5)
@@ -163,8 +202,10 @@ def house(kind):
         wall, roof, door = rgb('8a6a46'), rgb('b89a4e'), rgb('4a3220')
     elif kind == 1:  # каменный дом с тёмной крышей
         wall, roof, door = rgb('8e8a82'), rgb('6a4640'), rgb('3e2c20')
-    else:            # северный дом со снежной крышей
+    elif kind == 2:  # северный дом со снежной крышей
         wall, roof, door = rgb('7a5a3e'), rgb('dfe9f2'), rgb('3a2a1c')
+    else:            # дом из чёрного камня с огненной крышей
+        wall, roof, door = rgb('4a4448'), rgb('8a2a1a'), rgb('2a1a14')
     c.rect(22, 58, 122, 116, wall, outline=shade(wall, -.45), ow=1.5)
     for y in range(64, 116, 10):
         c.line([(23, y), (121, y)], shade(wall, -.18), 1)
@@ -173,6 +214,8 @@ def house(kind):
         c.line([(10 + i * 8, 64 - i * 8), (134 - i * 8, 64 - i * 8)], shade(roof, -.2), 1)
     if kind == 2:
         c.ell(72, 20, 12, 6, rgb('f6fbff'))
+    if kind == 3:
+        c.glow(72, 44, 16, (255, 120, 40, 70))
     c.rect(62, 82, 84, 116, door, r=3, outline=shade(door, -.5), ow=1)
     c.ell(80, 100, 1.6, 1.6, rgb('e0b85c'))
     c.rect(34, 78, 52, 94, rgb('e8c773'), outline=shade(wall, -.5), ow=1.5)
@@ -214,7 +257,7 @@ def torch():
     return c.done()
 
 if __name__ == '__main__':
-    grass(); rock(); snow(); plaza()
+    grass(); rock(); snow(); ash(); plaza()
     for i in range(2): oak(i).save(os.path.join(out, f'd_oak{i}.png'))
     for i in range(2): pine(i, False).save(os.path.join(out, f'd_pine{i}.png'))
     for i in range(2): pine(i, True).save(os.path.join(out, f'd_spine{i}.png'))
@@ -222,7 +265,9 @@ if __name__ == '__main__':
     rocks(1).save(os.path.join(out, 'd_rock0.png')); rocks(2).save(os.path.join(out, 'd_rock1.png'))
     rocks(3, True).save(os.path.join(out, 'd_srock0.png'))
     bush(1).save(os.path.join(out, 'd_bush0.png'))
-    for k in range(3): house(k).save(os.path.join(out, f'd_house{k}.png'))
+    for k in range(4): house(k).save(os.path.join(out, f'd_house{k}.png'))
+    for i in range(2): ashtree(i).save(os.path.join(out, f'd_ashtree{i}.png'))
+    emberrock(1).save(os.path.join(out, 'd_erock0.png')); emberrock(2).save(os.path.join(out, 'd_erock1.png'))
     fountain().save(os.path.join(out, 'd_fountain.png')); campfire().save(os.path.join(out, 'd_fire.png')); torch().save(os.path.join(out, 'd_torch.png'))
     # листы для просмотра
     os.makedirs('/tmp/shots', exist_ok=True)

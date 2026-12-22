@@ -109,7 +109,7 @@ class World {
     const tw = D.nearestTown(e);
     e.x = tw.x + (Math.random() * 100 - 50); e.y = tw.y + (Math.random() * 100 - 50); e.dx = e.x; e.dy = e.y;
     sess.send(new Writer(S.TELEPORT).i32(e.id).f32(e.x).f32(e.y).done());
-    sess.send(this.userInfo(e)); this.refreshView(sess); this.tell(e, this.statusPacket(e));
+    sess.send(this.userInfo(e)); this.refreshView(sess); this.tell(e, this.spawnPacket(e)); this.tell(e, this.statusPacket(e));
   }
   chat(sess, ch, text, to) {
     const e = sess.ent; if (!e) return;
@@ -245,8 +245,10 @@ class World {
   regen(now) {
     this.regenN = (this.regenN || 0) + 1;
     for (const s of this.players.values()) {
-      const e = s.ent; if (e.dead || now < e.combatUntil) continue;
-      if (e.hp < e.maxHp || e.mp < e.maxMp) { e.hp = Math.min(e.maxHp, e.hp + Math.ceil(e.maxHp * 0.01)); e.mp = Math.min(e.maxMp, e.mp + Math.ceil(e.maxMp * 0.01)); const pk = this.statusPacket(e); s.send(pk); if (this.regenN % 4 === 0 && e.seenBy) for (const o of e.seenBy) o.send(pk); }
+      const e = s.ent; if (e.dead) continue;
+      // вне боя здоровье и мана восстанавливаются быстрее, в бою втрое медленнее
+      const k = now < e.combatUntil ? 0.0035 : 0.012;
+      if (e.hp < e.maxHp || e.mp < e.maxMp) { e.hp = Math.min(e.maxHp, e.hp + Math.ceil(e.maxHp * k)); e.mp = Math.min(e.maxMp, e.mp + Math.ceil(e.maxMp * k * 1.3)); const pk = this.statusPacket(e); s.send(pk); if (this.regenN % 4 === 0 && e.seenBy) for (const o of e.seenBy) o.send(pk); }
     }
   }
   online() { return this.players.size; }

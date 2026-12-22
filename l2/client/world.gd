@@ -3,9 +3,9 @@ extends Node2D
 
 const NetS = preload("res://net.gd")
 const PROF_NAMES := {1: "Паладин", 2: "Берсерк", 3: "Чародей", 4: "Целитель"}
-const WORLD_W := 9500.0
+const WORLD_W := 12500.0
 const WORLD_H := 4000.0
-const TOWNS := [{"id": 1, "name": "Деревня Рассвета", "p": Vector2(2000, 2000), "lv": "1–15"}, {"id": 2, "name": "Грозовой Перевал", "p": Vector2(4900, 2000), "lv": "15–36"}, {"id": 3, "name": "Ледяная Гавань", "p": Vector2(8000, 2000), "lv": "36–60"}]
+const TOWNS := [{"id": 1, "name": "Деревня Рассвета", "p": Vector2(2000, 2000), "lv": "1–15"}, {"id": 2, "name": "Грозовой Перевал", "p": Vector2(4900, 2000), "lv": "15–36"}, {"id": 3, "name": "Ледяная Гавань", "p": Vector2(8000, 2000), "lv": "36–60"}, {"id": 4, "name": "Пепельный Предел", "p": Vector2(11000, 2000), "lv": "60–80"}]
 const ZONE_R := 1400.0
 const VILLAGE := Vector2(2000, 2000)
 const VILLAGE_R := 220.0
@@ -552,6 +552,12 @@ func _user_info(r: StreamPeerBuffer) -> void:
 		old.level = info.level
 		old.hp = info.hp
 		old.maxhp = info.maxhp
+		old.dead = false
+		old.moving = false
+		old.x = x
+		old.y = y
+		old.tx = x
+		old.ty = y
 		_refresh_me()
 		return
 	ents[me_id] = {"id": me_id, "type": 0, "tpl": int(info.race) * 10 + int(info.cls), "name": info.name, "x": x, "y": y, "tx": x, "ty": y,
@@ -856,6 +862,7 @@ func _draw_fx(fx: Dictionary) -> void:
 
 const ZONE_X1 := 3450.0
 const ZONE_X2 := 6450.0
+const ZONE_X3 := 9450.0
 const BLEND := 380.0
 
 func _wtex(nm: String) -> Texture2D:
@@ -879,10 +886,14 @@ func _zone_w(x: float) -> Vector2:
 		return Vector2(1, 0)
 	if x < ZONE_X2 + BLEND:
 		return Vector2(1, smoothstep(ZONE_X2 - BLEND, ZONE_X2 + BLEND, x))
-	return Vector2(2, 0)
+	if x < ZONE_X3 - BLEND:
+		return Vector2(2, 0)
+	if x < ZONE_X3 + BLEND:
+		return Vector2(2, smoothstep(ZONE_X3 - BLEND, ZONE_X3 + BLEND, x))
+	return Vector2(3, 0)
 
 func _ground_tex(z: int) -> Texture2D:
-	return _wtex(["g_grass", "g_rock", "g_snow"][clampi(z, 0, 2)])
+	return _wtex(["g_grass", "g_rock", "g_snow", "g_ash"][clampi(z, 0, 3)])
 
 func _draw_ground(lo: Vector2, hi: Vector2) -> void:
 	var T := 256.0
@@ -939,8 +950,10 @@ func _collect_decor(list: Array, lo: Vector2, hi: Vector2) -> void:
 					nm = ["d_oak0", "d_oak1", "d_oak0", "d_bush0", "d_rock0", "d_oak1", "d_bush0", "d_rock1"][pick]
 				1:
 					nm = ["d_dead0", "d_dead1", "d_rock0", "d_rock1", "d_pine0", "d_dead0", "d_rock1", "d_pine1"][pick]
-				_:
+				2:
 					nm = ["d_spine0", "d_spine1", "d_srock0", "d_spine0", "d_spine1", "d_srock0", "d_spine1", "d_spine0"][pick]
+				_:
+					nm = ["d_ashtree0", "d_ashtree1", "d_erock0", "d_erock1", "d_ashtree0", "d_erock0", "d_ashtree1", "d_erock1"][pick]
 			var t := _wtex(nm)
 			if t == null:
 				continue
@@ -993,9 +1006,9 @@ func _sprite(t: Texture2D, p: Vector2, size: float, face: float, tint: Color = C
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_npc(e: Dictionary, p: Vector2, font: Font) -> void:
-	var is_shop: bool = e.tpl == 1 or e.tpl == 4 or e.tpl == 9
-	var is_tp: bool = e.tpl == 3 or e.tpl == 6 or e.tpl == 11
-	var is_master: bool = e.tpl == 7 or e.tpl == 8 or e.tpl == 12
+	var is_shop: bool = e.tpl == 1 or e.tpl == 4 or e.tpl == 9 or e.tpl == 13
+	var is_tp: bool = e.tpl == 3 or e.tpl == 6 or e.tpl == 11 or e.tpl == 15
+	var is_master: bool = e.tpl == 7 or e.tpl == 8 or e.tpl == 12 or e.tpl == 16
 	var col := Color("c9a05a") if is_shop else (Color("4fb3c9") if is_tp else (Color("d65f5f") if is_master else Color("9b6fd6")))
 	draw_set_transform(p + Vector2(0, 10), 0.0, Vector2(1.0, 0.4))
 	draw_circle(Vector2.ZERO, 16.0, Color(0, 0, 0, 0.35))
@@ -1116,11 +1129,11 @@ func item_icon(t: int) -> Texture2D:
 		return _itex("i_t%d" % t)
 	if d.has("use"):
 		var u: Dictionary = d.use
-		var sz := 1 if t in [100, 102] else (3 if t in [105, 106] else (2 if t in [103, 104] else 1))
+		var sz := 1 if t in [100, 102] else (3 if t in [105, 106, 107, 108] else (2 if t in [103, 104] else 1))
 		if t == 101:
 			sz = 2
 		return _itex(("i_hp%d" if u.has("hp") else "i_mp%d") % sz)
-	var g := clampi(int(d.get("grade", 0)), 0, 3)
+	var g := clampi(int(d.get("grade", 0)), 0, 4)
 	match int(d.get("slot", 0)):
 		1:
 			return _itex("i_armor%d" % g)
@@ -1139,7 +1152,7 @@ func item_name(t: int) -> String:
 	var d: Dictionary = defs.get(str(t), {})
 	var s: String = str(d.get("name", "Предмет"))
 	if d.has("grade"):
-		s += " [D]"
+		s += " [%s]" % ["", "D", "C", "B", "A"][clampi(int(d.grade), 0, 4)]
 	return s
 
 func item_desc(t: int) -> String:
@@ -1234,8 +1247,10 @@ func _row(list: VBoxContainer, title: String, sub: String, btn_text: String, cb:
 	sb.set_corner_radius_all(8)
 	sb.set_content_margin_all(8)
 	p.add_theme_stylebox_override("panel", sb)
+	p.mouse_filter = Control.MOUSE_FILTER_PASS
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 10)
+	hb.mouse_filter = Control.MOUSE_FILTER_PASS
 	p.add_child(hb)
 	if icon != null:
 		var ic := TextureRect.new()
@@ -1253,7 +1268,22 @@ func _row(list: VBoxContainer, title: String, sub: String, btn_text: String, cb:
 	if sub != "":
 		vb.add_child(main.mk_label(sub, 13, C_DIM))
 	if btn_text != "":
-		var b: Button = main.mk_btn(btn_text, cb, 120, 48)
+		var drag := {"d": 0.0}
+		var b: Button = main.mk_btn(btn_text, func():
+			if float(drag.d) > 12.0:
+				return
+			cb.call(), 120, 48)
+		# палец на кнопке тоже листает список, а нажатием это не считается
+		b.gui_input.connect(func(ev: InputEvent):
+			if ev is InputEventScreenTouch and ev.pressed:
+				drag.d = 0.0
+			elif ev is InputEventScreenDrag:
+				drag.d = float(drag.d) + absf(ev.relative.y)
+				var n: Node = b.get_parent()
+				while n != null and not (n is ScrollContainer):
+					n = n.get_parent()
+				if n != null and float(drag.d) > 12.0:
+					(n as ScrollContainer).scroll_vertical -= int(ev.relative.y))
 		hb.add_child(b)
 	list.add_child(p)
 

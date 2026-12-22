@@ -216,8 +216,88 @@ def royal_guard():
     c.rect(8, 36, 22, 58, gold, 4, outline=rgb('#6a4a2a'), ow=1); c.ell(15, 47, 3.5, 3.5, rgb('#c92a3a'))
     c.outline(); return c.done()
 
+def hellhound():
+    c = Canvas(N, N)
+    body = rgb('#3a2a2a'); dark = shade(body, -0.35); belly = rgb('#6a3a30')
+    c.poly([(14, 38), (0, 22), (8, 20), (20, 34)], rgb('#ff7a2a'))
+    quad(c, body, belly, 14, 54, 44, 16, True, dark)
+    for x in (24, 32, 40, 48):
+        c.poly([(x - 4, 36), (x, 24), (x + 4, 36)], rgb('#ff6a1a')); c.poly([(x - 2, 36), (x, 29), (x + 2, 36)], rgb('#ffd24a'))
+    c.ell(56, 34, 11, 9, body)
+    c.poly([(60, 34), (76, 40), (74, 45), (58, 44)], shade(body, 0.12))
+    c.poly([(52, 27), (48, 12), (59, 25)], dark); c.poly([(58, 27), (62, 13), (65, 28)], dark)
+    eye(c, 62, 33, '#ffb02a', 2.2)
+    c.poly([(64, 44), (66, 49), (68, 44)], rgb('#ffffff')); c.glow(72, 44, 4, rgb('#ff7a2a', 110))
+    c.outline(); return c.done()
+
+def lava_golem():
+    c = Canvas(N, N)
+    rock = rgb('#4a4448'); lava = rgb('#ff7a2a')
+    c.rect(16, 36, 62, 70, rock, 6); c.rect(10, 22, 68, 48, rock, 8)
+    for lx in (22, 44): c.rect(lx, 56, lx + 16, 72, shade(rock, -0.2), 4)
+    c.ell(14, 34, 9, 9, shade(rock, 0.1)); c.ell(64, 34, 9, 9, shade(rock, 0.1))
+    c.rect(2, 36, 14, 60, shade(rock, -0.1), 5); c.rect(64, 36, 78, 60, shade(rock, -0.1), 5)
+    c.ell(39, 16, 12, 11, shade(rock, 0.15))
+    for (x0, y0, x1, y1) in [(22, 28, 34, 40), (46, 26, 56, 36), (30, 44, 50, 62), (18, 54, 26, 66), (54, 48, 62, 64)]:
+        c.line([(x0, y0), (x1, y1)], lava, 2.6)
+    c.glow(39, 44, 10, rgb('#ff7a2a', 110)); c.ell(39, 44, 5, 5, rgb('#ffd24a'))
+    eye(c, 34, 15, '#ffd24a', 2); eye(c, 45, 15, '#ffd24a', 2)
+    c.outline(); return c.done()
+
+def fire_elemental():
+    c = Canvas(N, N)
+    c.glow(38, 42, 30, rgb('#ff5a1a', 90))
+    c.poly([(14, 70), (10, 44), (20, 30), (18, 12), (28, 26), (34, 2), (42, 24), (52, 8), (54, 28), (66, 36), (64, 56), (60, 70)], rgb('#e8501a'))
+    c.poly([(22, 70), (20, 48), (28, 38), (30, 22), (38, 36), (42, 18), (48, 38), (56, 46), (54, 70)], rgb('#ff8a2a'))
+    c.poly([(30, 70), (30, 52), (38, 44), (46, 54), (46, 70)], rgb('#ffd24a'))
+    eye(c, 32, 40, '#ffffff', 3); eye(c, 46, 40, '#ffffff', 3)
+    c.outline(); return c.done()
+
+def demon_guard():
+    c = Canvas(N, N)
+    skin = rgb('#a82a2a'); iron = rgb('#3a3640')
+    c.poly([(14, 30), (4, 6), (22, 24)], rgb('#5a1a1a')); c.poly([(62, 30), (74, 6), (56, 24)], rgb('#5a1a1a'))
+    for lx in (28, 44): c.rect(lx - 4, 54, lx + 5, 71, iron, 2)
+    c.rect(20, 30, 54, 58, skin, 6); c.rect(24, 34, 50, 52, iron, 4); c.rect(34, 34, 40, 56, rgb('#ff7a2a'))
+    c.ell(18, 34, 8, 7, iron); c.ell(56, 34, 8, 7, iron)
+    c.ell(37, 22, 11, 11, skin)
+    c.poly([(28, 16), (22, 0), (33, 12)], rgb('#e8e0cc')); c.poly([(46, 16), (52, 0), (41, 12)], rgb('#e8e0cc'))
+    eye(c, 33, 22, '#ffd24a', 2); eye(c, 42, 22, '#ffd24a', 2); c.rect(32, 28, 43, 30, rgb('#1a1010'))
+    c.line([(64, 70), (64, 6)], rgb('#6a4a2a'), 3); c.poly([(64, 0), (74, 10), (64, 22), (56, 10)], rgb('#ff7a2a'))
+    c.rect(4, 36, 18, 58, iron, 4, outline=rgb('#ff7a2a'), ow=1)
+    c.outline(); return c.done()
+
+def volcano_keeper():
+    c = Canvas(N, N)
+    rock = rgb('#2e2a30'); lava = rgb('#ff6a1a')
+    c.poly([(10, 70), (16, 30), (28, 20), (50, 20), (62, 30), (70, 70)], rock)
+    for (x0, y0, x1, y1) in [(24, 30, 30, 50), (46, 28, 40, 48), (20, 56, 34, 66), (50, 54, 62, 64), (36, 24, 38, 44)]:
+        c.line([(x0, y0), (x1, y1)], lava, 2.4)
+    c.glow(38, 40, 12, rgb('#ff7a2a', 120)); c.ell(38, 42, 6, 6, rgb('#ffd24a'))
+    c.ell(38, 14, 11, 10, shade(rock, 0.1))
+    c.poly([(28, 8), (32, -2), (36, 6), (38, -4), (40, 6), (44, -2), (48, 8)], rgb('#ff8a2a'))
+    eye(c, 33, 14, '#ffd24a', 2); eye(c, 43, 14, '#ffd24a', 2)
+    c.rect(2, 36, 14, 66, shade(rock, -0.1), 5); c.rect(62, 36, 76, 66, shade(rock, -0.1), 5)
+    c.outline(); return c.done()
+
+def ash_lord():
+    c = Canvas(N, N)
+    robe = rgb('#26202c'); ember = rgb('#ff6a1a')
+    c.poly([(22, 28), (56, 28), (70, 70), (8, 70)], robe)
+    c.poly([(30, 34), (48, 34), (54, 70), (24, 70)], shade(robe, 0.15))
+    for i in range(5): c.line([(18 + i * 11, 66), (22 + i * 11, 58)], ember, 1.6)
+    c.ell(39, 22, 10, 10, rgb('#cfc6b8'))
+    c.rect(30, 20, 48, 26, rgb('#140f18')); eye(c, 35, 23, '#ff8a2a', 2); eye(c, 43, 23, '#ff8a2a', 2)
+    c.poly([(26, 14), (30, 0), (34, 10), (39, -4), (44, 10), (48, 0), (52, 14)], rgb('#ff8a2a'))
+    c.glow(39, 6, 12, rgb('#ff6a1a', 100))
+    c.line([(64, 72), (64, 4)], rgb('#4a3a30'), 3)
+    c.glow(64, 4, 9, rgb('#ff6a1a', 120)); c.ell(64, 6, 6, 6, rgb('#ff8a2a')); c.ell(64, 6, 3, 3, rgb('#ffd24a'))
+    c.ell(14, 40, 6, 6, rgb('#cfc6b8')); c.line([(14, 40), (24, 34)], robe, 4)
+    c.outline(); return c.done()
+
 MOBS = {1: lambda: wolf(False), 2: rat, 3: skeleton_archer, 4: goblin, 5: lambda: troll(False), 6: lambda: wolf(True), 7: ogre, 8: elemental,
-        9: dark_mage, 10: giant, 11: yeti, 12: bone_knight, 13: serpent, 14: executioner, 15: ice_guardian, 16: royal_guard}
+        9: dark_mage, 10: giant, 11: yeti, 12: bone_knight, 13: serpent, 14: executioner, 15: ice_guardian, 16: royal_guard,
+        17: hellhound, 18: lava_golem, 19: fire_elemental, 20: demon_guard, 21: volcano_keeper, 22: ash_lord}
 
 if __name__ == '__main__':
     out = sys.argv[1] if len(sys.argv) > 1 else 'out'
@@ -225,4 +305,4 @@ if __name__ == '__main__':
     os.makedirs(out, exist_ok=True)
     for k, f in MOBS.items():
         im = f(); im.save(f'{out}/m_{k}.png'); ims.append(im)
-    sheet(ims, 8).save('/tmp/shots/units_mobs.png')
+    sheet(ims, 11).save('/tmp/shots/units_mobs.png')

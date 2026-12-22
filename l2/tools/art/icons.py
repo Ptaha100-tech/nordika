@@ -5,9 +5,9 @@ from common import *
 
 out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/arti'
 os.makedirs(out, exist_ok=True)
-GRADE_COL = {0: '8a929c', 1: '5fb36a', 2: '5a8fe0', 3: 'b070e6'}
-METAL = {0: '9a9fa6', 1: 'b9c0c8', 2: 'd2dae6', 3: 'a9e6f4'}
-CLOTH = {0: '8a6a46', 1: '7d8a96', 2: '5f78a8', 3: '7fb2d8'}
+GRADE_COL = {0: '8a929c', 1: '5fb36a', 2: '5a8fe0', 3: 'b070e6', 4: 'e0a030'}
+METAL = {0: '9a9fa6', 1: 'b9c0c8', 2: 'd2dae6', 3: 'a9e6f4', 4: 'ffb070'}
+CLOTH = {0: '8a6a46', 1: '7d8a96', 2: '5f78a8', 3: '7fb2d8', 4: 'd88a4a'}
 
 def frame(c, col, bg='1b2233'):
     c.rect(1, 1, 47, 47, rgb(bg), r=7, outline=rgb(col), ow=2)
@@ -27,7 +27,7 @@ def sword(g):
 def staff(g):
     c = Canvas(48, 48); frame(c, GRADE_COL[g])
     c.line([(14, 42), (31, 14)], rgb('7a5a3a'), 4)
-    gem = [rgb('7fd6c8'), rgb('7fd6c8'), rgb('6fb0ff'), rgb('d29bff')][g]
+    gem = [rgb('7fd6c8'), rgb('7fd6c8'), rgb('6fb0ff'), rgb('d29bff'), rgb('ff9a3a')][g]
     c.glow(33, 11, 10, gem[:3] + (110,))
     c.poly([(33, 4), (39, 11), (33, 18), (27, 11)], gem, outline=shade(gem, -.5))
     c.poly([(33, 4), (39, 11), (33, 11)], shade(gem, .4))
@@ -122,6 +122,27 @@ def trophy(i):
         c.glow(24, 24, 18, (120, 210, 255, 130))
         c.ell(24, 24, 11, 11, rgb('9be3ff'), outline=rgb('3e8fb8'), ow=1.5)
         c.ell(20, 20, 4, 3, (255, 255, 255, 190))
+    elif t == 16:  # пепельный клык
+        c.glow(24, 26, 14, (255, 120, 40, 80))
+        c.poly([(14, 38), (22, 8), (34, 38)], rgb('4a3a3a'), outline=rgb('1c1414')); c.poly([(22, 8), (26, 30), (22, 30)], rgb('ff7a2a'))
+    elif t == 17:  # осколок лавы
+        c.glow(24, 24, 16, (255, 110, 30, 110))
+        c.poly([(14, 38), (10, 20), (24, 8), (36, 18), (34, 38)], rgb('3a3438'), outline=rgb('1c181c'))
+        c.line([(14, 30), (24, 22), (32, 30)], rgb('ff7a2a'), 2.4)
+    elif t == 18:  # язык пламени
+        c.glow(24, 26, 16, (255, 110, 30, 120))
+        c.poly([(24, 4), (36, 22), (34, 38), (24, 44), (14, 38), (12, 22), (19, 28)], rgb('e8501a')); c.poly([(24, 20), (30, 32), (24, 40), (18, 32)], rgb('ffd24a'))
+    elif t == 19:  # рог демона
+        c.poly([(12, 40), (14, 22), (26, 6), (38, 10), (28, 16), (24, 40)], rgb('e8e0cc'), outline=rgb('6a5a40'))
+        c.poly([(14, 40), (16, 26), (22, 40)], rgb('a82a2a'))
+    elif t == 20:  # сердце вулкана
+        c.glow(24, 24, 18, (255, 110, 30, 130))
+        c.ell(24, 24, 11, 11, rgb('2e2a30'), outline=rgb('1c181c'), ow=1.5)
+        c.line([(16, 20), (24, 26), (32, 18)], rgb('ff7a2a'), 2.4); c.ell(24, 24, 4, 4, rgb('ffd24a'))
+    elif t == 21:  # корона пепла
+        c.glow(24, 26, 16, (255, 120, 40, 100))
+        c.poly([(8, 36), (8, 14), (16, 24), (24, 10), (32, 24), (40, 14), (40, 36)], rgb('3a3438'), outline=rgb('1c181c'))
+        c.ell(24, 20, 3, 3, rgb('ff7a2a')); c.ell(14, 30, 2.5, 2.5, rgb('ff7a2a')); c.ell(34, 30, 2.5, 2.5, rgb('ff7a2a'))
     else:         # корона
         c.glow(24, 26, 16, (255, 210, 90, 90))
         c.poly([(8, 36), (8, 14), (16, 24), (24, 10), (32, 24), (40, 14), (40, 36)], rgb('e0b85c'), outline=rgb('8a6a1a'))
@@ -203,16 +224,17 @@ SK = {
     21: ('shield', '5a8fe0'), 22: ('shield', '8a9ac0'), 23: ('star', 'e0c85c'),
     24: ('rage', 'd03c3c'), 25: ('axe', 'd0603c'), 26: ('heart', 'b02c3c'),
     27: ('meteor', 'e0703c'), 28: ('chain', 'e0d03c'), 29: ('cross', '5fd090'), 30: ('ring', '5fd0a0'), 31: ('star', 'f0e08c'),
+    9: ('slash', 'ff7a2a'), 20: ('meteor', 'ff5a2a'),
     32: ('shield', '4a7ad8'), 33: ('rage', 'e0503c'), 34: ('meteor', 'c03c3c'), 35: ('ankh', 'e0d08c'), 36: ('heart', '5fd090'),
 }
 
 if __name__ == '__main__':
-    for g in range(4):
+    for g in range(5):
         sword(g).save(f'{out}/i_sword{g}.png'); staff(g).save(f'{out}/i_staff{g}.png')
         armor(g).save(f'{out}/i_armor{g}.png'); helm(g).save(f'{out}/i_helm{g}.png'); boots(g).save(f'{out}/i_boots{g}.png')
     for s in (1, 2, 3):
         potion('hp', s).save(f'{out}/i_hp{s}.png'); potion('mp', s).save(f'{out}/i_mp{s}.png')
-    for i in range(200, 216): trophy(i).save(f'{out}/i_t{i}.png')
+    for i in range(200, 222): trophy(i).save(f'{out}/i_t{i}.png')
     for sid, (gl, col) in SK.items(): sk(gl, col).save(f'{out}/s_{sid}.png')
     os.makedirs('/tmp/shots', exist_ok=True)
     fs = sorted(os.listdir(out)); ims = [Image.open(f'{out}/{f}').convert('RGBA') for f in fs]

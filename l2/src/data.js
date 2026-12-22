@@ -36,14 +36,16 @@ const MOBS = [
   { id: 13, name: 'Ледяной змей', level: 48, aggro: 400, spd: 116 },
   { id: 14, name: 'Проклятый палач', level: 52, aggro: 420, spd: 112 },
   { id: 15, name: 'Хранитель льдов', level: 56, aggro: 440, spd: 110 },
-  { id: 16, name: 'Королевский страж', level: 60, aggro: 460, spd: 114 }
+  { id: 16, name: 'Королевский страж', level: 60, aggro: 460, spd: 114 },
+  { id: 17, name: 'Пепельный гончий', level: 62, aggro: 470, spd: 118 },
+  { id: 18, name: 'Лавовый голем', level: 66, aggro: 470, spd: 108 },
+  { id: 19, name: 'Огненный элементаль', level: 70, aggro: 490, spd: 116 },
+  { id: 20, name: 'Демон-страж', level: 74, aggro: 500, spd: 114 },
+  { id: 21, name: 'Хранитель вулкана', level: 78, aggro: 520, spd: 112 },
+  { id: 22, name: 'Владыка пепла', level: 80, aggro: 540, spd: 114 }
 ];
-const TOWNS = [
-  { id: 1, name: 'Деревня Рассвета', x: 2000, y: 2000, r: 220 },
-  { id: 2, name: 'Грозовой Перевал', x: 4900, y: 2000, r: 220 },
-  { id: 3, name: 'Ледяная Гавань', x: 8000, y: 2000, r: 220 }
-];
-const WORLD = { w: 9500, h: 4000, spawn: { x: 2000, y: 2000 }, safeR: 220, towns: TOWNS };
+const TOWNS = require('./content').TOWNS;
+const WORLD = { w: 12500, h: 4000, spawn: { x: 2000, y: 2000 }, safeR: 220, towns: TOWNS };
 const inSafe = p => TOWNS.some(t => Math.hypot(p.x - t.x, p.y - t.y) < t.r);
 const nearestTown = p => TOWNS.reduce((a, t) => (Math.hypot(p.x - t.x, p.y - t.y) < Math.hypot(p.x - a.x, p.y - a.y) ? t : a), TOWNS[0]);
 const SPAWNS = [];
@@ -68,6 +70,13 @@ const SPAWNS = [];
     const a = rnd() * Math.PI * 2, r = r0 + rnd() * (r1 - r0);
     const x = Math.round(8000 + Math.cos(a) * r), y = Math.round(2000 + Math.sin(a) * r);
     if (x < 9490 && y > 20 && y < 3980) SPAWNS.push({ mob, x, y });
+  }
+  // четвёртая область: вокруг Пепельного Предела
+  const rings4 = [[17, 380, 700, 12], [18, 650, 900, 12], [19, 850, 1050, 10], [20, 950, 1150, 8], [21, 1000, 1250, 8], [22, 1150, 1400, 6]];
+  for (const [mob, r0, r1, n] of rings4) for (let i = 0; i < n; i++) {
+    const a = rnd() * Math.PI * 2, r = r0 + rnd() * (r1 - r0);
+    const x = Math.round(11000 + Math.cos(a) * r), y = Math.round(2000 + Math.sin(a) * r);
+    if (x > 9600 && x < 12490 && y > 20 && y < 3980) SPAWNS.push({ mob, x, y });
   }
 })();
 module.exports = { RACES, CLASSES, MOBS, WORLD, SPAWNS, MAX_LEVEL, expFor, statsOf, inSafe, nearestTown };
