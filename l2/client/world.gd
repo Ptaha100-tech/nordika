@@ -1090,7 +1090,6 @@ func _draw_npc(e: Dictionary, p: Vector2, font: Font) -> void:
 	else:
 		draw_circle(p, 15.0, col)
 		draw_circle(p + Vector2(0, -9), 8.0, col.lightened(0.3))
-	draw_arc(p, 19.0, 0, TAU, 28, Color(1, 0.9, 0.5, 0.5), 2.0)
 	var mark := "$" if is_shop else ("»" if is_tp else ("+" if is_master else "!"))
 	var bob := sin(Time.get_ticks_msec() / 250.0) * 3.0
 	draw_string(font, p + Vector2(-20, -34 + bob), mark, HORIZONTAL_ALIGNMENT_CENTER, 40, 24, Color("ffd24a"))
@@ -1122,8 +1121,12 @@ func _draw_ent(e: Dictionary, p: Vector2, font: Font, q: int, my_lvl: int) -> vo
 		draw_set_transform(p + Vector2(0, r * 0.7), 0.0, Vector2(1.0, 0.4))
 		draw_circle(Vector2.ZERO, r * 1.1, Color(0, 0, 0, 0.35))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	if e.id == target_id:
-		draw_arc(p, r + 7.0, 0, TAU, 32, Color("ffd24a"), 2.5)
+	# кольца выбора и «это вы» лежат на земле под ногами, а не поверх фигурки
+	if e.id == target_id or is_me:
+		draw_set_transform(p + Vector2(0, r * 0.7), 0.0, Vector2(1.0, 0.4))
+		var rc := Color("ffd24a") if e.id == target_id else Color(0.45, 0.9, 0.8, 0.75)
+		draw_arc(Vector2.ZERO, r * 1.7, 0, TAU, 36, rc, 3.0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var ssize := (64.0 if not mob else 80.0 * (0.7 + 0.025 * float(e.tpl)))
 	if e.dead:
 		if st != null:
@@ -1147,10 +1150,6 @@ func _draw_ent(e: Dictionary, p: Vector2, font: Font, q: int, my_lvl: int) -> vo
 					draw_circle(p + off + Vector2(r + 3, -r - 3), 4.0, Color("ffd24a"))
 				else:
 					draw_line(p + off + Vector2(r, 0), p + off + Vector2(r + 14, -8), Color("e6e6e6"), 3.0)
-		if e.get("swing", 0.0) > 0.0:
-			draw_arc(p, r + 14.0, -0.6, 0.6, 8, Color(1, 1, 1, 0.7), 3.0)
-	if is_me:
-		draw_arc(p, r + 3.0, 0, TAU, 28, Color(0.45, 0.9, 0.8, 0.9), 2.0)
 	# имя и полоска
 	var nm_col := Color.WHITE
 	if mob:
