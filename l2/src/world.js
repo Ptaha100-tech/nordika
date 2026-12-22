@@ -60,6 +60,7 @@ class World {
     this.sendAll(sess);
     this.refreshView(sess);
     this.clanLogin(sess);
+    sess.send(this.siegePacket());
     this.sysmsg(sess, 'Добро пожаловать в «' + cfg.serverName + '». Множитель опыта: x' + cfg.rates.xp);
     return e;
   }
@@ -99,7 +100,8 @@ class World {
     const e = sess.ent; if (!e || e.dead) return;
     const t = this.ents.get(id);
     if (!t || t === e || t.dead || !sess.known.has(id)) return;
-    if (t.type !== 1) { this.sysmsg(sess, t.type === 0 ? 'Бой между игроками пока отключён.' : 'С ним лучше поговорить.'); return; }
+    if (t.type === 0 && !this.pvpOk(e, t)) { this.sysmsg(sess, 'Бить игроков можно только в осаждаемой крепости, и только чужой клан.'); return; }
+    if (t.type === 2) { this.sysmsg(sess, 'С ним лучше поговорить.'); return; }
     e.target = id; e.auto = true;
     sess.send(new Writer(S.TARGET).i32(id).done());
   }
@@ -203,7 +205,7 @@ class World {
       if (e.type === 0) this.stepPlayer(e, now); else if (e.type === 1) this.stepMob(e, now);
     }
     if (Math.floor(this.t * 2) !== Math.floor((this.t - dt) * 2)) for (const s of this.players.values()) this.refreshView(s);
-    if (Math.floor(this.t) !== Math.floor(this.t - dt)) this.regen(now);
+    if (Math.floor(this.t) !== Math.floor(this.t - dt)) { this.regen(now); this.siegeTick(now); }
     if (now - this.lastSave > SAVE_MS) { this.lastSave = now; for (const s of this.players.values()) this.persist(s.ent); }
   }
   stepPlayer(e, now) {
@@ -211,6 +213,7 @@ class World {
     if (!e.auto) return;
     const t = this.ents.get(e.target);
     if (!t || t.dead) { e.auto = false; return; }
+    if (t.type === 0 && !this.pvpOk(e, t)) { e.auto = false; return; }
     const d = dist(e, t), rng = e.st.range + 10;
     if (d > rng) { if (!e.moving || Math.hypot(e.dx - t.x, e.dy - t.y) > 30) this.startMove(e, t.x - (t.x - e.x) / d * (rng - 15), t.y - (t.y - e.y) / d * (rng - 15)); return; }
     if (e.moving) { e.moving = false; this.tell(e, this.stopPacket(e)); }
@@ -253,5 +256,5 @@ class World {
   }
   online() { return this.players.size; }
 }
-require('./play')(World); require('./party')(World); require('./trade')(World); require('./clan')(World);
+require('./play')(World); require('./party')(World); require('./trade')(World); require('./clan')(World); require('./siege')(World);
 module.exports = { World };

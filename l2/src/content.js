@@ -190,6 +190,11 @@ const TOWNS = [
   { id: 4, name: 'Пепельный Предел', x: 11000, y: 2000, r: 220, lvl: 55 }
 ];
 const TP_PRICE = 400;
+// замки: осада каждый день в указанный час (по времени сервера), претендовать могут кланы от lvl
+const CASTLES = [
+  { id: 1, name: 'Замок Рассвета', x: 3300, y: 3300, r: 260, hour: 19, lvl: 20 },
+  { id: 2, name: 'Крепость Пепла', x: 9000, y: 3300, r: 260, hour: 20, lvl: 40 }
+];
 const NPCS = [
   { tpl: 1, name: 'Торговец Борис', kind: 'shop', x: 2108, y: 1887, stock: [100, 101, 102, 3, 6, 11, 20, 30] },
   { tpl: 2, name: 'Староста Ивар', kind: 'quest', x: 2180, y: 2026, town: 1 },
@@ -234,4 +239,4 @@ const QUESTS = [
   { id: 22, giver: 14, name: 'Владыка пепла', mob: 22, need: 6, lvl: 79, prev: 21, text: 'Владыка пепла сидит на своём троне. Победи шестерых его слуг, и мир вздохнёт свободно.', k: 1.5, adena: 4200000, items: [[107, 10]], byCls: [81, 85] },
   { id: 10, giver: 5, name: 'Сердце гор', mob: 10, need: 10, lvl: 34, prev: 9, text: 'Ледяные великаны спустились с вершин. Победишь десять, и твоё имя запомнят.', k: 1.4, adena: 70000, byCls: [16, 93] }
 ];
-module.exports = { SLOTS, GRADES, ITEMS, SELL_K, DROPS, RATE_ADENA, RATE_DROP, SKILLS, PROFS, PROF_LVL, PROF_PRICE, TOWNS, TP_PRICE, NPCS, QUESTS };
+module.exports = { CASTLES, SLOTS, GRADES, ITEMS, SELL_K, DROPS, RATE_ADENA, RATE_DROP, SKILLS, PROFS, PROF_LVL, PROF_PRICE, TOWNS, TP_PRICE, NPCS, QUESTS };

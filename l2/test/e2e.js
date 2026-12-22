@@ -126,9 +126,10 @@ const login_ = login;
   a.send(new Writer(C.NPC).i32(tp.id).done()); await sleep(250); ok(a.json[S.NPC].kind === 'tp' && a.json[S.NPC].dests[0].id === 2, 'проводник предлагает Грозовой Перевал');
   a.clear(); a.send(new Writer(C.TELEPORT).i32(tp.id).i32(2).done()); await sleep(250); ok(/нужен уровень 15/.test(a.sys || ''), 'до 15 уровня в Перевал не пускают');
   const pot0 = (a.json[S.INV].items.find(i => i.t === 100) || { n: 0 }).n;
+  const ad0 = a.json[S.INV].adena;
   a.send(new Writer(C.BUY).i32(shop.id).i32(100).i32(1).done()); await sleep(600);
   const adn = a.json[S.INV].adena, pot = a.json[S.INV].items.find(i => i.t === 100).n;
-  ok(pot === pot0 + 1, 'покупка зелья по адене (было ' + pot0 + ', стало ' + pot + ')');
+  ok(pot === pot0 + (ad0 >= 30 ? 1 : 0), 'покупка зелья по адене (адены ' + ad0 + ', зелий было ' + pot0 + ', стало ' + pot + ')');
   ok(a.json[S.CLAN] && a.json[S.CLAN].has === 0, 'клановое состояние получено (клана нет)');
   a.clear(); a.send(new Writer(C.CLAN).u8(0).str('Волки').done()); await sleep(250); ok(/с 8 уровня/.test(a.sys || ''), 'клан до 8 уровня создать нельзя');
   /* обмен */

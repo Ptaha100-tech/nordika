@@ -24,7 +24,7 @@ function flag(s, why) {
   if (flags.length > 60) flags.pop();
 }
 // какие действия считаются «тяжёлыми» и сколько их можно в секунду
-const HEAVY = new Set([C.BUY, C.SELL, C.NPC, C.QUEST, C.CLAN, C.TRADE, C.PROF, C.PARTY, C.TELEPORT, C.USE_ITEM]);
+const HEAVY = new Set([C.BUY, C.SELL, C.NPC, C.QUEST, C.CLAN, C.TRADE, C.PROF, C.PARTY, C.TELEPORT, C.USE_ITEM, C.CASTLE]);
 
 function issueToken(login) { const t = crypto.randomBytes(24).toString('hex'); tokens.set(t, { login, exp: Date.now() + cfg.tokenTtlMs }); return t; }
 setInterval(() => { const n = Date.now(); for (const [t, v] of tokens) if (v.exp < n) tokens.delete(t); }, 30000).unref();
@@ -124,6 +124,7 @@ function handle(s, buf) {
     case C.NPC: world.npcOpen(s, r.i32()); break;
     case C.QUEST: world.questAction(s, r.i32(), r.i32(), r.u8()); break;
     case C.CLAN: { const act = r.u8(); world.clanAction(s, act, r.str(200)); break; }
+    case C.CASTLE: { const act = r.u8(); world.castleAction(s, act, r.i32()); break; }
     case C.TRADE: { const act = r.u8(); world.tradeAction(s, act, r.str(1500)); break; }
     case C.PROF: world.chooseProf(s, r.i32(), r.u8()); break;
     case C.PARTY: world.partyAction(s, r.u8(), r.str(24)); break;

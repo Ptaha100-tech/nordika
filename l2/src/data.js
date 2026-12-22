@@ -78,6 +78,9 @@ const SPAWNS = [];
     const x = Math.round(11000 + Math.cos(a) * r), y = Math.round(2000 + Math.sin(a) * r);
     if (x > 9600 && x < 12490 && y > 20 && y < 3980) SPAWNS.push({ mob, x, y });
   }
+  // вокруг замков монстры не живут
+  const keep = require('./content').CASTLES;
+  for (let i = SPAWNS.length - 1; i >= 0; i--) if (keep.some(c => Math.hypot(SPAWNS[i].x - c.x, SPAWNS[i].y - c.y) < c.r + 220)) SPAWNS.splice(i, 1);
 })();
 module.exports = { RACES, CLASSES, MOBS, WORLD, SPAWNS, MAX_LEVEL, expFor, statsOf, inSafe, nearestTown };
 const B = require('./balance');

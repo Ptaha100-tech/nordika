@@ -225,6 +225,33 @@ def house(kind):
     c.rect(98, 24, 110, 46, rgb('6a6a6a'), outline=rgb('3c3c3c'), ow=1)
     return c.done()
 
+def castle():
+    c = Canvas(220, 170)
+    ground_shadow(c, 110, 158, 96, 12)
+    stone = rgb('8a8a92'); dk = shade(stone, -.3)
+    def tower(x0, x1, top):
+        c.rect(x0, top, x1, 150, stone, outline=dk, ow=1.5)
+        for k in range(int((x1 - x0) // 12)):
+            c.rect(x0 + k * 12 + 1, top - 10, x0 + k * 12 + 8, top, stone, outline=dk, ow=1)
+        for y in range(top + 12, 146, 14):
+            c.line([(x0 + 1, y), (x1 - 1, y)], shade(stone, -.15), 1)
+        c.rect((x0 + x1) / 2 - 4, top + 22, (x0 + x1) / 2 + 4, top + 42, rgb('1c1f2a'), r=3)
+    tower(18, 62, 50); tower(158, 202, 50)
+    c.rect(54, 82, 166, 150, shade(stone, .05), outline=dk, ow=1.5)
+    for k in range(9):
+        c.rect(56 + k * 12.5, 72, 56 + k * 12.5 + 8, 82, stone, outline=dk, ow=1)
+    for y in range(90, 146, 14):
+        c.line([(55, y), (165, y)], shade(stone, -.15), 1)
+    c.rect(94, 104, 126, 150, rgb('3a2a1c'), r=14, outline=dk, ow=1.5)
+    c.line([(110, 108), (110, 150)], rgb('22180f'), 2)
+    c.line([(98, 128), (122, 128)], rgb('22180f'), 2)
+    c.rect(106, 6, 110, 62, rgb('6a4a2a'))
+    c.poly([(110, 8), (150, 18), (110, 34)], rgb('c0392b'), outline=rgb('6a1a12'))
+    c.ell(130, 21, 5, 5, rgb('f0c24a'))
+    for x in (40, 180):
+        c.poly([(x - 28, 50), (x, 14), (x + 28, 50)], rgb('7a2a2a'), outline=rgb('3a1212'))
+    return c.done()
+
 def fountain():
     c = Canvas(96, 80)
     ground_shadow(c, 48, 66, 40, 9)
@@ -268,7 +295,7 @@ if __name__ == '__main__':
     for k in range(4): house(k).save(os.path.join(out, f'd_house{k}.png'))
     for i in range(2): ashtree(i).save(os.path.join(out, f'd_ashtree{i}.png'))
     emberrock(1).save(os.path.join(out, 'd_erock0.png')); emberrock(2).save(os.path.join(out, 'd_erock1.png'))
-    fountain().save(os.path.join(out, 'd_fountain.png')); campfire().save(os.path.join(out, 'd_fire.png')); torch().save(os.path.join(out, 'd_torch.png'))
+    castle().save(os.path.join(out, 'd_castle.png')); fountain().save(os.path.join(out, 'd_fountain.png')); campfire().save(os.path.join(out, 'd_fire.png')); torch().save(os.path.join(out, 'd_torch.png'))
     # листы для просмотра
     os.makedirs('/tmp/shots', exist_ok=True)
     tiles = [Image.open(os.path.join(out, f)).convert('RGB') for f in ('g_grass.png', 'g_rock.png', 'g_snow.png')]

@@ -86,6 +86,13 @@ module.exports = function makeAdmin(game, send, body, limited, ipOf) {
       let b; try { b = JSON.parse(await body(req, 4096) || '{}'); } catch (e) { return send(res, 400, { error: 'Неверный запрос' }); }
       if (url === '/api/admin/act') { const r = act(b); return send(res, r.error ? 400 : 200, r); }
       if (url === '/api/admin/announce') { const t = String(b.text || '').trim().slice(0, 200); if (!t) return send(res, 400, { error: 'Пустое сообщение' }); for (const s of world.players.values()) world.sysmsg(s, '[Объявление] ' + t); audit('Объявление: ' + t); return send(res, 200, { ok: true, sent: world.online() }); }
+      if (url === '/api/admin/siege') {
+        const id = b.id | 0;
+        if (b.cmd === 'start') { if (!world.siegeStart(id)) return send(res, 400, { error: 'Осада уже идёт или замка нет' }); audit('Осада: начало, замок ' + id); return send(res, 200, { ok: true }); }
+        if (b.cmd === 'stop') { if (!world.siegeEnd()) return send(res, 400, { error: 'Сейчас нет осады' }); audit('Осада: завершена вручную'); return send(res, 200, { ok: true }); }
+        if (b.cmd === 'reset') { world.castleState(id).owner = 0; require('./store').save(); world.siegePush(); audit('Замок ' + id + ' освобождён'); return send(res, 200, { ok: true }); }
+        return send(res, 400, { error: 'Неизвестная команда' });
+      }
       if (url === '/api/admin/backup') return backup.make((err, name) => send(res, err ? 500 : 200, err ? { error: err.message } : { ok: true, name }));
     }
     return send(res, 404, { error: 'Нет такого запроса' });

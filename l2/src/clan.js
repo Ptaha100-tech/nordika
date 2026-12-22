@@ -10,13 +10,13 @@ const clanLevel = n => Math.min(4, 1 + Math.floor(n / 5));
 module.exports = function (World) {
   Object.assign(World.prototype, {
     clanOf(e) { const id = e && e.char && e.char.clanId; return id ? store.raw().clans[id] || null : null; },
-    clanBonus(e) { const cl = this.clanOf(e); return cl ? 1 + 0.03 * clanLevel(cl.members.length) : 1; },
+    clanBonus(e) { const cl = this.clanOf(e); return cl ? 1 + 0.03 * clanLevel(cl.members.length) + (this.castleOfClan(cl.id) ? 0.15 : 0) : 1; },
     clanOnline(cl) { return cl.members.map(id => { const ch = store.charById(id); const s = ch && this.byName.get(ch.name.toLowerCase()); return s || null; }).filter(Boolean); },
     clanPacket(cl, forChar) {
       if (!cl) return json(S.CLAN, { has: 0 });
       const mem = cl.members.map(id => store.charById(id)).filter(Boolean).map(ch => ({ id: ch.id, name: ch.name, lvl: ch.level, on: this.byName.has(ch.name.toLowerCase()) ? 1 : 0, lead: ch.id === cl.leader ? 1 : 0 }));
       mem.sort((a, b) => b.lead - a.lead || b.on - a.on || b.lvl - a.lvl);
-      return json(S.CLAN, { has: 1, name: cl.name, lvl: clanLevel(cl.members.length), bonus: Math.round(3 * clanLevel(cl.members.length)), me: forChar, leader: cl.leader === forChar ? 1 : 0, cap: MAX_MEMBERS, price: CREATE_PRICE, members: mem });
+      return json(S.CLAN, { has: 1, name: cl.name, lvl: clanLevel(cl.members.length), bonus: Math.round(3 * clanLevel(cl.members.length)), me: forChar, leader: cl.leader === forChar ? 1 : 0, cap: MAX_MEMBERS, price: CREATE_PRICE, members: mem, castle: (() => { const k = this.castleOfClan(cl.id); return k ? { id: k.id, name: k.name, tax: Math.floor(this.castleState(k.id).tax || 0) } : null; })() });
     },
     clanPush(cl) { for (const s of this.clanOnline(cl)) s.send(this.clanPacket(cl, s.ent.char.id)); },
     clanLogin(sess) {

@@ -236,7 +236,7 @@ module.exports = function install(World) {
       if (e.mp < sk.mp) return this.sysmsg(sess, 'Не хватает маны.');
       if (sk.kind === 'dmg') {
         const t = this.ents.get(e.target);
-        if (!t || t.dead || t.type !== 1 || !sess.known.has(t.id)) return this.sysmsg(sess, 'Выберите цель.');
+        if (!t || t.dead || (t.type !== 1 && !(t.type === 0 && this.pvpOk(e, t))) || !sess.known.has(t.id)) return this.sysmsg(sess, 'Выберите цель.');
         if (dist(e, t) > sk.range + 20) { e.queued = { id, until: now + 8000 }; e.auto = true; return; }
         this.cast(e, sk, t);
       } else this.cast(e, sk, e);

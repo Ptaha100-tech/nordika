@@ -25,6 +25,8 @@ var cam: Camera2D
 var hud: CanvasLayer
 var floats: Array = []
 var fxs: Array = []
+var siege: Array = []
+var siege_lbl: Label
 var marker := Vector2.ZERO
 var marker_t := 0.0
 var ping_ms := 0
@@ -272,6 +274,17 @@ func _build_hud() -> void:
 	quest_lbl.position = Vector2(14, 98)
 	quest_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(quest_lbl)
+	siege_lbl = Label.new()
+	siege_lbl.add_theme_font_size_override("font_size", 14)
+	siege_lbl.add_theme_color_override("font_color", Color("ff9a7a"))
+	siege_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	siege_lbl.add_theme_constant_override("outline_size", 4)
+	siege_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	siege_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	siege_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	siege_lbl.visible = false
+	root.add_child(siege_lbl)
+	_put(siege_lbl, 0.5, 0.0, -125, 100, 125, 160)
 	party_lbl = Label.new()
 	party_lbl.add_theme_font_size_override("font_size", 14)
 	party_lbl.add_theme_color_override("font_color", Color("8fe0a8"))
@@ -510,6 +523,13 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 				clan = d
 				if open_kind == "clan":
 					show_clan()
+		0x2C:
+			var sd = JSON.parse_string(NetS.read_str(r))
+			if typeof(sd) == TYPE_DICTIONARY:
+				siege = sd.get("castles", [])
+				_siege_hud()
+				if open_kind == "map":
+					show_world_map()
 		0x2B:
 			var cn := NetS.read_str(r)
 			_clan_invite(cn, NetS.read_str(r))
@@ -669,7 +689,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		elif best != 0:
 			_set_target(best)
 			net.send_i32(0x11, best)
-			if ents[best].type == 1 and not ents[best].dead:
+			if (ents[best].type == 1 or (ents[best].type == 0 and _siege_zone(ents[best]))) and not ents[best].dead:
 				net.send_i32(0x12, best)
 		else:
 			p = p.clamp(Vector2.ZERO, Vector2(WORLD_W, WORLD_H))
@@ -684,7 +704,7 @@ func do_attack() -> void:
 	if dead or not ents.has(me_id):
 		return
 	var tid := target_id
-	if tid == 0 or not ents.has(tid) or ents[tid].dead or ents[tid].type != 1:
+	if tid == 0 or not ents.has(tid) or ents[tid].dead or (ents[tid].type != 1 and not (ents[tid].type == 0 and _siege_zone(ents[tid]))):
 		var me: Dictionary = ents[me_id]
 		var bd := 450.0
 		tid = 0
@@ -785,6 +805,7 @@ func _draw() -> void:
 	# метка движения
 	if marker_t > 0.0:
 		draw_arc(marker, 10.0 + (1.0 - marker_t) * 14.0, 0, TAU, 24, Color(0.45, 0.9, 0.8, marker_t), 2.0)
+	_draw_castle_zones(font)
 	# существа и украшения, по глубине
 	var list: Array = []
 	for e in ents.values():
@@ -859,6 +880,48 @@ func _draw_fx(fx: Dictionary) -> void:
 				var dv2 := Vector2.from_angle(float(k) * TAU / 5.0 + 0.5)
 				var q2 := a + dv2 * (6.0 + 22.0 * u) + Vector2(0, -26.0 * u)
 				draw_circle(q2, 6.0 + 10.0 * u, Color(c.r, c.g, c.b, 0.5 * (1.0 - u)))
+
+func _siege_zone(e: Dictionary) -> bool:
+	if not ents.has(me_id):
+		return false
+	var me: Dictionary = ents[me_id]
+	for c in siege:
+		if int(c.on) == 1:
+			var cp := Vector2(float(c.x), float(c.y))
+			var rr := float(c.r) + 40.0
+			if Vector2(e.x, e.y).distance_to(cp) <= rr and Vector2(me.x, me.y).distance_to(cp) <= rr:
+				return true
+	return false
+
+func _siege_hud() -> void:
+	if siege_lbl == null:
+		return
+	var txt := ""
+	for c in siege:
+		if int(c.on) == 1:
+			var left := int(c.left)
+			txt = "Осада: %s, осталось %d мин" % [str(c.name), (left + 59) / 60]
+			var top: Array = c.get("top", [])
+			if top.size() > 0:
+				txt += "\nВпереди: клан «%s» (%d с)" % [str(top[0].n), int(top[0].p)]
+			var hold := str(c.get("hold", ""))
+			txt += "\nКрепость держит: %s" % (("«" + hold + "»") if hold != "" else "никто или спор")
+	siege_lbl.text = txt
+	siege_lbl.visible = txt != ""
+
+func _draw_castle_zones(font: Font) -> void:
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 400.0)
+	for c in siege:
+		var cp := Vector2(float(c.x), float(c.y))
+		var r := float(c.r)
+		var on := int(c.on) == 1
+		var col := Color(0.95, 0.35, 0.25) if on else Color(0.85, 0.75, 0.4)
+		draw_circle(cp, r, Color(col.r, col.g, col.b, (0.08 + 0.06 * pulse) if on else 0.05))
+		draw_arc(cp, r, 0, TAU, 96, Color(col.r, col.g, col.b, 0.8 if on else 0.4), 3.0 if on else 2.0)
+		var owner := str(c.owner)
+		var label := "%s\n%s" % [str(c.name), ("клан «" + owner + "»") if owner != "" else "без владельца"]
+		draw_multiline_string(font, cp + Vector2(-140, -r - 40), label, HORIZONTAL_ALIGNMENT_CENTER, 280, 18, 2, Color(0, 0, 0, 0.85))
+		draw_multiline_string(font, cp + Vector2(-141, -r - 41), label, HORIZONTAL_ALIGNMENT_CENTER, 280, 18, 2, Color("ffb89a") if on else Color("f0dc9a"))
 
 const ZONE_X1 := 3450.0
 const ZONE_X2 := 6450.0
@@ -959,6 +1022,13 @@ func _collect_decor(list: Array, lo: Vector2, hi: Vector2) -> void:
 				continue
 			var sc := 0.85 + float((h >> 12) & 0xF) / 15.0 * 0.35
 			list.append({"y": p.y, "t": t, "p": p, "s": sc, "f": 0.92})
+	for c in siege:
+		var cpos := Vector2(float(c.x), float(c.y))
+		if cpos.x < lo.x - 300 or cpos.x > hi.x + 300 or cpos.y < lo.y - 300 or cpos.y > hi.y + 300:
+			continue
+		var ctex := _wtex("d_castle")
+		if ctex != null:
+			list.append({"y": cpos.y + 20.0, "t": ctex, "p": cpos + Vector2(0, 40), "s": 1.35, "f": 0.92})
 	# селения: дома, фонтан, костёр, факелы
 	for t in TOWNS:
 		var tp: Vector2 = t.p
@@ -1458,6 +1528,12 @@ func _map_draw(c: Control, big: bool) -> void:
 		c.draw_circle(p, 5.0 if big else 3.0, Color("e0b85c"))
 		if big:
 			c.draw_string(font, p + Vector2(-75, -ZONE_R * f - 6), str(t.name), HORIZONTAL_ALIGNMENT_CENTER, 150, 12, Color(0.95, 0.85, 0.55))
+	for cs in siege:
+		var cq: Vector2 = off + Vector2(float(cs.x), float(cs.y)) * f
+		var cc := Color(0.95, 0.35, 0.25) if int(cs.on) == 1 else Color(0.85, 0.75, 0.4)
+		c.draw_rect(Rect2(cq - Vector2(4, 4), Vector2(8, 8)), cc)
+		if big:
+			c.draw_string(font, cq + Vector2(-60, 18), str(cs.name), HORIZONTAL_ALIGNMENT_CENTER, 120, 11, cc)
 	for id in ents:
 		var e: Dictionary = ents[id]
 		if id == me_id or e.get("dead", false):
@@ -1483,6 +1559,9 @@ func show_world_map() -> void:
 	vb.add_child(main.mk_label("Белая точка — вы, красные — монстры рядом, голубые — игроки. Селения безопасны: там можно торговать, брать задания и телепортироваться между ними.", 14, C_DIM, true))
 	for t in TOWNS:
 		vb.add_child(main.mk_label("%s — монстры %s уровней" % [str(t.name), str(t.lv)], 15, C_TEXT, false))
+	for c in siege:
+		var st := "идёт осада!" if int(c.on) == 1 else "осада ежедневно в %d:00 по времени сервера" % int(c.hour)
+		vb.add_child(main.mk_label("%s (клан от %d ур.) — %s. Владелец: %s" % [str(c.name), int(c.lvl), st, str(c.owner) if str(c.owner) != "" else "никто"], 14, Color("f0dc9a"), true))
 	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
 
 func _clan_send(act: int, body: String = "") -> void:
@@ -1521,6 +1600,16 @@ func show_clan() -> void:
 	var vb: VBoxContainer = main.modal("Клан «%s»" % str(clan.get("name", "")))
 	var mems: Array = clan.get("members", [])
 	vb.add_child(main.mk_label("Уровень клана %d, бонус к опыту +%d%%. Игроков: %d из %d." % [int(clan.get("lvl", 1)), int(clan.get("bonus", 3)), mems.size(), int(clan.get("cap", 20))], 15, C_DIM, true))
+	var ck = clan.get("castle", null)
+	if typeof(ck) == TYPE_DICTIONARY:
+		vb.add_child(main.mk_label("Ваш клан владеет замком «%s»: +15%% к опыту. Налог в казне: %d адены." % [str(ck.name), int(ck.tax)], 15, C_GOLD, true))
+		if lead and int(ck.tax) > 0:
+			var cid := int(ck.id)
+			vb.add_child(main.mk_btn("Забрать налог замка", func():
+				var cw := NetS.W()
+				cw.put_u8(1)
+				cw.put_32(cid)
+				net.send_frame(0x2A, cw.data_array), 0, 48))
 	var list := _list_box(vb, 250 if main.portrait else 200)
 	for m in mems:
 		var nm := str(m.name)
