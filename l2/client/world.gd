@@ -53,7 +53,9 @@ var skill_btns: Dictionary = {}
 var btn_atk: Button
 var btn_stop: Button
 var btn_bag: Button
-var btn_pot: Button
+var btn_hp: Button
+var btn_mp: Button
+var pot_cd := {"hp": 0, "mp": 0}
 var quest_lbl: Label
 var party_lbl: Label
 var party: Array = []
@@ -266,10 +268,10 @@ func _build_hud() -> void:
 	btn_bag.text = "Сумка"
 	btn_bag.pressed.connect(show_inventory)
 	root.add_child(btn_bag)
-	btn_pot = Button.new()
-	btn_pot.text = "Зелье"
-	btn_pot.pressed.connect(use_potion)
-	root.add_child(btn_pot)
+	btn_hp = _pot_button("hp")
+	btn_mp = _pot_button("mp")
+	root.add_child(btn_hp)
+	root.add_child(btn_mp)
 	skill_row = HBoxContainer.new()
 	skill_row.add_theme_constant_override("separation", 6)
 	skill_row.alignment = BoxContainer.ALIGNMENT_END
@@ -334,9 +336,10 @@ func layout() -> void:
 	var port := sz.y > sz.x
 	var m := 16.0
 	_put(btn_atk, 1.0, 1.0, -m - 120, -m - 120, -m, -m)
-	_put(btn_stop, 1.0, 1.0, -m - 120 - 96, -m - 50, -m - 120 - 6, -m)
-	_put(btn_pot, 1.0, 1.0, -m - 120 - 96 - 96, -m - 50, -m - 120 - 6 - 96, -m)
-	_put(btn_bag, 1.0, 1.0, -m - 120 - 96 - 96 - 96, -m - 50, -m - 120 - 6 - 96 - 96, -m)
+	_put(btn_hp, 1.0, 1.0, -m - 120 - 6 - 74, -m - 74, -m - 120 - 6, -m)
+	_put(btn_mp, 1.0, 1.0, -m - 120 - 12 - 148, -m - 74, -m - 120 - 12 - 74, -m)
+	_put(btn_stop, 1.0, 1.0, -m - 120 - 6 - 74, -m - 74 - 6 - 40, -m - 120 - 6, -m - 74 - 6)
+	_put(btn_bag, 1.0, 1.0, -m - 120 - 12 - 148, -m - 74 - 6 - 40, -m - 120 - 12 - 74, -m - 74 - 6)
 	_put(skill_row, 1.0, 1.0, -m - 8 * 84, -m - 120 - 10 - 76, -m, -m - 120 - 10)
 	if port:
 		_put(chat_panel, 0.0, 1.0, 10, -m - 120 - 10 - 76 - 10 - 185, sz.x - 10, -m - 120 - 10 - 76 - 10)
@@ -563,7 +566,16 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 			_clan_invite(cn, NetS.read_str(r))
 		0x24:
 			var sid := r.get_32()
-			cds[sid] = Time.get_ticks_msec() + r.get_32()
+			var scd := r.get_32()
+			if sid == -1:
+				pot_cd["hp"] = Time.get_ticks_msec() + scd
+			elif sid == -2:
+				pot_cd["mp"] = Time.get_ticks_msec() + scd
+			else:
+				cds[sid] = Time.get_ticks_msec() + scd
+				if (sid == 4 or sid == 7) and ents.has(me_id):
+					var mp0 := Vector2(ents[me_id].x, ents[me_id].y)
+					fxs.append({"k": "whirl", "a": mp0, "b": mp0, "t": 0.0, "d": 0.5, "c": Color(1.0, 0.85, 0.5), "r": 150.0 if sid == 4 else 170.0})
 		0x25:
 			var d = JSON.parse_string(NetS.read_str(r))
 			if typeof(d) == TYPE_DICTIONARY:
@@ -778,6 +790,7 @@ func _process(delta: float) -> void:
 	if mini != null:
 		mini.queue_redraw()
 	_tick_skills()
+	_tick_potions()
 	var i := floats.size() - 1
 	while i >= 0:
 		floats[i].a += delta
@@ -965,6 +978,14 @@ func _draw_fx(fx: Dictionary) -> void:
 			for k in range(8):
 				var dv := Vector2.from_angle(float(k) * TAU / 8.0 + 0.2)
 				draw_line(b + dv * (r * 0.5), b + dv * (r * 0.5 + 10.0), Color(1, 1, 1, 1.0 - u), 2.0)
+		"whirl":
+			var rr: float = fx.get("r", 150.0)
+			var spin := u * TAU * 1.6
+			for k in range(3):
+				var a0 := spin + float(k) * TAU / 3.0
+				draw_arc(a, rr * (0.45 + 0.55 * u), a0, a0 + 1.5, 18, Color(c.r, c.g, c.b, 1.0 - u), 7.0 * (1.0 - u * 0.6))
+				draw_arc(a, rr * (0.35 + 0.55 * u), a0 + 0.2, a0 + 1.1, 14, Color(1, 1, 1, 0.7 * (1.0 - u)), 2.0)
+			draw_arc(a, rr * u, 0, TAU, 48, Color(c.r, c.g, c.b, 0.4 * (1.0 - u)), 3.0)
 		"puff":
 			for k in range(5):
 				var dv2 := Vector2.from_angle(float(k) * TAU / 5.0 + 0.5)
@@ -1337,24 +1358,75 @@ func sell_price(t: int, k: float) -> int:
 	return maxi(1, int(floor(float(d.get("price", 1)) * k)))
 
 func _after_inv() -> void:
-	var cnt := 0
-	for it in inv.get("items", []):
-		var d: Dictionary = defs.get(str(int(it.t)), {})
-		if d.has("use") and d.use.has("hp"):
-			cnt += int(it.n)
-	btn_pot.text = "Зелье\n×%d" % cnt
 	if open_kind == "inv":
 		show_inventory()
 	elif open_kind == "shop":
 		show_shop()
 
-func use_potion() -> void:
+func _pot_button(kind: String) -> Button:
+	var b := Button.new()
+	b.add_theme_font_size_override("font_size", 13)
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.expand_icon = true
+	b.add_theme_constant_override("icon_max_width", 38)
+	b.add_theme_constant_override("h_separation", 0)
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(func(): use_potion(kind))
+	return b
+
+## зелье нужного вида: самое маленькое, которое закрывает не меньше 60% недостающего, иначе самое большое
+func _pick_potion(kind: String) -> Dictionary:
+	var missing := (int(info.get("maxhp", 0)) - int(info.get("hp", 0))) if kind == "hp" else (int(info.get("maxmp", 0)) - int(info.get("mp", 0)))
+	var list: Array = []
 	for it in inv.get("items", []):
 		var d: Dictionary = defs.get(str(int(it.t)), {})
-		if d.has("use") and d.use.has("hp"):
-			net.send_i32(0x20, int(it.u))
-			return
-	chat_add(9, "", "Нет зелий здоровья")
+		if d.has("use") and d.use.has(kind):
+			list.append({"it": it, "v": int(d.use[kind])})
+	if list.is_empty():
+		return {}
+	list.sort_custom(func(a, b): return int(a.v) < int(b.v))
+	for x in list:
+		if int(x.v) >= int(missing * 0.6):
+			return x.it
+	return list[list.size() - 1].it
+
+func _pot_total(kind: String) -> int:
+	var n := 0
+	for it in inv.get("items", []):
+		var d: Dictionary = defs.get(str(int(it.t)), {})
+		if d.has("use") and d.use.has(kind):
+			n += int(it.n)
+	return n
+
+func use_potion(kind := "hp") -> void:
+	if int(pot_cd.get(kind, 0)) > Time.get_ticks_msec():
+		return
+	var it: Dictionary = _pick_potion(kind)
+	if it.is_empty():
+		chat_add(9, "", "Нет зелий здоровья" if kind == "hp" else "Нет зелий маны")
+		return
+	net.send_i32(0x20, int(it.u))
+
+func _tick_potions() -> void:
+	var now := Time.get_ticks_msec()
+	for kind in ["hp", "mp"]:
+		var b: Button = btn_hp if kind == "hp" else btn_mp
+		if b == null:
+			continue
+		var it: Dictionary = _pick_potion(kind)
+		var total := _pot_total(kind)
+		var rem := int(pot_cd.get(kind, 0)) - now
+		b.icon = item_icon(int(it.t)) if not it.is_empty() else _itex("i_hp1" if kind == "hp" else "i_mp1")
+		if total == 0:
+			b.text = "нет"
+			b.modulate = Color(0.5, 0.5, 0.55)
+		elif rem > 0:
+			b.text = "%d с" % int(ceil(rem / 1000.0))
+			b.modulate = Color(0.6, 0.6, 0.7)
+		else:
+			b.text = "×%d" % total
+			b.modulate = Color.WHITE
 
 func _scroll_of(node: Node) -> ScrollContainer:
 	if node is ScrollContainer:
@@ -1525,40 +1597,250 @@ func show_daily() -> void:
 	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
 	_restore_scroll(keep)
 
+const GRADE_COL := [Color("6b7388"), Color("6fbf73"), Color("5aa0ff"), Color("b57aff"), Color("ffb347")]
+var bag_sel := 0
+
+func _cell_btn(cb: Callable) -> Button:
+	## кнопка-ячейка: тянется пальцем вместе со списком, нажатие срабатывает только если палец не двигался
+	var st := {"d": 0.0}
+	var b := Button.new()
+	b.pressed.connect(func():
+		if float(st.d) > 12.0:
+			return
+		cb.call())
+	b.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventScreenTouch and ev.pressed:
+			st.d = 0.0
+		elif ev is InputEventScreenDrag:
+			st.d = float(st.d) + absf(ev.relative.y)
+			var n: Node = b.get_parent()
+			while n != null and not (n is ScrollContainer):
+				n = n.get_parent()
+			if n != null and float(st.d) > 12.0:
+				(n as ScrollContainer).scroll_vertical -= int(ev.relative.y))
+	return b
+
+func _slot_box(col: Color, filled: bool, selected: bool) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.13, 0.18, 0.30) if filled else Color(0.07, 0.10, 0.17)
+	sb.set_border_width_all(3 if selected else 2)
+	sb.border_color = Color("ffe08a") if selected else col
+	sb.set_corner_radius_all(10)
+	return sb
+
+func _item_col(t: int) -> Color:
+	var d: Dictionary = defs.get(str(t), {})
+	if d.has("slot"):
+		return GRADE_COL[clampi(int(d.get("grade", 0)), 0, 4)]
+	if d.has("use"):
+		return Color("e0675f") if d.use.has("hp") else Color("5a9bf0")
+	if d.has("scroll"):
+		return Color("e0b85c")
+	return GRADE_COL[0]
+
+func _item_cell(it, size: float, cb: Callable, empty_name := "") -> Button:
+	## ячейка вещи: рамка по редкости, значок, +N сверху, количество снизу; it == null — пустой слот снаряжения
+	var b := _cell_btn(cb)
+	b.custom_minimum_size = Vector2(size, size)
+	b.focus_mode = Control.FOCUS_NONE
+	var filled: bool = it != null
+	var t := int(it.t) if filled else 0
+	var selected: bool = filled and int(it.u) == bag_sel
+	var col := _item_col(t) if filled else Color("33405c")
+	for sn in ["normal", "hover", "pressed", "focus"]:
+		b.add_theme_stylebox_override(sn, _slot_box(col, filled, selected))
+	if filled:
+		var ic := item_icon(t)
+		if ic != null:
+			b.icon = ic
+			b.expand_icon = true
+			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+			b.add_theme_constant_override("icon_max_width", int(size * 0.66))
+		else:
+			b.text = item_name(t).substr(0, 6)
+		var plus := int(it.get("p", 0))
+		if plus > 0:
+			b.add_child(_corner_label("+%d" % plus, Color("ffe08a"), false))
+		if int(it.n) > 1:
+			b.add_child(_corner_label(str(int(it.n)), Color.WHITE, true))
+	else:
+		b.text = empty_name
+		b.add_theme_font_size_override("font_size", 12)
+		b.add_theme_color_override("font_color", Color("5d6a88"))
+	return b
+
+func _corner_label(txt: String, col: Color, right: bool) -> Label:
+	var l := Label.new()
+	l.text = txt
+	l.add_theme_font_size_override("font_size", 14)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
+	l.add_theme_constant_override("outline_size", 5)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if right:
+		l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+		l.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		l.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		l.offset_right = -5
+		l.offset_bottom = -2
+	else:
+		l.position = Vector2(5, 1)
+	return l
+
+func _bag_find(uid: int) -> Dictionary:
+	for it in inv.items:
+		if int(it.u) == uid:
+			return it
+	return {}
+
+func _bag_detail(vb: VBoxContainer) -> void:
+	var p := PanelContainer.new()
+	p.custom_minimum_size = Vector2(0, 124)
+	p.add_theme_stylebox_override("panel", _slot_box(Color("2c3a5c"), false, false))
+	vb.add_child(p)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	p.add_child(hb)
+	var it: Dictionary = _bag_find(bag_sel)
+	if it.is_empty():
+		var hint: Label = main.mk_label("Нажмите на вещь, чтобы увидеть описание и действия", 15, C_DIM, true)
+		hint.custom_minimum_size = Vector2(0, 74)
+		hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hb.add_child(hint)
+		return
+	var t := int(it.t)
+	var d: Dictionary = defs.get(str(t), {})
+	var uid := int(it.u)
+	var plus := int(it.get("p", 0))
+	var eq := int(it.e) == 1
+	var ic := TextureRect.new()
+	ic.texture = item_icon(t)
+	ic.custom_minimum_size = Vector2(56, 56)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	hb.add_child(ic)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 4)
+	hb.add_child(col)
+	var nm: Label = main.mk_label(item_name(t) + (" +%d" % plus if plus > 0 else "") + (" ×%d" % int(it.n) if int(it.n) > 1 else ""), 18, _item_col(t), false)
+	col.add_child(nm)
+	var desc := item_desc(t, plus)
+	if desc == "":
+		desc = "Трофей: продаётся торговцу."
+	var dl: Label = main.mk_label(desc, 14, C_TEXT, false)
+	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(dl)
+	var btns := HBoxContainer.new()
+	btns.add_theme_constant_override("separation", 8)
+	col.add_child(btns)
+	var act := ""
+	if d.has("slot"):
+		act = "Снять" if eq else "Надеть"
+	elif d.has("use"):
+		act = "Использовать"
+	if act != "":
+		var b1: Button = main.mk_btn(act, func(): net.send_i32(0x20, uid), 0, 44)
+		b1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btns.add_child(b1)
+	if d.has("slot") and plus < int(ench.get("max", 10)):
+		var sc := 230 if int(d.slot) == 0 else 231
+		var need := 1 + int(int(d.get("lvl", 1)) / 20)
+		var have := _count_item(sc)
+		var ch := 100 if plus + 1 <= int(ench.get("safe", 3)) else int(round(float(ench.get("chance", {}).get(str(plus + 1), 0.0)) * 100.0))
+		var b2: Button = main.mk_btn("Усилить +%d  (%d%%)" % [plus + 1, ch], func(): net.send_i32(0x2B, uid), 0, 44)
+		b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btns.add_child(b2)
+		var ev: Label = main.mk_label("Нужно свитков: %d, у вас %d" % [need, have], 13, C_TEAL if have >= need else Color("ff7b6b"), false)
+		col.add_child(ev)
+
 func show_inventory() -> void:
 	var keep := _keep_scroll() if open_kind == "inv" else 0
 	open_kind = "inv"
+	if bag_sel != 0 and _bag_find(bag_sel).is_empty():
+		bag_sel = 0
 	var vb: VBoxContainer = main.modal("Сумка")
-	vb.add_child(main.mk_label("Адена: %d · предметов %d из %d" % [int(inv.adena), inv.items.size(), int(inv.cap)], 17, C_GOLD, true))
-	vb.add_child(main.mk_label("Физ. атака %d · физ. защита %d · маг. атака %d · маг. защита %d" % [int(info.get("patk", 0)), int(info.get("pdef", 0)), int(info.get("matk", 0)), int(info.get("mdef", 0))], 14, C_DIM, true))
-	var list := _list_box(vb, 380 if main.portrait else 330)
-	var items: Array = inv.items.duplicate()
-	items.sort_custom(func(a, b): return int(a.e) > int(b.e))
-	if items.is_empty():
-		list.add_child(main.mk_label("Сумка пуста", 17, C_DIM, true))
+	vb.add_theme_constant_override("separation", 8)
+	vb.add_child(main.mk_label("Адена: %d · вещей %d из %d" % [int(inv.adena), inv.items.size(), int(inv.cap)], 16, C_GOLD, true))
+	# кукла героя: четыре слота снаряжения вокруг портрета
+	var worn := {}
+	for it in inv.items:
+		if int(it.e) == 1:
+			worn[int(defs.get(str(int(it.t)), {}).get("slot", -1))] = it
+	var doll := HBoxContainer.new()
+	doll.alignment = BoxContainer.ALIGNMENT_CENTER
+	doll.add_theme_constant_override("separation", 10)
+	vb.add_child(doll)
+	var names := ["Оружие", "Броня", "Шлем", "Сапоги"]
+	var colL := VBoxContainer.new()
+	colL.add_theme_constant_override("separation", 6)
+	var colR := VBoxContainer.new()
+	colR.add_theme_constant_override("separation", 6)
+	for sl in [2, 1]:
+		colL.add_child(_doll_slot(worn, sl, names[sl]))
+	for sl in [0, 3]:
+		colR.add_child(_doll_slot(worn, sl, names[sl]))
+	doll.add_child(colL)
+	var pp := PanelContainer.new()
+	pp.custom_minimum_size = Vector2(150, 142)
+	var psb := StyleBoxFlat.new()
+	psb.bg_color = Color(0.06, 0.09, 0.15)
+	psb.set_corner_radius_all(14)
+	psb.set_border_width_all(2)
+	psb.border_color = Color("3b4a70")
+	pp.add_theme_stylebox_override("panel", psb)
+	var hero := TextureRect.new()
+	var tpl := int(ents[me_id].tpl) if ents.has(me_id) else 0
+	hero.texture = _tex("c_%d_%d" % [tpl / 10, tpl % 10])
+	hero.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hero.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pp.add_child(hero)
+	doll.add_child(pp)
+	doll.add_child(colR)
+	vb.add_child(main.mk_label("Атака %d / %d · Защита %d / %d  (физ. / маг.)" % [int(info.get("patk", 0)), int(info.get("matk", 0)), int(info.get("pdef", 0)), int(info.get("mdef", 0))], 14, C_DIM, true))
+	# сетка вещей
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(0, 250 if main.portrait else 118)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vb.add_child(sc)
+	var grid := GridContainer.new()
+	grid.columns = 6
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(grid)
+	var items: Array = []
+	for it in inv.items:
+		if int(it.e) == 0:
+			items.append(it)
+	items.sort_custom(func(a, b):
+		var da: Dictionary = defs.get(str(int(a.t)), {})
+		var db: Dictionary = defs.get(str(int(b.t)), {})
+		var ka := 0 if da.has("slot") else (1 if da.has("use") else (2 if da.has("scroll") else 3))
+		var kb := 0 if db.has("slot") else (1 if db.has("use") else (2 if db.has("scroll") else 3))
+		if ka != kb:
+			return ka < kb
+		return int(a.t) > int(b.t))
 	for it in items:
-		var t := int(it.t)
-		var d: Dictionary = defs.get(str(t), {})
 		var uid := int(it.u)
-		var plus := int(it.get("p", 0))
-		var title := item_name(t) + (" +%d" % plus if plus > 0 else "") + (" ×%d" % int(it.n) if int(it.n) > 1 else "") + ("  [надето]" if int(it.e) == 1 else "")
-		var act := ""
-		var sub_txt := item_desc(t, plus) if item_desc(t) != "" else "Продаётся торговцу"
-		if d.has("slot"):
-			act = "Снять" if int(it.e) == 1 else "Надеть"
-			var emax := int(ench.get("max", 10))
-			if plus < emax:
-				var sc := 230 if int(d.slot) == 0 else 231
-				var need := 1 + int(int(d.get("lvl", 1)) / 20)
-				var have := _count_item(sc)
-				var ch := 100 if plus + 1 <= int(ench.get("safe", 3)) else int(round(float(ench.get("chance", {}).get(str(plus + 1), 0.0)) * 100.0))
-				sub_txt += "\nУсилить до +%d: шанс %d%%, свитков %d из %d" % [plus + 1, ch, have, need]
-				_next_btn2 = ["Усилить", func(): net.send_i32(0x2B, uid)]
-		elif d.has("use"):
-			act = "Использовать"
-		_row(list, title, sub_txt, act, func(): net.send_i32(0x20, uid), C_TEAL if int(it.e) == 1 else C_TEXT, item_icon(t))
-	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
+		grid.add_child(_item_cell(it, 86.0, func():
+			bag_sel = uid
+			show_inventory()))
+	if items.is_empty():
+		grid.columns = 1
+		grid.add_child(main.mk_label("В сумке пусто. Вещи с монстров появятся здесь.", 15, C_DIM, true))
+	_bag_detail(vb)
+	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 48))
 	_restore_scroll(keep)
+
+func _doll_slot(worn: Dictionary, sl: int, nm: String) -> Button:
+	var it = worn.get(sl, null)
+	return _item_cell(it, 66.0, func():
+		if it != null:
+			bag_sel = int(it.u)
+			show_inventory(), nm)
 
 func show_shop() -> void:
 	var keep := _keep_scroll() if open_kind == "shop" else 0

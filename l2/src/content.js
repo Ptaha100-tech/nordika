@@ -140,22 +140,22 @@ const SKILLS = [
   { id: 1, cls: 0, name: 'Мощный удар', lvl: 1, mp: 8, cd: 6000, kind: 'dmg', mult: 2.2, range: 50, desc: 'Сильный удар по цели, урон ×2,2.' },
   { id: 2, cls: 0, name: 'Боевой клич', lvl: 5, mp: 15, cd: 60000, kind: 'buff', dur: 30000, patk: 1.25, desc: 'Физическая атака +25% на 30 секунд.' },
   { id: 3, cls: 0, name: 'Смертельный удар', lvl: 10, mp: 20, cd: 12000, kind: 'dmg', mult: 3.6, range: 50, desc: 'Тяжёлый удар, урон ×3,6.' },
-  { id: 4, cls: 0, name: 'Вихрь клинков', lvl: 20, mp: 40, cd: 14000, kind: 'dmg', mult: 5.2, range: 50, desc: 'Серия ударов, урон ×5,2.' },
+  { id: 4, cls: 0, name: 'Вихрь клинков', lvl: 20, mp: 40, cd: 14000, kind: 'dmg', mult: 4.4, range: 0, aoe: 150, at: 'self', desc: 'Клинки бьют всех врагов вокруг вас, урон ×4,4 каждому.' },
   { id: 5, cls: 0, name: 'Удар титана', lvl: 30, mp: 60, cd: 18000, kind: 'dmg', mult: 7.5, range: 50, desc: 'Сокрушительный удар, урон ×7,5.' },
   { id: 11, cls: 1, name: 'Ветряной удар', lvl: 1, mp: 10, cd: 3000, kind: 'dmg', magic: true, mult: 1.7, range: 600, desc: 'Магический удар издалека, урон ×1,7.' },
   { id: 12, cls: 1, name: 'Ледяная стрела', lvl: 5, mp: 18, cd: 6000, kind: 'dmg', magic: true, mult: 2.7, range: 600, desc: 'Ледяной снаряд, урон ×2,7.' },
   { id: 14, cls: 1, name: 'Лечение', lvl: 8, mp: 25, cd: 15000, kind: 'heal', heal: 0.35, desc: 'Восстанавливает 35% здоровья.' },
   { id: 13, cls: 1, name: 'Огненный шар', lvl: 10, mp: 32, cd: 10000, kind: 'dmg', magic: true, mult: 4.2, range: 600, desc: 'Огненный шар, урон ×4,2.' },
   { id: 15, cls: 1, name: 'Молния', lvl: 20, mp: 50, cd: 12000, kind: 'dmg', magic: true, mult: 6.3, range: 600, desc: 'Удар молнии, урон ×6,3.' },
-  { id: 16, cls: 1, name: 'Ледяная буря', lvl: 30, mp: 70, cd: 16000, kind: 'dmg', magic: true, mult: 9.2, range: 600, desc: 'Ледяная буря, урон ×9,2.' },
+  { id: 16, cls: 1, name: 'Ледяная буря', lvl: 30, mp: 70, cd: 16000, kind: 'dmg', magic: true, mult: 7.4, range: 600, aoe: 150, at: 'target', desc: 'Буря накрывает цель и всех рядом с ней, урон ×7,4 каждому.' },
   { id: 6, cls: 0, repl: 3, name: 'Ярость стали', lvl: 40, mp: 85, cd: 20000, kind: 'dmg', mult: 10.0, range: 50, desc: 'Град ударов, урон ×10. Заменяет «Смертельный удар».' },
-  { id: 7, cls: 0, repl: 4, name: 'Гнев титанов', lvl: 50, mp: 110, cd: 24000, kind: 'dmg', mult: 13.5, range: 50, desc: 'Сокрушающий удар, урон ×13,5. Заменяет «Вихрь клинков».' },
+  { id: 7, cls: 0, repl: 4, name: 'Гнев титанов', lvl: 50, mp: 110, cd: 24000, kind: 'dmg', mult: 11.5, range: 0, aoe: 170, at: 'self', desc: 'Сокрушающая волна по всем врагам вокруг, урон ×11,5 каждому. Заменяет «Вихрь клинков».' },
   { id: 8, cls: 0, repl: 5, name: 'Рассвет клинков', lvl: 60, mp: 140, cd: 28000, kind: 'dmg', mult: 18.0, range: 50, desc: 'Сияющий удар, урон ×18. Заменяет «Удар титана».' },
   { id: 17, cls: 1, repl: 12, name: 'Громовой шторм', lvl: 40, mp: 90, cd: 14000, kind: 'dmg', magic: true, mult: 12.5, range: 600, desc: 'Шторм молний, урон ×12,5. Заменяет «Ледяную стрелу».' },
   { id: 18, cls: 1, repl: 13, name: 'Абсолютный холод', lvl: 50, mp: 115, cd: 18000, kind: 'dmg', magic: true, mult: 16.5, range: 600, desc: 'Мёртвый холод, урон ×16,5. Заменяет «Огненный шар».' },
   { id: 9, cls: 0, repl: 8, name: 'Гнев пламени', lvl: 72, mp: 175, cd: 32000, kind: 'dmg', mult: 24.0, range: 50, desc: 'Огненный удар, урон ×24. Заменяет «Рассвет клинков».' },
   { id: 20, cls: 1, repl: 19, name: 'Дыхание вулкана', lvl: 72, mp: 180, cd: 26000, kind: 'dmg', magic: true, mult: 30.0, range: 600, desc: 'Поток лавы, урон ×30. Заменяет «Звёздный дождь».' },
-  { id: 19, cls: 1, repl: 15, name: 'Звёздный дождь', lvl: 60, mp: 145, cd: 22000, kind: 'dmg', magic: true, mult: 22.0, range: 600, desc: 'Дождь звёзд, урон ×22. Заменяет «Молнию».' },
+  { id: 19, cls: 1, repl: 15, name: 'Звёздный дождь', lvl: 60, mp: 145, cd: 22000, kind: 'dmg', magic: true, mult: 17.5, range: 600, aoe: 170, at: 'target', desc: 'Дождь звёзд по цели и всем рядом, урон ×17,5 каждому. Заменяет «Молнию».' },
   // вторая профессия (prof): открываются после выбора у наставника
   { id: 21, cls: 0, prof: 1, name: 'Щит веры', lvl: 20, mp: 25, cd: 60000, kind: 'guard', dur: 30000, pdef: 1.6, desc: 'Физическая защита +60% на 30 секунд.' },
   { id: 22, cls: 0, prof: 1, name: 'Удар щитом', lvl: 25, mp: 45, cd: 16000, kind: 'dmg', mult: 6.0, range: 50, desc: 'Тяжёлый удар щитом, урон ×6.' },
@@ -170,7 +170,7 @@ const SKILLS = [
   { id: 31, cls: 1, prof: 4, name: 'Священный свет', lvl: 30, mp: 50, cd: 10000, kind: 'dmg', magic: true, mult: 6.4, range: 600, desc: 'Луч света, урон ×6,4.' },
   { id: 32, cls: 0, prof: 1, repl: 21, name: 'Несокрушимость', lvl: 45, mp: 60, cd: 90000, kind: 'guard', dur: 30000, pdef: 2.0, desc: 'Физическая защита ×2 на 30 секунд.' },
   { id: 33, cls: 0, prof: 2, repl: 24, name: 'Неистовство', lvl: 45, mp: 60, cd: 90000, kind: 'buff', dur: 20000, patk: 1.8, desc: 'Физическая атака +80% на 20 секунд.' },
-  { id: 34, cls: 1, prof: 3, repl: 27, name: 'Армагеддон', lvl: 45, mp: 120, cd: 24000, kind: 'dmg', magic: true, mult: 16.5, range: 600, desc: 'Небесный огонь, урон ×16,5. Заменяет «Метеор».' },
+  { id: 34, cls: 1, prof: 3, repl: 27, name: 'Армагеддон', lvl: 45, mp: 120, cd: 24000, kind: 'dmg', magic: true, mult: 13.5, range: 600, aoe: 170, at: 'target', desc: 'Небесный огонь по цели и всем рядом, урон ×13,5 каждому. Заменяет «Метеор».' },
   { id: 35, cls: 1, prof: 4, repl: 29, name: 'Воскрешающий свет', lvl: 45, mp: 110, cd: 40000, kind: 'gheal', heal: 0.7, desc: 'Лечит всю группу рядом на 70% здоровья.' },
   { id: 36, cls: 1, prof: 4, repl: 14, name: 'Дар жизни', lvl: 35, mp: 60, cd: 18000, kind: 'heal', heal: 0.6, desc: 'Восстанавливает 60% здоровья. Заменяет «Лечение».' }
 ];
@@ -244,4 +244,6 @@ const QUESTS = [
 // усиление снаряжения: до +10, до +3 без риска, дальше шанс; при неудаче уровень падает на 1 (не ниже +3), вещь не пропадает
 const ENCH = { max: 10, safe: 3, drop: 1, chance: { 4: 0.9, 5: 0.8, 6: 0.7, 7: 0.6, 8: 0.5, 9: 0.4, 10: 0.3 }, wMul: 0.04, aMul: 0.03,
   need: lvl => 1 + Math.floor(lvl / 20) };
-module.exports = { ENCH, CASTLES, SLOTS, GRADES, ITEMS, SELL_K, DROPS, RATE_ADENA, RATE_DROP, SKILLS, PROFS, PROF_LVL, PROF_PRICE, TOWNS, TP_PRICE, NPCS, QUESTS };
+const POT_CD = { hp: 8000, mp: 10000 };   // перезарядка зелий здоровья и маны (отдельно друг от друга)
+const AOE_MAX = 6;                          // сколько целей задевает умение по площади
+module.exports = { POT_CD, AOE_MAX, ENCH, CASTLES, SLOTS, GRADES, ITEMS, SELL_K, DROPS, RATE_ADENA, RATE_DROP, SKILLS, PROFS, PROF_LVL, PROF_PRICE, TOWNS, TP_PRICE, NPCS, QUESTS };

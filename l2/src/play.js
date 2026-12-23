@@ -78,8 +78,10 @@ module.exports = function install(World) {
         this.recalc(e); sess.send(this.userInfo(e)); this.sendInv(sess); store.save(); return;
       }
       if (T.use) {
-        const now = Date.now(); if (now < (sess.potAt || 0)) return this.sysmsg(sess, 'Зелье ещё нельзя использовать.');
-        sess.potAt = now + 1500;
+        const now = Date.now(), kinds = [T.use.hp ? 'hp' : null, T.use.mp ? 'mp' : null].filter(Boolean);
+        sess.potAt = sess.potAt || {};
+        if (kinds.some(k => now < (sess.potAt[k] || 0))) return this.sysmsg(sess, 'Зелье перезаряжается.');
+        for (const k of kinds) { sess.potAt[k] = now + X.POT_CD[k]; sess.send(new Writer(S.SKILL_USE).i32(k === 'hp' ? -1 : -2).i32(X.POT_CD[k]).done()); }
         if (T.use.hp) e.hp = Math.min(e.maxHp, e.hp + T.use.hp);
         if (T.use.mp) e.mp = Math.min(e.maxMp, e.mp + T.use.mp);
         if (--it.n <= 0) c.items = c.items.filter(i => i !== it);
@@ -255,7 +257,12 @@ module.exports = function install(World) {
       const now = Date.now();
       if (now < (e.cds[id] || 0)) return this.sysmsg(sess, sk.name + ': ещё перезаряжается.');
       if (e.mp < sk.mp) return this.sysmsg(sess, 'Не хватает маны.');
-      if (sk.kind === 'dmg') {
+      if (sk.kind === 'dmg' && sk.at === 'self') {
+        const foes = this.aoeTargets(e, e, sk);
+        if (!foes.length) return this.sysmsg(sess, 'Рядом нет врагов.');
+        if (!this.ents.get(e.target) || !foes.includes(this.ents.get(e.target))) e.target = foes[0].id;
+        this.cast(e, sk, foes[0]);
+      } else if (sk.kind === 'dmg') {
         const t = this.ents.get(e.target);
         if (!t || t.dead || (t.type !== 1 && !(t.type === 0 && this.pvpOk(e, t))) || !sess.known.has(t.id)) return this.sysmsg(sess, 'Выберите цель.');
         if (dist(e, t) > sk.range + 20) { e.queued = { id, until: now + 8000 }; e.auto = true; return; }
@@ -268,11 +275,25 @@ module.exports = function install(World) {
       if (!sk || !t || t.dead || now > q.until) { e.queued = null; return; }
       if (dist(e, t) <= sk.range + 20) { e.queued = null; if (now >= (e.cds[sk.id] || 0) && e.mp >= sk.mp) this.cast(e, sk, t); }
     },
+    /** враги в радиусе умения вокруг центра: монстры и, во время осады, чужие игроки */
+    aoeTargets(e, center, sk) {
+      const out = [];
+      for (const m of this.ents.values()) {
+        if (m === e || m.dead || dist(m, center) > sk.aoe) continue;
+        if (m.type === 1 || (m.type === 0 && this.pvpOk(e, m))) out.push(m);
+      }
+      out.sort((a, b) => dist(a, center) - dist(b, center));
+      return out.slice(0, X.AOE_MAX);
+    },
     cast(e, sk, t) {
       const now = Date.now();
       e.mp -= sk.mp; e.cds[sk.id] = now + sk.cd; e.combatUntil = now + 8000; this.dailyEvent(e, 'skill');
       e.sess.send(new Writer(S.SKILL_USE).i32(sk.id).i32(sk.cd).done());
-      if (sk.kind === 'dmg') { e.auto = true; e.target = t.id; this.strike(e, t, { mult: sk.mult, magic: !!sk.magic }); if (!t.dead) t.target = e.id; }
+      if (sk.kind === 'dmg' && sk.aoe) {
+        e.auto = true; if (sk.at !== 'self') e.target = t.id;
+        for (const m of this.aoeTargets(e, sk.at === 'self' ? e : t, sk)) { if (m.dead) continue; this.strike(e, m, { mult: sk.mult, magic: !!sk.magic }); if (!m.dead && m.type === 1) m.target = e.id; }
+      }
+      else if (sk.kind === 'dmg') { e.auto = true; e.target = t.id; this.strike(e, t, { mult: sk.mult, magic: !!sk.magic }); if (!t.dead) t.target = e.id; }
       else if (sk.kind === 'buff') { e.buffUntil = now + sk.dur; e.buffMul = sk.patk; this.sysmsg(e.sess, sk.name + ': ' + sk.desc); }
       else if (sk.kind === 'guard') { e.guardUntil = now + sk.dur; e.guardMul = sk.pdef; this.sysmsg(e.sess, sk.name + ': ' + sk.desc); }
       else if (sk.kind === 'gheal') {

@@ -151,6 +151,12 @@ class World {
     if (Math.random() < 0.08) { d *= 2; flag = 2; }
     return { dmg: Math.max(1, Math.floor(d)), flag };
   }
+  /** разница уровней с монстром: слабый герой бьёт монстра много выше уровнем гораздо слабее, а тот бьёт его сильнее */
+  levelMod(att, def) {
+    if (att.type === 0 && def.type === 1) { const d = def.level - att.level; if (d > 3) return Math.max(0.2, 1 - 0.06 * (d - 3)); }
+    else if (att.type === 1 && def.type === 0) { const d = att.level - def.level; if (d > 3) return Math.min(2, 1 + 0.05 * (d - 3)); }
+    return 1;
+  }
   strike(att, def, o) {
     o = o || {};
     let base = att.atk;
@@ -160,6 +166,7 @@ class World {
     }
     const gm = def.type === 0 && !o.magic && Date.now() < (def.guardUntil || 0) ? def.guardMul : 1;
     const r = this.hit(def.type === 0 ? (o.magic ? def.st.mdef : def.st.pdef * gm) : def.def, base);
+    r.dmg = Math.max(1, Math.round(r.dmg * this.levelMod(att, def)));
     def.hp = Math.max(0, def.hp - r.dmg);
     const pk = new Writer(S.ATTACK).i32(att.id).i32(def.id).i32(r.dmg).u8(r.flag).done();
     const seen = new Set([...this.watchers(att), ...this.watchers(def)]); for (const s of seen) s.send(pk);
