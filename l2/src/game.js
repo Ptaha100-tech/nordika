@@ -24,7 +24,7 @@ function flag(s, why) {
   if (flags.length > 60) flags.pop();
 }
 // какие действия считаются «тяжёлыми» и сколько их можно в секунду
-const HEAVY = new Set([C.BUY, C.SELL, C.NPC, C.QUEST, C.CLAN, C.TRADE, C.PROF, C.PARTY, C.TELEPORT, C.USE_ITEM, C.CASTLE, C.ENCHANT, C.DAILY]);
+const HEAVY = new Set([C.BUY, C.SELL, C.NPC, C.QUEST, C.CLAN, C.TRADE, C.PROF, C.PARTY, C.TELEPORT, C.USE_ITEM, C.CASTLE, C.ENCHANT, C.DAILY, C.RANK]);
 
 function issueToken(login) { const t = crypto.randomBytes(24).toString('hex'); tokens.set(t, { login, exp: Date.now() + cfg.tokenTtlMs }); return t; }
 setInterval(() => { const n = Date.now(); for (const [t, v] of tokens) if (v.exp < n) tokens.delete(t); }, 30000).unref();
@@ -120,6 +120,7 @@ function handle(s, buf) {
     case C.SKILL: world.skill(s, r.i32()); break;
     case C.USE_ITEM: world.useItem(s, r.i32()); break;
     case C.DAILY: world.dailyOpen(s); break;
+    case C.RANK: world.rankOpen(s); break;
     case C.ENCHANT: world.enchant(s, r.i32()); break;
     case C.BUY: world.buy(s, r.i32(), r.i32(), r.i32()); break;
     case C.SELL: world.sell(s, r.i32(), r.i32()); break;

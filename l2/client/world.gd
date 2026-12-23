@@ -192,14 +192,14 @@ func _build_hud() -> void:
 	var mv := VBoxContainer.new()
 	mv.add_theme_constant_override("separation", 6)
 	menu_box.add_child(mv)
-	for it in [["Группа", "party"], ["Обмен", "trade"], ["Клан", "clan"], ["Задания дня", "daily"], ["Настройки", "settings"], ["Помощь", "help"], ["Диагностика", "diag"], ["К выбору персонажа", "chars"], ["Выйти из игры", "logout"]]:
+	for it in [["Группа", "party"], ["Обмен", "trade"], ["Клан", "clan"], ["Задания дня", "daily"], ["Рейтинг", "rank"], ["Настройки", "settings"], ["Помощь", "help"], ["Диагностика", "diag"], ["К выбору персонажа", "chars"], ["Выйти из игры", "logout"]]:
 		var b := Button.new()
 		b.text = it[0]
 		b.custom_minimum_size = Vector2(220, 46)
 		var key: String = it[1]
 		b.pressed.connect(func(): _menu(key))
 		mv.add_child(b)
-	_put(menu_box, 1.0, 0.0, -258, 64, -12, 552)
+	_put(menu_box, 1.0, 0.0, -258, 64, -12, 604)
 	menu_box.visible = false
 	mini = Control.new()
 	mini.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -344,6 +344,9 @@ func _menu(key: String) -> void:
 		"trade": show_trade()
 		"clan": show_clan()
 		"settings": main.show_settings()
+		"rank":
+			rank_want = true
+			net.send_frame(0x2D)
 		"daily":
 			daily_want = true
 			net.send_frame(0x2C)
@@ -528,6 +531,13 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 				clan = d
 				if open_kind == "clan":
 					show_clan()
+		0x2E:
+			var rk = JSON.parse_string(NetS.read_str(r))
+			if typeof(rk) == TYPE_DICTIONARY:
+				rank = rk
+				if rank_want or open_kind == "rank":
+					rank_want = false
+					show_rank()
 		0x2D:
 			var dd = JSON.parse_string(NetS.read_str(r))
 			if typeof(dd) == TYPE_DICTIONARY:
@@ -1332,6 +1342,9 @@ var _next_btn2: Array = []
 var ench: Dictionary = {}
 var daily: Dictionary = {}
 var daily_want := false
+var rank: Dictionary = {}
+var rank_want := false
+var rank_tab := 0
 
 func _row(list: VBoxContainer, title: String, sub: String, btn_text: String, cb: Callable, col := C_TEXT, icon: Texture2D = null) -> void:
 	if icon == null and _next_icon != null:
@@ -1402,6 +1415,45 @@ func _row(list: VBoxContainer, title: String, sub: String, btn_text: String, cb:
 					(n2 as ScrollContainer).scroll_vertical -= int(ev.relative.y))
 		hb.add_child(b2)
 	list.add_child(p)
+
+func show_rank() -> void:
+	var keep := _keep_scroll() if open_kind == "rank" else 0
+	open_kind = "rank"
+	var vb: VBoxContainer = main.modal("Рейтинг")
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	var b1: Button = main.mk_btn("Герои", func():
+		rank_tab = 0
+		show_rank(), 0, 44)
+	var b2: Button = main.mk_btn("Кланы", func():
+		rank_tab = 1
+		show_rank(), 0, 44)
+	b1.text = ("[ Герои ]" if rank_tab == 0 else "Герои")
+	b2.text = ("[ Кланы ]" if rank_tab == 1 else "Кланы")
+	b1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tabs.add_child(b1)
+	tabs.add_child(b2)
+	vb.add_child(tabs)
+	var me := int(rank.get("me", 0))
+	var mc := int(rank.get("myClan", 0))
+	var info_txt := "Ваше место: %d из %d" % [me, int(rank.get("total", 0))] if rank_tab == 0 else ("Ваш клан: %d место" % mc if mc > 0 else "Вы не состоите в клане")
+	vb.add_child(main.mk_label(info_txt, 15, C_GOLD, true))
+	var list := _list_box(vb, 360 if main.portrait else 280)
+	if rank_tab == 0:
+		for h in rank.get("heroes", []):
+			var mine := int(h.id) == int(rank.get("myId", 0))
+			var who: String = "%s %s" % [main.RACES[clampi(int(h.r), 0, 4)], str(PROF_NAMES.get(int(h.p), "Воин" if int(h.c) == 0 else "Маг"))]
+			var sub_t := who + ((" · клан " + str(h.cl)) if str(h.cl) != "" else "") + ("  · в игре" if int(h.on) == 1 else "")
+			_row(list, "%d. %s  ур. %d" % [int(h.i), str(h.n), int(h.l)], sub_t, "", func(): pass, C_TEAL if mine else C_TEXT)
+	else:
+		if rank.get("clans", []).is_empty():
+			list.add_child(main.mk_label("Кланов пока нет", 16, C_DIM, true))
+		for c in rank.get("clans", []):
+			var sub_t := "Игроков: %d, сумма уровней: %d" % [int(c.m), int(c.s)] + ((" · " + str(c.castle)) if str(c.castle) != "" else "")
+			_row(list, "%d. %s" % [int(c.i), str(c.n)], sub_t, "", func(): pass, C_GOLD if str(c.castle) != "" else C_TEXT)
+	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
+	_restore_scroll(keep)
 
 func show_daily() -> void:
 	var keep := _keep_scroll() if open_kind == "daily" else 0

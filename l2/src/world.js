@@ -256,5 +256,5 @@ class World {
   }
   online() { return this.players.size; }
 }
-require('./play')(World); require('./party')(World); require('./trade')(World); require('./clan')(World); require('./siege')(World); require('./daily')(World);
+require('./play')(World); require('./party')(World); require('./trade')(World); require('./clan')(World); require('./siege')(World); require('./daily')(World); require('./rank')(World);
 module.exports = { World };

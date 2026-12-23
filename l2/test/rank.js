@@ -1,0 +1,26 @@
+'use strict';
+/* Проверка рейтинга без сети. */
+process.env.DATA_DIR = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'l2rank-'));
+const src = require('path').join(__dirname, '..', 'src') + '/';
+const { World } = require(src + 'world'), store = require(src + 'store');
+const w = new World(); let fails = 0; const ok = (c, m) => { console.log((c ? '  ok  ' : ' FAIL ') + m); if (!c) fails++; };
+const db = store.raw();
+for (const lg of ['a', 'b', 'c']) db.accounts[lg] = { login: lg, chars: [], banned: lg === 'c' };
+const mk = (lg, name, level, exp, clan) => { const c = store.addChar(lg, { name, race: 0, cls: 0, level, exp, items: [], clanId: clan || 0 }); return c; };
+mk('a', 'Один', 10, 500, 1); mk('a', 'Два', 20, 100, 1); mk('b', 'Три', 20, 900, 2); mk('b', 'Четыре', 5, 0, 0); mk('c', 'Забанен', 80, 0, 0);
+for (let i = 0; i < 30; i++) mk('b', 'Бот' + i, 1, i, 0);
+db.clans[1] = { id: 1, name: 'Альфа', leader: 1, members: [1, 2], created: 1 }; db.clans[2] = { id: 2, name: 'Бета', leader: 3, members: [3], created: 1 };
+db.clans[3] = { id: 3, name: 'Пустой', leader: 99, members: [], created: 1 };
+const R = w.rankData();
+ok(R.top.length === 20, 'в таблице не больше 20 героев');
+ok(R.top[0].n === 'Три' && R.top[1].n === 'Два' && R.top[2].n === 'Один', 'сортировка: уровень, затем опыт');
+ok(!R.top.some(h => h.n === 'Забанен'), 'забаненные в рейтинг не попадают');
+ok(R.top[0].cl === 'Бета' && R.top[2].cl === 'Альфа', 'у героя указан клан');
+ok(R.clans.length === 2 && R.clans[0].n === 'Альфа' && R.clans[0].s === 30, 'кланы по сумме уровней, пустые скрыты');
+const sess = { send() {} }, e = { char: db.chars[1], level: 25, exp: 1, sess }; sess.ent = e; w.players.set(1, sess);
+w._rank = null; const R2 = w.rankData();
+ok(R2.top[0].n === 'Один' && R2.top[0].on === 1, 'онлайн-игрок учитывается по текущему уровню');
+const { Reader, Framer } = require(src + 'proto'); const rd = new Reader(new Framer(65535).push(w.rankPacket(e))[0]); rd.u8();
+const pk = JSON.parse(rd.str(60000)); ok(pk.me === 1 && pk.heroes.length === 20 && pk.total === 34, 'пакет: моё место ' + pk.me + ', героев всего ' + pk.total);
+ok(!/hash|salt|login|account/.test(JSON.stringify(pk)), 'в пакете нет логинов и данных аккаунтов');
+console.log(fails ? '\nПровалено: ' + fails : '\nВсе проверки пройдены'); process.exit(fails ? 1 : 0);
