@@ -177,6 +177,7 @@ module.exports = function install(World) {
 
     // ---------- добыча
     onKill(p, m, noDrop) {
+      this.dailyEvent(p, 'kill', m);
       const c = p.char, dr = noDrop ? null : X.DROPS[m.tpl], got = [];
       if (dr) {
         const k = p.level - m.level > 8 ? 0.3 : 1;
@@ -269,7 +270,7 @@ module.exports = function install(World) {
     },
     cast(e, sk, t) {
       const now = Date.now();
-      e.mp -= sk.mp; e.cds[sk.id] = now + sk.cd; e.combatUntil = now + 8000;
+      e.mp -= sk.mp; e.cds[sk.id] = now + sk.cd; e.combatUntil = now + 8000; this.dailyEvent(e, 'skill');
       e.sess.send(new Writer(S.SKILL_USE).i32(sk.id).i32(sk.cd).done());
       if (sk.kind === 'dmg') { e.auto = true; e.target = t.id; this.strike(e, t, { mult: sk.mult, magic: !!sk.magic }); if (!t.dead) t.target = e.id; }
       else if (sk.kind === 'buff') { e.buffUntil = now + sk.dur; e.buffMul = sk.patk; this.sysmsg(e.sess, sk.name + ': ' + sk.desc); }

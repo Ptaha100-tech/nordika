@@ -192,14 +192,14 @@ func _build_hud() -> void:
 	var mv := VBoxContainer.new()
 	mv.add_theme_constant_override("separation", 6)
 	menu_box.add_child(mv)
-	for it in [["Группа", "party"], ["Обмен", "trade"], ["Клан", "clan"], ["Настройки", "settings"], ["Помощь", "help"], ["Диагностика", "diag"], ["К выбору персонажа", "chars"], ["Выйти из игры", "logout"]]:
+	for it in [["Группа", "party"], ["Обмен", "trade"], ["Клан", "clan"], ["Задания дня", "daily"], ["Настройки", "settings"], ["Помощь", "help"], ["Диагностика", "diag"], ["К выбору персонажа", "chars"], ["Выйти из игры", "logout"]]:
 		var b := Button.new()
 		b.text = it[0]
 		b.custom_minimum_size = Vector2(220, 46)
 		var key: String = it[1]
 		b.pressed.connect(func(): _menu(key))
 		mv.add_child(b)
-	_put(menu_box, 1.0, 0.0, -258, 64, -12, 500)
+	_put(menu_box, 1.0, 0.0, -258, 64, -12, 552)
 	menu_box.visible = false
 	mini = Control.new()
 	mini.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -344,6 +344,9 @@ func _menu(key: String) -> void:
 		"trade": show_trade()
 		"clan": show_clan()
 		"settings": main.show_settings()
+		"daily":
+			daily_want = true
+			net.send_frame(0x2C)
 		"help": OS.shell_open(main.base + "/guide")
 		"diag": main.show_diag()
 		"chars": main.leave_to_chars()
@@ -525,6 +528,13 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 				clan = d
 				if open_kind == "clan":
 					show_clan()
+		0x2D:
+			var dd = JSON.parse_string(NetS.read_str(r))
+			if typeof(dd) == TYPE_DICTIONARY:
+				daily = dd
+				if daily_want or open_kind == "daily":
+					daily_want = false
+					show_daily()
 		0x2C:
 			var sd = JSON.parse_string(NetS.read_str(r))
 			if typeof(sd) == TYPE_DICTIONARY:
@@ -1320,6 +1330,8 @@ func _list_box(vb: VBoxContainer, h: int) -> VBoxContainer:
 var _next_icon: Texture2D = null
 var _next_btn2: Array = []
 var ench: Dictionary = {}
+var daily: Dictionary = {}
+var daily_want := false
 
 func _row(list: VBoxContainer, title: String, sub: String, btn_text: String, cb: Callable, col := C_TEXT, icon: Texture2D = null) -> void:
 	if icon == null and _next_icon != null:
@@ -1390,6 +1402,24 @@ func _row(list: VBoxContainer, title: String, sub: String, btn_text: String, cb:
 					(n2 as ScrollContainer).scroll_vertical -= int(ev.relative.y))
 		hb.add_child(b2)
 	list.add_child(p)
+
+func show_daily() -> void:
+	var keep := _keep_scroll() if open_kind == "daily" else 0
+	open_kind = "daily"
+	var vb: VBoxContainer = main.modal("Задания дня")
+	var left := int(daily.get("reset", 0))
+	vb.add_child(main.mk_label("Обновление через %d ч %d мин" % [left / 3600, (left % 3600) / 60], 15, C_DIM, true))
+	var list := _list_box(vb, 330 if main.portrait else 270)
+	for t in daily.get("list", []):
+		var done := int(t.done) == 1
+		var title: String = "%s  %d/%d" % [str(t.name), int(t.got), int(t.need)] + ("  [выполнено]" if done else "")
+		_row(list, title, "%s\nНаграда: %d адены, %d опыта" % [str(t.desc), int(t.adena), int(t.exp)], "", func(): pass, C_TEAL if done else C_TEXT)
+	var bonus := "Бонус за все три: %s" % str(daily.get("bonusText", ""))
+	if int(daily.get("bonus", 0)) == 1:
+		bonus += "  (получен)"
+	vb.add_child(main.mk_label(bonus, 15, C_GOLD, true))
+	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
+	_restore_scroll(keep)
 
 func show_inventory() -> void:
 	var keep := _keep_scroll() if open_kind == "inv" else 0

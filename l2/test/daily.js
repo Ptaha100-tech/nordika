@@ -1,0 +1,27 @@
+'use strict';
+/* Проверка ежедневных заданий без сети. */
+process.env.DATA_DIR = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'l2daily-'));
+const src = require('path').join(__dirname, '..', 'src') + '/';
+const { World } = require(src + 'world'), X = require(src + 'content');
+const w = new World(); let fails = 0; const ok = (c, m) => { console.log((c ? '  ok  ' : ' FAIL ') + m); if (!c) fails++; };
+const msgs = []; w.sysmsg = (s, t) => msgs.push(t); w.sendInv = () => {}; w.userInfo = () => Buffer.alloc(1); w.statusPacket = () => Buffer.alloc(1); w.tell = () => {};
+const sess = { send() {} };
+const char = { id: 1, name: 'Т', race: 0, cls: 0, adena: 0, items: [], nextUid: 1, level: 10, quests: {} };
+const e = { id: 5, type: 0, name: 'Т', level: 10, exp: 0, sp: 0, dead: false, char, sess, hp: 1, mp: 1 };
+sess.ent = e; w.players.set(1, sess);
+const near = { level: 9 }, far = { level: 30 };
+let d = w.dailyOf(e);
+ok(d.t.length === 3 && d.t[0].need === 15 && d.t[1].need === 12 && d.t[2].need === 30, 'три задания дня, цели по уровню');
+for (let i = 0; i < 14; i++) w.dailyEvent(e, 'kill', far);
+ok(d.t[0].got === 14 && d.t[1].got === 0, 'далёкие монстры идут только в «Охоту»');
+w.dailyEvent(e, 'kill', far); ok(d.t[0].done === 1 && char.adena > 0, 'задание «Охота» выполнено, адена выдана (' + char.adena + ')');
+const ad1 = char.adena; w.dailyEvent(e, 'kill', far); ok(char.adena === ad1, 'награда за выполненное не повторяется');
+for (let i = 0; i < 12; i++) w.dailyEvent(e, 'kill', near); ok(d.t[1].done === 1, 'монстры своего уровня выполняют второе задание');
+ok(!d.bonus, 'бонус только за все три');
+for (let i = 0; i < 30; i++) w.dailyEvent(e, 'skill'); ok(d.t[2].done === 1 && d.bonus === 1, 'после третьего выдан бонус');
+const sc = char.items.find(i => i.t === 230), sa = char.items.find(i => i.t === 231); ok(sc && sc.n === 2 && sa && sa.n === 3, 'бонус: свитки усиления');
+for (let i = 0; i < 50; i++) w.dailyEvent(e, 'skill'); ok(char.items.find(i => i.t === 230).n === 2, 'бонус выдаётся один раз в день');
+char.daily.day = '2000-1-1'; d = w.dailyOf(e); ok(d.t.every(t => !t.done && t.got === 0) && !d.bonus, 'новый день: задания обновились');
+const { Reader, Framer } = require(src + 'proto'); const rd = new Reader(new Framer(65535).push(w.dailyPacket(e))[0]); rd.u8();
+const pk = JSON.parse(rd.str(60000)); ok(pk.list.length === 3 && pk.reset > 0 && pk.list[0].exp > 0, 'пакет заданий собирается');
+console.log(fails ? '\nПровалено: ' + fails : '\nВсе проверки пройдены'); process.exit(fails ? 1 : 0);
