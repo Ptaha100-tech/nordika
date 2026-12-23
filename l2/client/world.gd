@@ -192,14 +192,14 @@ func _build_hud() -> void:
 	var mv := VBoxContainer.new()
 	mv.add_theme_constant_override("separation", 6)
 	menu_box.add_child(mv)
-	for it in [["Группа", "party"], ["Обмен", "trade"], ["Клан", "clan"], ["Настройки", "settings"], ["Диагностика", "diag"], ["К выбору персонажа", "chars"], ["Выйти из игры", "logout"]]:
+	for it in [["Группа", "party"], ["Обмен", "trade"], ["Клан", "clan"], ["Настройки", "settings"], ["Помощь", "help"], ["Диагностика", "diag"], ["К выбору персонажа", "chars"], ["Выйти из игры", "logout"]]:
 		var b := Button.new()
 		b.text = it[0]
 		b.custom_minimum_size = Vector2(220, 46)
 		var key: String = it[1]
 		b.pressed.connect(func(): _menu(key))
 		mv.add_child(b)
-	_put(menu_box, 1.0, 0.0, -258, 64, -12, 442)
+	_put(menu_box, 1.0, 0.0, -258, 64, -12, 500)
 	menu_box.visible = false
 	mini = Control.new()
 	mini.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -344,6 +344,7 @@ func _menu(key: String) -> void:
 		"trade": show_trade()
 		"clan": show_clan()
 		"settings": main.show_settings()
+		"help": OS.shell_open(main.base + "/guide")
 		"diag": main.show_diag()
 		"chars": main.leave_to_chars()
 		"logout": main.logout()
