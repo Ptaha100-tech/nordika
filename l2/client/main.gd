@@ -65,6 +65,10 @@ func _ready() -> void:
 			at_server = a.substr(9)
 	base = resolve_base()
 	L("Сервер: " + base)
+	sfx = SfxS.new()
+	add_child(sfx)
+	sfx.setup(cfg)
+	get_tree().node_added.connect(_on_node_added)
 	var ovl := CanvasLayer.new()
 	ovl.layer = 10
 	add_child(ovl)
@@ -119,6 +123,10 @@ func ws_url() -> String:
 		u = "ws://" + u.substr(7)
 	return u + "/ws"
 
+func _on_node_added(n: Node) -> void:
+	if n is BaseButton and not (n is OptionButton):
+		(n as BaseButton).pressed.connect(func(): sfx.play("click", -4.0, 0.03))
+
 func load_cfg() -> void:
 	cfg.load("user://settings.cfg")
 
@@ -131,8 +139,12 @@ func apply_settings() -> void:
 	get_viewport().msaa_2d = Viewport.MSAA_4X if q >= 2 else Viewport.MSAA_DISABLED
 	var vol := float(cfg.get_value("snd", "volume", 0.8))
 	AudioServer.set_bus_volume_db(0, linear_to_db(max(vol, 0.0001)))
+	if sfx != null:
+		sfx.set_volumes(float(cfg.get_value("snd", "music", 0.6)), float(cfg.get_value("snd", "sfx", 0.9)))
 
 # ================================================================ оформление
+const SfxS := preload("res://sfx.gd")
+var sfx: Node
 var _fonts := {}
 var _skins := {}
 
@@ -357,6 +369,20 @@ func show_settings() -> void:
 	s.value = float(cfg.get_value("snd", "volume", 0.8))
 	s.custom_minimum_size = Vector2(0, 30)
 	row(vb, "Громкость", s)
+	var sm := HSlider.new()
+	sm.min_value = 0
+	sm.max_value = 1
+	sm.step = 0.05
+	sm.value = float(cfg.get_value("snd", "music", 0.6))
+	sm.custom_minimum_size = Vector2(0, 30)
+	row(vb, "Музыка", sm)
+	var sx := HSlider.new()
+	sx.min_value = 0
+	sx.max_value = 1
+	sx.step = 0.05
+	sx.value = float(cfg.get_value("snd", "sfx", 0.9))
+	sx.custom_minimum_size = Vector2(0, 30)
+	row(vb, "Звуки", sx)
 	var fp := CheckBox.new()
 	fp.text = "Показывать FPS"
 	fp.button_pressed = bool(cfg.get_value("ui", "fps", false))
@@ -378,6 +404,8 @@ func show_settings() -> void:
 		cfg.set_value("gfx", "quality", q.selected)
 		cfg.set_value("gfx", "fps", 30 if f.selected == 0 else 60)
 		cfg.set_value("snd", "volume", s.value)
+		cfg.set_value("snd", "music", sm.value)
+		cfg.set_value("snd", "sfx", sx.value)
 		cfg.set_value("ui", "fps", fp.button_pressed)
 		cfg.set_value("gfx", "daynight", dn.button_pressed)
 		if host != null:

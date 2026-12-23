@@ -474,6 +474,10 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 				ents[id].hp = 0
 				ents[id].moving = false
 				fxs.append({"k": "puff", "a": Vector2(ents[id].x, ents[id].y - 10), "b": Vector2.ZERO, "t": 0.0, "d": 0.7, "c": Color("c9c2b0")})
+				if id == me_id:
+					main.sfx.play("me_die")
+				else:
+					_snd("mob_die", Vector2(ents[id].x, ents[id].y))
 			if id == me_id:
 				dead = true
 				dead_box.visible = true
@@ -491,7 +495,10 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 			if tag == ping_sent_at:
 				ping_ms = Time.get_ticks_msec() - ping_sent_at
 		0x18:
+			var old_lv := int(info.get("level", 0))
 			info.level = r.get_32()
+			if old_lv > 0 and int(info.level) > old_lv:
+				main.sfx.play("levelup")
 			info.exp = r.get_64(); info.exp_l = r.get_64(); info.exp_n = r.get_64()
 			info.sp = r.get_32()
 			var got := r.get_32()
@@ -587,10 +594,13 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 			var scd := r.get_32()
 			if sid == -1:
 				pot_cd["hp"] = Time.get_ticks_msec() + scd
+				main.sfx.play("potion")
 			elif sid == -2:
 				pot_cd["mp"] = Time.get_ticks_msec() + scd
+				main.sfx.play("potion")
 			else:
 				cds[sid] = Time.get_ticks_msec() + scd
+				main.sfx.play("whirl" if (sid == 4 or sid == 7) else "skill", -3.0)
 				if (sid == 4 or sid == 7) and ents.has(me_id):
 					var mp0 := Vector2(ents[me_id].x, ents[me_id].y)
 					fxs.append({"k": "whirl", "a": mp0, "b": mp0, "t": 0.0, "d": 0.5, "c": Color(1.0, 0.85, 0.5), "r": 150.0 if sid == 4 else 170.0})
@@ -663,6 +673,44 @@ func _spawn(r: StreamPeerBuffer) -> void:
 	if id == me_id:
 		dead = e.dead
 
+## звук события в точке мира: тише с расстоянием, далеко не слышно
+func _snd(name: String, pos: Vector2, db := 0.0) -> void:
+	if not ents.has(me_id):
+		return
+	var dist := pos.distance_to(Vector2(ents[me_id].x, ents[me_id].y))
+	if dist > 560.0:
+		return
+	main.sfx.play(name, db - 14.0 * dist / 560.0)
+
+var step_t := 0.0
+var zone_chk := 0.0
+
+func _audio_tick(delta: float) -> void:
+	if not ents.has(me_id):
+		return
+	var me: Dictionary = ents[me_id]
+	if me.moving and not dead:
+		step_t -= delta
+		if step_t <= 0.0:
+			step_t = 0.34
+			var z: Vector2 = _zone_w(float(me.x))
+			var zi := int(z.x) + (1 if z.y > 0.5 else 0)
+			var nm := "step_soft"
+			if _near_town(Vector2(me.x, me.y), 260.0) or zi == 3:
+				nm = "step_hard"
+			elif zi == 2:
+				nm = "step_snow"
+			main.sfx.play(nm, -2.0, 0.12)
+	zone_chk -= delta
+	if zone_chk <= 0.0:
+		zone_chk = 0.6
+		var z2: Vector2 = _zone_w(float(me.x))
+		main.sfx.set_music("zone%d" % clampi(int(z2.x) + (1 if z2.y > 0.5 else 0), 0, 3))
+
+func _exit_tree() -> void:
+	if main != null and main.sfx != null:
+		main.sfx.set_music("")
+
 func _attack(r: StreamPeerBuffer) -> void:
 	var who := r.get_32()
 	var whom := r.get_32()
@@ -682,6 +730,18 @@ func _attack(r: StreamPeerBuffer) -> void:
 			col = Color("ff6b6b")
 		_float(txt, p, col)
 	if ents.has(who):
+		var mage_att: bool = int(ents[who].type) == 0 and int(ents[who].tpl) % 10 == 1
+		_snd("magic" if mage_att else "swing", Vector2(ents[who].x, ents[who].y), -4.0)
+		if ents.has(whom):
+			var wp := Vector2(ents[whom].x, ents[whom].y)
+			if flag == 1:
+				_snd("miss", wp)
+			elif flag == 2:
+				_snd("crit", wp)
+			else:
+				_snd("hit", wp)
+			if whom == me_id and flag != 1:
+				main.sfx.play("hurt", -3.0)
 		ents[who].swing = 0.25
 		if ents.has(whom) and who != whom:
 			var dv := Vector2(ents[whom].x - ents[who].x, ents[whom].y - ents[who].y)
@@ -796,6 +856,7 @@ func do_attack() -> void:
 
 # ---------------------------------------------------------------- кадр
 func _process(delta: float) -> void:
+	_audio_tick(delta)
 	for id in ents:
 		var e: Dictionary = ents[id]
 		if e.get("swing", 0.0) > 0.0:
