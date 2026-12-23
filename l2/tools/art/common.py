@@ -2,7 +2,10 @@
 from PIL import Image, ImageDraw, ImageFilter
 import math, random
 
-S = 4  # коэффициент сглаживания
+import os
+OUT = int(os.environ.get('ART_OUT', '1'))  # во сколько раз крупнее итоговая картинка
+LIGHT = os.environ.get('ART_LIGHT', '0') == '1'  # запекать объёмный свет
+S = 4 * OUT  # коэффициент сглаживания
 
 def rgb(h, a=255):
     h = h.lstrip('#')
@@ -53,7 +56,42 @@ class Canvas:
         self.im = Image.alpha_composite(ol, self.im)
         self.d = ImageDraw.Draw(self.im)
     def done(self):
-        return self.im.resize((self.w, self.h), Image.LANCZOS)
+        im = self.im.resize((self.w * OUT, self.h * OUT), Image.LANCZOS)
+        im = fade_edges(im)
+        return bake(im) if LIGHT else im
+
+def fade_edges(im, frac=0.08):
+    """Свечение не должно обрываться по границе кадра: гасим прозрачность у краёв."""
+    import numpy as np
+    a = np.asarray(im, dtype=np.float32)
+    h, w = a.shape[:2]
+    m = max(2, int(min(h, w) * frac))
+    ramp = np.ones(w, dtype=np.float32); t = np.linspace(0, 1, m) ** 1.5
+    ramp[:m] = t; ramp[-m:] = np.minimum(ramp[-m:], t[::-1])
+    rampy = np.ones(h, dtype=np.float32); rampy[:m] = t; rampy[-m:] = np.minimum(rampy[-m:], t[::-1])
+    a[..., 3] *= rampy[:, None] * ramp[None, :]
+    return Image.fromarray(a.astype(np.uint8))
+
+def bake(im, k=0.9):
+    """Запекает объём: из силуэта строится карта высот, по ней считается свет сверху-слева."""
+    import numpy as np
+    from scipy import ndimage as ndi
+    a = np.asarray(im, dtype=np.float32) / 255.0
+    m = a[..., 3] > 0.4
+    if not m.any():
+        return im
+    R = 5.0 * OUT
+    d = ndi.distance_transform_edt(m)
+    h = ndi.gaussian_filter(np.minimum(d, R) / R * R * 0.6, 0.8 * OUT)
+    gy, gx = np.gradient(h)
+    n = np.stack([-gx, -gy, np.ones_like(gx)], -1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    L = np.array([-0.5, -0.6, 0.62]); L /= np.linalg.norm(L)
+    lam = np.clip((n * L).sum(-1), 0, 1)
+    f = np.clip(1 + k * (lam - L[2]), 0.62, 1.28)
+    out = a.copy()
+    out[..., :3] = np.clip(out[..., :3] * f[..., None], 0, 1)
+    return Image.fromarray((out * 255).astype(np.uint8))
 
 def sheet(images, cols, pad=4, bg=(40, 48, 44, 255), scale=3):
     w = max(i.width for i in images); h = max(i.height for i in images)
