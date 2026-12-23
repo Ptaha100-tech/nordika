@@ -21,6 +21,8 @@ var ents: Dictionary = {}
 var me_id := 0
 var info: Dictionary = {}
 var target_id := 0
+const AtmosS := preload("res://atmos.gd")
+var atmos: Node = null
 var cam: Camera2D
 var hud: CanvasLayer
 var floats: Array = []
@@ -89,6 +91,9 @@ func setup(m: Control, n: Node) -> void:
 	cam.make_current()
 	cam.position = VILLAGE
 	_build_hud()
+	atmos = AtmosS.new()
+	add_child(atmos)
+	atmos.setup(self)
 
 # ---------------------------------------------------------------- интерфейс
 func _bar(col: Color, h: int) -> ProgressBar:
@@ -130,6 +135,7 @@ func _put(c: Control, ax: float, ay: float, left: float, top: float, right: floa
 
 func _build_hud() -> void:
 	hud = CanvasLayer.new()
+	hud.layer = 3
 	add_child(hud)
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -836,6 +842,16 @@ func _draw() -> void:
 		_collect_decor(list, lo, hi)
 	list.sort_custom(func(a, b): return a.y < b.y)
 	var my_lvl: int = info.get("level", 1)
+	var tnow := Time.get_ticks_msec() / 1000.0
+	var sha_a: float = 0.85 - 0.5 * (atmos.night if atmos != null else 0.0)
+	if q >= 1 and atmos != null and atmos.shadow_tex != null:
+		for it in list:
+			if it.has("t"):
+				var st2: Texture2D = it.t
+				var sp: Vector2 = it.p
+				var sw: float = st2.get_width() * float(it.s)
+				var wide := sw * (0.62 if bool(it.get("w", false)) else 0.8)
+				draw_texture_rect(atmos.shadow_tex, Rect2(sp + Vector2(wide * 0.12 - wide * 0.5, -wide * 0.11), Vector2(wide, wide * 0.3)), false, Color(0, 0, 0, sha_a))
 	for it in list:
 		if it.has("e"):
 			var e: Dictionary = it.e
@@ -848,19 +864,71 @@ func _draw() -> void:
 			var dp: Vector2 = it.p
 			var sc: float = it.s
 			var sz := dt.get_size() * sc
-			draw_texture_rect(dt, Rect2(dp - Vector2(sz.x * 0.5, sz.y * it.f), sz), false)
-	for t in TOWNS:
-		var tn: Vector2 = t.p + Vector2(-130, -300)
-		draw_string(font, tn + Vector2(1, 1), str(t.name), HORIZONTAL_ALIGNMENT_CENTER, 260, 22, Color(0, 0, 0, 0.85))
-		draw_string(font, tn, str(t.name), HORIZONTAL_ALIGNMENT_CENTER, 260, 22, Color(0.98, 0.88, 0.55, 0.95))
+			if q >= 1 and bool(it.get("w", false)):
+				var sk := sin(tnow * 1.25 + dp.x * 0.013 + dp.y * 0.007) * 0.035
+				draw_set_transform_matrix(Transform2D(Vector2(1, 0), Vector2(sk, 1), Vector2(-sk * dp.y, 0)))
+				draw_texture_rect(dt, Rect2(dp - Vector2(sz.x * 0.5, sz.y * it.f), sz), false)
+				draw_set_transform_matrix(Transform2D.IDENTITY)
+			else:
+				draw_texture_rect(dt, Rect2(dp - Vector2(sz.x * 0.5, sz.y * it.f), sz), false)
 	# эффекты ударов
 	for fx in fxs:
 		_draw_fx(fx)
-	# плавающий текст
+
+## Подписи, полоски здоровья и числа урона рисуются поверх ночного затемнения, чтобы читались всегда
+func _draw_labels(ci: CanvasItem) -> void:
+	if not visible or cam == null:
+		return
+	var q: int = main.cfg.get_value("gfx", "quality", 1)
+	var font := ThemeDB.fallback_font
+	var c := cam.get_screen_center_position()
+	var lo := c - Vector2(760, 440)
+	var hi := c + Vector2(760, 440)
+	var my_lvl: int = info.get("level", 1)
+	for e in ents.values():
+		var p := Vector2(e.x, e.y)
+		if p.x < lo.x - 60 or p.x > hi.x + 60 or p.y < lo.y - 60 or p.y > hi.y + 60:
+			continue
+		if e.type == 2:
+			var is_shop: bool = e.tpl == 1 or e.tpl == 4 or e.tpl == 9 or e.tpl == 13
+			var is_tp: bool = e.tpl == 3 or e.tpl == 6 or e.tpl == 11 or e.tpl == 15
+			var is_master: bool = e.tpl == 7 or e.tpl == 8 or e.tpl == 12 or e.tpl == 16
+			var mark := "$" if is_shop else ("»" if is_tp else ("+" if is_master else "!"))
+			var bob := sin(Time.get_ticks_msec() / 250.0) * 3.0
+			ci.draw_string(font, p + Vector2(-20, -34 + bob), mark, HORIZONTAL_ALIGNMENT_CENTER, 40, 24, Color("ffd24a"))
+			ci.draw_string(font, p + Vector2(-80, -48), e.name, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, Color(0, 0, 0, 0.8))
+			ci.draw_string(font, p + Vector2(-80.5, -48.5), e.name, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, Color("ffd24a"))
+			continue
+		var is_me: bool = e.id == me_id
+		var mob: bool = e.type == 1
+		var r := 13.0
+		if mob:
+			r = 11.0 + float(e.tpl) * 1.6
+		var nm_col := Color.WHITE
+		if mob:
+			var d := int(e.level) - my_lvl
+			nm_col = Color("ff7b6b") if d >= 4 else (Color("ffd24a") if d >= 1 else (Color.WHITE if d >= -3 else Color("9aa5b8")))
+		elif is_me:
+			nm_col = Color("7fe0d0")
+		var label: String = "%s" % e.name if not mob else "%s (%d)" % [e.name, e.level]
+		if q >= 1 or e.id == target_id or is_me:
+			ci.draw_string(font, p + Vector2(-80, -r - 16), label, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, Color(0, 0, 0, 0.8))
+			ci.draw_string(font, p + Vector2(-80.5, -r - 16.5), label, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, nm_col)
+		if not e.dead and e.maxhp > 0 and (e.hp < e.maxhp or e.id == target_id):
+			var w := 36.0
+			var k := clampf(float(e.hp) / float(e.maxhp), 0.0, 1.0)
+			ci.draw_rect(Rect2(p.x - w / 2.0, p.y - r - 9.0, w, 4.0), Color(0, 0, 0, 0.7))
+			ci.draw_rect(Rect2(p.x - w / 2.0, p.y - r - 9.0, w * k, 4.0), Color("d9534f") if mob else Color("5cb85c"))
+	for t in TOWNS:
+		var tn: Vector2 = t.p + Vector2(-130, -300)
+		if tn.x < lo.x - 300 or tn.x > hi.x + 300 or tn.y < lo.y - 100 or tn.y > hi.y + 100:
+			continue
+		ci.draw_string(font, tn + Vector2(1, 1), str(t.name), HORIZONTAL_ALIGNMENT_CENTER, 260, 22, Color(0, 0, 0, 0.85))
+		ci.draw_string(font, tn, str(t.name), HORIZONTAL_ALIGNMENT_CENTER, 260, 22, Color(0.98, 0.88, 0.55, 0.95))
 	for f in floats:
 		var al := clampf(1.0 - f.a / 1.1, 0.0, 1.0)
-		draw_string(font, f.p + Vector2(-60, 0) + Vector2(1, 1), f.t, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, Color(0, 0, 0, al))
-		draw_string(font, f.p + Vector2(-60, 0), f.t, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, Color(f.c.r, f.c.g, f.c.b, al))
+		ci.draw_string(font, f.p + Vector2(-60, 0) + Vector2(1, 1), f.t, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, Color(0, 0, 0, al))
+		ci.draw_string(font, f.p + Vector2(-60, 0), f.t, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, Color(f.c.r, f.c.g, f.c.b, al))
 
 func _draw_fx(fx: Dictionary) -> void:
 	if fx.t < 0.0:
@@ -1043,7 +1111,7 @@ func _collect_decor(list: Array, lo: Vector2, hi: Vector2) -> void:
 			if t == null:
 				continue
 			var sc := 0.85 + float((h >> 12) & 0xF) / 15.0 * 0.35
-			list.append({"y": p.y, "t": t, "p": p, "s": sc, "f": 0.92})
+			list.append({"y": p.y, "t": t, "p": p, "s": sc, "f": 0.92, "w": not nm.begins_with("d_rock") and not nm.begins_with("d_srock") and not nm.begins_with("d_erock")})
 	for c in siege:
 		var cpos := Vector2(float(c.x), float(c.y))
 		if cpos.x < lo.x - 300 or cpos.x > hi.x + 300 or cpos.y < lo.y - 300 or cpos.y > hi.y + 300:
@@ -1102,9 +1170,12 @@ func _draw_npc(e: Dictionary, p: Vector2, font: Font) -> void:
 	var is_tp: bool = e.tpl == 3 or e.tpl == 6 or e.tpl == 11 or e.tpl == 15
 	var is_master: bool = e.tpl == 7 or e.tpl == 8 or e.tpl == 12 or e.tpl == 16
 	var col := Color("c9a05a") if is_shop else (Color("4fb3c9") if is_tp else (Color("d65f5f") if is_master else Color("9b6fd6")))
-	draw_set_transform(p + Vector2(0, 10), 0.0, Vector2(1.0, 0.4))
-	draw_circle(Vector2.ZERO, 16.0, Color(0, 0, 0, 0.35))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if atmos != null and atmos.shadow_tex != null:
+		draw_texture_rect(atmos.shadow_tex, Rect2(p + Vector2(-26, 2), Vector2(52, 16)), false, Color(0, 0, 0, 0.95 - 0.4 * atmos.night))
+	else:
+		draw_set_transform(p + Vector2(0, 10), 0.0, Vector2(1.0, 0.4))
+		draw_circle(Vector2.ZERO, 16.0, Color(0, 0, 0, 0.35))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var kind := "merchant" if is_shop else ("guide" if is_tp else ("master" if is_master else "elder"))
 	var nt := _tex("n_" + kind)
 	if nt != null:
@@ -1112,11 +1183,6 @@ func _draw_npc(e: Dictionary, p: Vector2, font: Font) -> void:
 	else:
 		draw_circle(p, 15.0, col)
 		draw_circle(p + Vector2(0, -9), 8.0, col.lightened(0.3))
-	var mark := "$" if is_shop else ("»" if is_tp else ("+" if is_master else "!"))
-	var bob := sin(Time.get_ticks_msec() / 250.0) * 3.0
-	draw_string(font, p + Vector2(-20, -34 + bob), mark, HORIZONTAL_ALIGNMENT_CENTER, 40, 24, Color("ffd24a"))
-	draw_string(font, p + Vector2(-80, -48), e.name, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, Color(0, 0, 0, 0.8))
-	draw_string(font, p + Vector2(-80.5, -48.5), e.name, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, Color("ffd24a"))
 
 func _draw_ent(e: Dictionary, p: Vector2, font: Font, q: int, my_lvl: int) -> void:
 	if e.type == 2:
@@ -1140,9 +1206,12 @@ func _draw_ent(e: Dictionary, p: Vector2, font: Font, q: int, my_lvl: int) -> vo
 	if e.dead:
 		body = body.darkened(0.6)
 	if q >= 1:
-		draw_set_transform(p + Vector2(0, r * 0.7), 0.0, Vector2(1.0, 0.4))
-		draw_circle(Vector2.ZERO, r * 1.1, Color(0, 0, 0, 0.35))
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		if atmos != null and atmos.shadow_tex != null:
+			draw_texture_rect(atmos.shadow_tex, Rect2(p + Vector2(-r * 1.5 + 2.0, r * 0.7 - r * 0.45), Vector2(r * 3.0, r * 0.9)), false, Color(0, 0, 0, 0.95 - 0.4 * atmos.night))
+		else:
+			draw_set_transform(p + Vector2(0, r * 0.7), 0.0, Vector2(1.0, 0.4))
+			draw_circle(Vector2.ZERO, r * 1.1, Color(0, 0, 0, 0.35))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# кольца выбора и «это вы» лежат на земле под ногами, а не поверх фигурки
 	if e.id == target_id or is_me:
 		draw_set_transform(p + Vector2(0, r * 0.7), 0.0, Vector2(1.0, 0.4))
@@ -1172,23 +1241,6 @@ func _draw_ent(e: Dictionary, p: Vector2, font: Font, q: int, my_lvl: int) -> vo
 					draw_circle(p + off + Vector2(r + 3, -r - 3), 4.0, Color("ffd24a"))
 				else:
 					draw_line(p + off + Vector2(r, 0), p + off + Vector2(r + 14, -8), Color("e6e6e6"), 3.0)
-	# имя и полоска
-	var nm_col := Color.WHITE
-	if mob:
-		var d := int(e.level) - my_lvl
-		nm_col = Color("ff7b6b") if d >= 4 else (Color("ffd24a") if d >= 1 else (Color.WHITE if d >= -3 else Color("9aa5b8")))
-	elif is_me:
-		nm_col = Color("7fe0d0")
-	var label: String = "%s" % e.name if not mob else "%s (%d)" % [e.name, e.level]
-	if q >= 1 or e.id == target_id or is_me:
-		draw_string(font, p + Vector2(-80, -r - 16), label, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, Color(0, 0, 0, 0.8))
-		draw_string(font, p + Vector2(-80.5, -r - 16.5), label, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, nm_col)
-	if not e.dead and e.maxhp > 0 and (e.hp < e.maxhp or e.id == target_id):
-		var w := 36.0
-		var k := clampf(float(e.hp) / float(e.maxhp), 0.0, 1.0)
-		draw_rect(Rect2(p.x - w / 2.0, p.y - r - 9.0, w, 4.0), Color(0, 0, 0, 0.7))
-		draw_rect(Rect2(p.x - w / 2.0, p.y - r - 9.0, w * k, 4.0), Color("d9534f") if mob else Color("5cb85c"))
-
 
 # ---------------------------------------------------------------- предметы, умения, задания
 func _npc_click(id: int) -> void:

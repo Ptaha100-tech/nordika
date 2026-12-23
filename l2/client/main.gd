@@ -318,6 +318,10 @@ func show_settings() -> void:
 	fp.text = "Показывать FPS"
 	fp.button_pressed = bool(cfg.get_value("ui", "fps", false))
 	row(vb, "Интерфейс", fp)
+	var dn := CheckBox.new()
+	dn.text = "Смена дня и ночи"
+	dn.button_pressed = bool(cfg.get_value("gfx", "daynight", true))
+	row(vb, "Мир", dn)
 	var host: LineEdit = null
 	if not OS.has_feature("web"):
 		host = LineEdit.new()
@@ -332,6 +336,7 @@ func show_settings() -> void:
 		cfg.set_value("gfx", "fps", 30 if f.selected == 0 else 60)
 		cfg.set_value("snd", "volume", s.value)
 		cfg.set_value("ui", "fps", fp.button_pressed)
+		cfg.set_value("gfx", "daynight", dn.button_pressed)
 		if host != null:
 			cfg.set_value("net", "host", host.text.strip_edges().rstrip("/"))
 			base = resolve_base()
