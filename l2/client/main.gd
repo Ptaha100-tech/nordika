@@ -133,25 +133,74 @@ func apply_settings() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(max(vol, 0.0001)))
 
 # ================================================================ оформление
+var _fonts := {}
+var _skins := {}
+
+func font(kind: String) -> Font:
+	if _fonts.has(kind):
+		return _fonts[kind]
+	var f: Font = null
+	match kind:
+		"body": f = load("res://art/fonts/FiraSans-Regular.ttf")
+		"bold": f = load("res://art/fonts/FiraSans-SemiBold.ttf")
+		"head":
+			var fv := FontVariation.new()
+			fv.base_font = load("res://art/fonts/Lora-Variable.ttf")
+			fv.variation_opentype = {2003265652: 700}
+			f = fv
+	_fonts[kind] = f
+	return f
+
+## Рамка с градиентом, закруглёнными углами и тонкой светлой кромкой. Рисуется в коде один раз и запоминается.
+func skin(top: Color, bot: Color, border: Color, r := 10, hl := 0.14, margin := 10.0) -> StyleBoxTexture:
+	var key := "%s|%s|%s|%d|%.2f|%.0f" % [top.to_html(true), bot.to_html(true), border.to_html(true), r, hl, margin]
+	if _skins.has(key):
+		return _skins[key]
+	var sz := 48
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var half := Vector2(sz, sz) * 0.5
+	for y in sz:
+		for x in sz:
+			var q := (Vector2(x + 0.5, y + 0.5) - half).abs() - (half - Vector2(r, r))
+			var d := Vector2(maxf(q.x, 0.0), maxf(q.y, 0.0)).length() + minf(maxf(q.x, q.y), 0.0) - r
+			var a := clampf(0.5 - d, 0.0, 1.0)
+			if a <= 0.0:
+				continue
+			var c := top.lerp(bot, float(y) / float(sz - 1))
+			if d > -1.6:
+				c = c.lerp(border, clampf(d + 1.6, 0.0, 1.0))
+			elif y >= 2 and y <= 3 and d < -2.0:
+				c = c.lightened(hl)
+			c.a *= a
+			img.set_pixel(x, y, c)
+	var sb := StyleBoxTexture.new()
+	sb.texture = ImageTexture.create_from_image(img)
+	sb.texture_margin_left = r + 2
+	sb.texture_margin_right = r + 2
+	sb.texture_margin_top = r + 2
+	sb.texture_margin_bottom = r + 2
+	sb.set_content_margin_all(margin)
+	_skins[key] = sb
+	return sb
+
 func make_theme() -> Theme:
 	var t := Theme.new()
 	t.default_font_size = 18
+	t.default_font = font("body")
+	t.set_font("font", "Button", font("bold"))
+	ThemeDB.fallback_font = font("bold")
 	t.set_color("font_color", "Label", C_TEXT)
-	for st_name in ["normal", "hover", "pressed", "disabled", "focus"]:
-		var sb := StyleBoxFlat.new()
-		sb.set_corner_radius_all(8)
-		sb.set_content_margin_all(10)
-		sb.set_border_width_all(1)
-		sb.border_color = Color(0.88, 0.72, 0.36, 0.45)
-		match st_name:
-			"normal": sb.bg_color = C_PANEL2
-			"hover": sb.bg_color = Color("2c3d63")
-			"pressed": sb.bg_color = Color("3a4f7f")
-			"disabled": sb.bg_color = Color("1a2236")
-			"focus":
-				sb.bg_color = Color(0, 0, 0, 0)
-				sb.border_color = C_GOLD
-		t.set_stylebox(st_name, "Button", sb)
+	var gold := Color("8f7a43")
+	t.set_stylebox("normal", "Button", skin(Color("3a4e7a"), Color("233254"), gold, 9, 0.14, 10))
+	t.set_stylebox("hover", "Button", skin(Color("4a6196"), Color("2d4069"), Color("c9a85a"), 9, 0.16, 10))
+	t.set_stylebox("pressed", "Button", skin(Color("1b2640"), Color("2a3b63"), Color("c9a85a"), 9, 0.0, 10))
+	t.set_stylebox("disabled", "Button", skin(Color("202a40"), Color("182034"), Color("3a4256"), 9, 0.0, 10))
+	var fo := StyleBoxFlat.new()
+	fo.bg_color = Color(0, 0, 0, 0)
+	fo.set_corner_radius_all(9)
+	fo.set_border_width_all(2)
+	fo.border_color = C_GOLD
+	t.set_stylebox("focus", "Button", fo)
 	t.set_color("font_color", "Button", C_TEXT)
 	t.set_color("font_hover_color", "Button", Color.WHITE)
 	t.set_color("font_disabled_color", "Button", C_DIM)
@@ -175,6 +224,8 @@ func mk_label(text: String, size := 18, col := C_TEXT, center := false) -> Label
 	l.text = text
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", col)
+	if size >= 24:
+		l.add_theme_font_override("font", font("head"))
 	if center:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -189,15 +240,7 @@ func mk_btn(text: String, cb: Callable, minw := 0, minh := 52) -> Button:
 
 func mk_panel(pad := 18) -> PanelContainer:
 	var p := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(C_PANEL.r, C_PANEL.g, C_PANEL.b, 0.94)
-	sb.set_corner_radius_all(14)
-	sb.set_content_margin_all(pad)
-	sb.set_border_width_all(1)
-	sb.border_color = Color(0.88, 0.72, 0.36, 0.4)
-	sb.shadow_color = Color(0, 0, 0, 0.5)
-	sb.shadow_size = 14
-	p.add_theme_stylebox_override("panel", sb)
+	p.add_theme_stylebox_override("panel", skin(Color(0.145, 0.19, 0.29, 0.97), Color(0.075, 0.105, 0.17, 0.97), Color("a98c47"), 14, 0.08, float(pad)))
 	return p
 
 func new_screen() -> Control:

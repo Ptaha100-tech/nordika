@@ -103,24 +103,42 @@ func _bar(col: Color, h: int) -> ProgressBar:
 	b.show_percentage = false
 	b.custom_minimum_size = Vector2(0, h)
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0, 0, 0, 0.55)
-	bg.set_corner_radius_all(4)
+	bg.bg_color = Color(0.02, 0.03, 0.06, 0.78)
+	bg.set_corner_radius_all(maxi(3, h / 3))
+	bg.set_border_width_all(1)
+	bg.border_color = Color(0.85, 0.72, 0.4, 0.35)
 	var fl := StyleBoxFlat.new()
 	fl.bg_color = col
-	fl.set_corner_radius_all(4)
+	fl.set_corner_radius_all(maxi(3, h / 3))
+	fl.set_border_width_all(1)
+	fl.border_color = col.lightened(0.3)
 	b.add_theme_stylebox_override("background", bg)
 	b.add_theme_stylebox_override("fill", fl)
+	# глянец: светлая полоса по верхней половине
+	var gt := GradientTexture2D.new()
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(0, 1)
+	var gr := Gradient.new()
+	gr.colors = PackedColorArray([Color(1, 1, 1, 0.42), Color(1, 1, 1, 0.0)])
+	gt.gradient = gr
+	gt.height = 16
+	gt.width = 4
+	var gl := TextureRect.new()
+	gl.texture = gt
+	gl.stretch_mode = TextureRect.STRETCH_SCALE
+	gl.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	gl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gl.anchor_right = 1.0
+	gl.anchor_bottom = 0.55
+	gl.offset_left = 2
+	gl.offset_right = -2
+	gl.offset_top = 1
+	b.add_child(gl)
 	return b
 
 func _panel(alpha := 0.72) -> PanelContainer:
 	var p := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.09, 0.15, alpha)
-	sb.set_corner_radius_all(8)
-	sb.set_content_margin_all(8)
-	sb.border_color = Color(0.88, 0.72, 0.36, 0.35)
-	sb.set_border_width_all(1)
-	p.add_theme_stylebox_override("panel", sb)
+	p.add_theme_stylebox_override("panel", main.skin(Color(0.115, 0.155, 0.245, alpha), Color(0.05, 0.075, 0.13, alpha), Color("8f7a43"), 10, 0.07, 8.0))
 	return p
 
 func _put(c: Control, ax: float, ay: float, left: float, top: float, right: float, bottom: float) -> void:

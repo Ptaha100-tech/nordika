@@ -1,0 +1,3 @@
+Fira Sans (c) The Mozilla Foundation, Telefonica S.A. and Carrois Corporate GbR, SIL Open Font License 1.1.
+Lora (c) The Lora Project Authors (Cyreal), SIL Open Font License 1.1.
+Шрифты свободные, разрешено встраивать в программы.
