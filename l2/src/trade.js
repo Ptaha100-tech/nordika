@@ -53,7 +53,7 @@ module.exports = function (World) {
       const items = [], seen = new Set();
       for (const l of (Array.isArray(d.items) ? d.items : []).slice(0, MAX_LINES)) {
         const u = l.u | 0, it = c.items.find(i => i.u === u); if (!it || it.eq || seen.has(u)) continue;
-        const n = Math.max(1, Math.min(it.n, l.n | 0)); seen.add(u); items.push({ u, t: it.t, n });
+        const n = Math.max(1, Math.min(it.n, l.n | 0)); seen.add(u); items.push({ u, t: it.t, n, p: it.p || 0 });
       }
       const adena = Math.max(0, Math.min(c.adena, Math.floor(Number(d.adena) || 0)));
       tr.offer[e.id] = { items, adena }; tr.ok = {}; this.tradePush(tr);
@@ -68,7 +68,7 @@ module.exports = function (World) {
         tr.ok = {}; this.sysmsg(A.sess, 'В сумке не хватит места для обмена.'); this.sysmsg(B.sess, 'В сумке не хватит места для обмена.'); return this.tradePush(tr);
       }
       const take = (E, o) => { for (const l of o.items) { const it = E.char.items.find(i => i.u === l.u); it.n -= l.n; if (it.n <= 0) E.char.items = E.char.items.filter(i => i !== it); } E.char.adena -= o.adena; };
-      const give = (E, o) => { for (const l of o.items) this.addItem(E.char, l.t, l.n); E.char.adena += o.adena; };
+      const give = (E, o) => { for (const l of o.items) { const ni = this.addItem(E.char, l.t, l.n); if (ni && l.p && !X.ITEMS[l.t].scroll && X.ITEMS[l.t].slot !== undefined) ni.p = l.p; } E.char.adena += o.adena; };
       take(A, oa); take(B, ob); give(A, ob); give(B, oa);
       this.sendInv(A.sess); this.sendInv(B.sess); store.save();
       this.tradeEnd(tr, 'Обмен завершён.');

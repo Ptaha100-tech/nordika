@@ -44,19 +44,20 @@ module.exports = function install(World) {
       if (!stackable(tpl) && n > 1) for (let i = 1; i < n; i++) this.addItem(c, tpl, 1);
       return it;
     },
-    invPacket(c) { return json(S.INV, { adena: c.adena, cap: CAP, items: c.items.map(i => ({ u: i.u, t: i.t, n: i.n, e: i.eq ? 1 : 0 })) }); },
+    invPacket(c) { return json(S.INV, { adena: c.adena, cap: CAP, items: c.items.map(i => ({ u: i.u, t: i.t, n: i.n, e: i.eq ? 1 : 0, p: i.p || 0 })) }); },
     sendInv(sess) { sess.send(this.invPacket(sess.ent.char)); },
     sendAll(sess) {
       const c = sess.ent.char;
       const defs = {}; for (const k in X.ITEMS) { const T = X.ITEMS[k]; defs[k] = Object.assign({}, T); }
-      sess.send(json(S.ITEMDEF, { defs, slots: X.SLOTS }));
+      sess.send(json(S.ITEMDEF, { defs, slots: X.SLOTS, ench: X.ENCH }));
       this.sendInv(sess); this.sendSkills(sess); this.sendQuests(sess);
     },
     recalc(e) {
       const c = e.char, st = D.statsOf(c.race, c.cls, e.level);
       for (const it of c.items) {
         if (!it.eq) continue; const T = X.ITEMS[it.t];
-        st.patk += T.patk || 0; st.matk += T.matk || 0; st.pdef += T.pdef || 0; st.mdef += T.mdef || 0;
+        const k = 1 + (it.p || 0) * (T.slot === 0 ? X.ENCH.wMul : X.ENCH.aMul);
+        st.patk += (T.patk || 0) * k; st.matk += (T.matk || 0) * k; st.pdef += (T.pdef || 0) * k; st.mdef += (T.mdef || 0) * k;
       }
       const pr = c.prof && X.PROFS.find(x => x.id === c.prof);
       if (pr) { const m = pr.m; st.maxHp = Math.floor(st.maxHp * (m.hp || 1)); st.maxMp = Math.floor(st.maxMp * (m.mp || 1)); st.patk = Math.floor(st.patk * (m.patk || 1) * 10) / 10; st.pdef = Math.floor(st.pdef * (m.pdef || 1) * 10) / 10; st.matk = Math.floor(st.matk * (m.matk || 1) * 10) / 10; st.mdef = Math.floor(st.mdef * (m.mdef || 1) * 10) / 10; }
@@ -85,6 +86,25 @@ module.exports = function install(World) {
         this.tell(e, this.statusPacket(e)); this.sendInv(sess); store.save(); return;
       }
       this.sysmsg(sess, 'Этот предмет можно продать торговцу.');
+    },
+
+    /** Усиление вещи свитком: uid вещи */
+    enchant(sess, uid) {
+      const e = sess.ent; if (!e || e.dead) return;
+      if (e.trade) return this.sysmsg(sess, 'Во время обмена усиливать нельзя.');
+      const c = e.char, it = c.items.find(i => i.u === uid); if (!it) return;
+      const T = X.ITEMS[it.t], E = X.ENCH;
+      if (!T || T.slot === undefined) return this.sysmsg(sess, 'Усиливать можно оружие и броню.');
+      const p = it.p || 0; if (p >= E.max) return this.sysmsg(sess, 'Вещь уже усилена до максимума.');
+      const sc = T.slot === 0 ? 230 : 231, need = E.need(T.lvl || 1), have = c.items.find(i => i.t === sc);
+      if (!have || have.n < need) return this.sysmsg(sess, 'Нужно свитков: ' + need + ' (' + X.ITEMS[sc].name + ').');
+      have.n -= need; if (have.n <= 0) c.items = c.items.filter(i => i !== have);
+      const next = p + 1, ok = next <= E.safe || Math.random() < E.chance[next];
+      const nm = T.name;
+      if (ok) { it.p = next; this.sysmsg(sess, nm + ' усилено до +' + next + '.'); if (next >= 8) for (const o of this.players.values()) this.sysmsg(o, e.name + ' усилил ' + nm + ' до +' + next + '!'); }
+      else { it.p = Math.max(E.safe, p - E.drop); this.sysmsg(sess, 'Не получилось. ' + nm + ' теперь +' + it.p + '.'); }
+      if (it.eq) { this.recalc(e); sess.send(this.userInfo(e)); }
+      this.sendInv(sess); store.save();
     },
 
     // ---------- торговля

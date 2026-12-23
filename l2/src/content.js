@@ -101,6 +101,8 @@ const ITEMS = {
   217: { name: 'Осколок лавы', price: 42000, junk: true },
   218: { name: 'Язык пламени', price: 56000, junk: true },
   219: { name: 'Рог демона', price: 74000, junk: true },
+  230: { name: 'Свиток усиления оружия', price: 5000, scroll: 'w' },
+  231: { name: 'Свиток усиления брони', price: 2500, scroll: 'a' },
   220: { name: 'Сердце вулкана', price: 100000, junk: true },
   221: { name: 'Корона пепла', price: 140000, junk: true }
 };
@@ -199,15 +201,15 @@ const NPCS = [
   { tpl: 1, name: 'Торговец Борис', kind: 'shop', x: 2108, y: 1887, stock: [100, 101, 102, 3, 6, 11, 20, 30] },
   { tpl: 2, name: 'Староста Ивар', kind: 'quest', x: 2180, y: 2026, town: 1 },
   { tpl: 3, name: 'Проводник Орвин', kind: 'tp', x: 1840, y: 2112, town: 1 },
-  { tpl: 4, name: 'Торговка Хильда', kind: 'shop', x: 5008, y: 1887, stock: [101, 103, 102, 104, 13, 90, 40, 50, 60] },
+  { tpl: 4, name: 'Торговка Хильда', kind: 'shop', x: 5008, y: 1887, stock: [101, 103, 102, 104, 13, 90, 40, 50, 60, 230, 231] },
   { tpl: 5, name: 'Старейшина Грим', kind: 'quest', x: 5080, y: 2026, town: 2 },
   { tpl: 6, name: 'Проводник Лидия', kind: 'tp', x: 4740, y: 2112, town: 2 },
   { tpl: 7, name: 'Наставник Горвин', kind: 'master', x: 1836, y: 1957, town: 1 },
   { tpl: 8, name: 'Наставница Ингрид', kind: 'master', x: 4736, y: 1957, town: 2 },
-  { tpl: 9, name: 'Торговец Олаф', kind: 'shop', x: 8108, y: 1887, stock: [105, 106, 103, 104, 70, 74, 43, 52, 62] },
+  { tpl: 9, name: 'Торговец Олаф', kind: 'shop', x: 8108, y: 1887, stock: [105, 106, 103, 104, 70, 74, 43, 52, 62, 230, 231] },
   { tpl: 10, name: 'Ярл Свен', kind: 'quest', x: 8180, y: 2026, town: 3 },
   { tpl: 11, name: 'Проводник Бьорн', kind: 'tp', x: 7840, y: 2112, town: 3 },
-  { tpl: 13, name: 'Торговка Эльвира', kind: 'shop', x: 11108, y: 1887, stock: [78, 82, 79, 83, 54, 64, 46, 107, 108] },
+  { tpl: 13, name: 'Торговка Эльвира', kind: 'shop', x: 11108, y: 1887, stock: [78, 82, 79, 83, 54, 64, 46, 107, 108, 230, 231] },
   { tpl: 14, name: 'Хранитель Рагнар', kind: 'quest', x: 11180, y: 2026, town: 4 },
   { tpl: 15, name: 'Проводница Сигрид', kind: 'tp', x: 10840, y: 2112, town: 4 },
   { tpl: 16, name: 'Наставник Хельмут', kind: 'master', x: 10836, y: 1957, town: 4 },
@@ -239,4 +241,7 @@ const QUESTS = [
   { id: 22, giver: 14, name: 'Владыка пепла', mob: 22, need: 6, lvl: 79, prev: 21, text: 'Владыка пепла сидит на своём троне. Победи шестерых его слуг, и мир вздохнёт свободно.', k: 1.5, adena: 4200000, items: [[107, 10]], byCls: [81, 85] },
   { id: 10, giver: 5, name: 'Сердце гор', mob: 10, need: 10, lvl: 34, prev: 9, text: 'Ледяные великаны спустились с вершин. Победишь десять, и твоё имя запомнят.', k: 1.4, adena: 70000, byCls: [16, 93] }
 ];
-module.exports = { CASTLES, SLOTS, GRADES, ITEMS, SELL_K, DROPS, RATE_ADENA, RATE_DROP, SKILLS, PROFS, PROF_LVL, PROF_PRICE, TOWNS, TP_PRICE, NPCS, QUESTS };
+// усиление снаряжения: до +10, до +3 без риска, дальше шанс; при неудаче уровень падает на 1 (не ниже +3), вещь не пропадает
+const ENCH = { max: 10, safe: 3, drop: 1, chance: { 4: 0.9, 5: 0.8, 6: 0.7, 7: 0.6, 8: 0.5, 9: 0.4, 10: 0.3 }, wMul: 0.04, aMul: 0.03,
+  need: lvl => 1 + Math.floor(lvl / 20) };
+module.exports = { ENCH, CASTLES, SLOTS, GRADES, ITEMS, SELL_K, DROPS, RATE_ADENA, RATE_DROP, SKILLS, PROFS, PROF_LVL, PROF_PRICE, TOWNS, TP_PRICE, NPCS, QUESTS };

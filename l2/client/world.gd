@@ -479,6 +479,7 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 			if typeof(d) == TYPE_DICTIONARY:
 				defs = d.get("defs", {})
 				slot_names = d.get("slots", [])
+				ench = d.get("ench", {})
 		0x22:
 			var d = JSON.parse_string(NetS.read_str(r))
 			if typeof(d) == TYPE_DICTIONARY:
@@ -1225,17 +1226,28 @@ func item_name(t: int) -> String:
 		s += " [%s]" % ["", "D", "C", "B", "A"][clampi(int(d.grade), 0, 4)]
 	return s
 
-func item_desc(t: int) -> String:
+func _count_item(t: int) -> int:
+	for it in inv.items:
+		if int(it.t) == t:
+			return int(it.n)
+	return 0
+
+func item_desc(t: int, plus: int = 0) -> String:
 	var d: Dictionary = defs.get(str(t), {})
 	var p: Array = []
+	var k := 1.0
+	if plus > 0:
+		k += float(plus) * (float(ench.get("wMul", 0.04)) if int(d.get("slot", -1)) == 0 else float(ench.get("aMul", 0.03)))
 	if d.has("patk"):
-		p.append("физ. атака +%d" % int(d.patk))
+		p.append("физ. атака +%d" % int(round(float(d.patk) * k)))
 	if d.has("matk"):
-		p.append("маг. атака +%d" % int(d.matk))
+		p.append("маг. атака +%d" % int(round(float(d.matk) * k)))
 	if d.has("pdef"):
-		p.append("физ. защита +%d" % int(d.pdef))
+		p.append("физ. защита +%d" % int(round(float(d.pdef) * k)))
 	if d.has("mdef"):
-		p.append("маг. защита +%d" % int(d.mdef))
+		p.append("маг. защита +%d" % int(round(float(d.mdef) * k)))
+	if d.has("scroll"):
+		p.append("усиливает %s, до +%d" % ["оружие" if str(d.scroll) == "w" else "броню", int(ench.get("max", 10))])
 	if d.has("use"):
 		var u: Dictionary = d.use
 		if u.has("hp"):
@@ -1306,11 +1318,15 @@ func _list_box(vb: VBoxContainer, h: int) -> VBoxContainer:
 	return list
 
 var _next_icon: Texture2D = null
+var _next_btn2: Array = []
+var ench: Dictionary = {}
 
 func _row(list: VBoxContainer, title: String, sub: String, btn_text: String, cb: Callable, col := C_TEXT, icon: Texture2D = null) -> void:
 	if icon == null and _next_icon != null:
 		icon = _next_icon
 	_next_icon = null
+	var extra: Array = _next_btn2
+	_next_btn2 = []
 	var p := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.13, 0.19, 0.31, 0.9)
@@ -1355,6 +1371,24 @@ func _row(list: VBoxContainer, title: String, sub: String, btn_text: String, cb:
 				if n != null and float(drag.d) > 12.0:
 					(n as ScrollContainer).scroll_vertical -= int(ev.relative.y))
 		hb.add_child(b)
+	if extra.size() == 2:
+		var cb2: Callable = extra[1]
+		var drag2 := {"d": 0.0}
+		var b2: Button = main.mk_btn(str(extra[0]), func():
+			if float(drag2.d) > 12.0:
+				return
+			cb2.call(), 100, 48)
+		b2.gui_input.connect(func(ev: InputEvent):
+			if ev is InputEventScreenTouch and ev.pressed:
+				drag2.d = 0.0
+			elif ev is InputEventScreenDrag:
+				drag2.d = float(drag2.d) + absf(ev.relative.y)
+				var n2: Node = b2.get_parent()
+				while n2 != null and not (n2 is ScrollContainer):
+					n2 = n2.get_parent()
+				if n2 != null and float(drag2.d) > 12.0:
+					(n2 as ScrollContainer).scroll_vertical -= int(ev.relative.y))
+		hb.add_child(b2)
 	list.add_child(p)
 
 func show_inventory() -> void:
@@ -1372,13 +1406,23 @@ func show_inventory() -> void:
 		var t := int(it.t)
 		var d: Dictionary = defs.get(str(t), {})
 		var uid := int(it.u)
-		var title := item_name(t) + (" ×%d" % int(it.n) if int(it.n) > 1 else "") + ("  [надето]" if int(it.e) == 1 else "")
+		var plus := int(it.get("p", 0))
+		var title := item_name(t) + (" +%d" % plus if plus > 0 else "") + (" ×%d" % int(it.n) if int(it.n) > 1 else "") + ("  [надето]" if int(it.e) == 1 else "")
 		var act := ""
+		var sub_txt := item_desc(t, plus) if item_desc(t) != "" else "Продаётся торговцу"
 		if d.has("slot"):
 			act = "Снять" if int(it.e) == 1 else "Надеть"
+			var emax := int(ench.get("max", 10))
+			if plus < emax:
+				var sc := 230 if int(d.slot) == 0 else 231
+				var need := 1 + int(int(d.get("lvl", 1)) / 20)
+				var have := _count_item(sc)
+				var ch := 100 if plus + 1 <= int(ench.get("safe", 3)) else int(round(float(ench.get("chance", {}).get(str(plus + 1), 0.0)) * 100.0))
+				sub_txt += "\nУсилить до +%d: шанс %d%%, свитков %d из %d" % [plus + 1, ch, have, need]
+				_next_btn2 = ["Усилить", func(): net.send_i32(0x2B, uid)]
 		elif d.has("use"):
 			act = "Использовать"
-		_row(list, title, item_desc(t) if item_desc(t) != "" else "Продаётся торговцу", act, func(): net.send_i32(0x20, uid), C_TEAL if int(it.e) == 1 else C_TEXT, item_icon(t))
+		_row(list, title, sub_txt, act, func(): net.send_i32(0x20, uid), C_TEAL if int(it.e) == 1 else C_TEXT, item_icon(t))
 	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
 	_restore_scroll(keep)
 
@@ -1647,8 +1691,8 @@ func _trade_invite(from: String) -> void:
 	vb.add_child(main.mk_btn("Принять", func(): _trade_send(1); _close_modal(), 0, 56))
 	vb.add_child(main.mk_btn("Отказаться", func(): _trade_send(2); _close_modal(), 0, 52))
 
-func _item_name(t: int) -> String:
-	return str(defs.get(str(t), {}).get("name", "Предмет"))
+func _item_name(t: int, plus: int = 0) -> String:
+	return str(defs.get(str(t), {}).get("name", "Предмет")) + (" +%d" % plus if plus > 0 else "")
 
 func _trade_offer(items: Array, adena: int) -> void:
 	_trade_send(3, JSON.stringify({"items": items, "adena": adena}))
@@ -1680,7 +1724,7 @@ func show_trade() -> void:
 		var l: Dictionary = cur_items[i]
 		var idx := i
 		_next_icon = item_icon(int(l.t))
-		_row(list, "%s ×%d" % [_item_name(int(l.t)), int(l.n)], "", "Убрать", func():
+		_row(list, "%s ×%d" % [_item_name(int(l.t), int(l.get("p", 0))), int(l.n)], "", "Убрать", func():
 			var arr: Array = []
 			for j in range(cur_items.size()):
 				if j != idx:
@@ -1689,7 +1733,7 @@ func show_trade() -> void:
 	list.add_child(main.mk_label("Адена: %d" % int(mine.get("adena", 0)), 16, C_TEXT, false))
 	list.add_child(main.mk_label("Вы получаете:", 16, C_GOLD, false))
 	for l in theirs.get("items", []):
-		list.add_child(main.mk_label("%s ×%d" % [_item_name(int(l.t)), int(l.n)], 16, C_TEXT, false))
+		list.add_child(main.mk_label("%s ×%d" % [_item_name(int(l.t), int(l.get("p", 0))), int(l.n)], 16, C_TEXT, false))
 	list.add_child(main.mk_label("Адена: %d" % int(theirs.get("adena", 0)), 16, C_TEXT, false))
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 8)
@@ -1727,7 +1771,7 @@ func _trade_pick(cur_items: Array, adena: int) -> void:
 		var u := int(it.u)
 		var n := int(it.n)
 		_next_icon = item_icon(int(it.t))
-		_row(list, "%s ×%d" % [_item_name(int(it.t)), n], "", "Добавить", func():
+		_row(list, "%s ×%d" % [_item_name(int(it.t), int(it.get("p", 0))), n], "", "Добавить", func():
 			var arr: Array = []
 			for l in cur_items:
 				arr.append({"u": int(l.u), "n": int(l.n)})

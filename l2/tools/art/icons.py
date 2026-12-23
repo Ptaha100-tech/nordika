@@ -75,6 +75,21 @@ def potion(kind, size):
     if size == 3: c.glow(cx, cy, r + 4, col[:3] + (80,))
     return c.done()
 
+def scroll(kind):
+    """Свиток усиления: оружие - красная печать и меч, броня - синяя печать и щит."""
+    c = Canvas(48, 48); frame(c, 'c9a24a')
+    c.rect(9, 13, 39, 35, rgb('efe2bf'), outline=rgb('8a6a3a'), ow=1.5, r=2)
+    c.rect(6, 10, 12, 38, rgb('d8c08a'), outline=rgb('8a6a3a'), ow=1.5, r=3)
+    c.rect(36, 10, 42, 38, rgb('d8c08a'), outline=rgb('8a6a3a'), ow=1.5, r=3)
+    col = rgb('c0392b') if kind == 'w' else rgb('2f6fb5')
+    if kind == 'w':
+        c.line([(18, 30), (30, 18)], rgb('5a6270'), 3); c.line([(16, 20), (22, 26)], rgb('8a5a3a'), 2.5)
+    else:
+        c.poly([(18, 17), (30, 17), (30, 26), (24, 32), (18, 26)], rgb('5a6270'), outline=rgb('2a2f38'))
+    c.ell(33, 33, 5, 5, col, outline=shade(col, -.5), ow=1.2)
+    c.glow(24, 24, 18, col[:3] + (50,))
+    return c.done()
+
 def trophy(i):
     c = Canvas(48, 48); frame(c, '8a929c')
     t = i - 200
@@ -235,6 +250,7 @@ if __name__ == '__main__':
     for s in (1, 2, 3):
         potion('hp', s).save(f'{out}/i_hp{s}.png'); potion('mp', s).save(f'{out}/i_mp{s}.png')
     for i in range(200, 222): trophy(i).save(f'{out}/i_t{i}.png')
+    scroll('w').save(f'{out}/i_t230.png'); scroll('a').save(f'{out}/i_t231.png')
     for sid, (gl, col) in SK.items(): sk(gl, col).save(f'{out}/s_{sid}.png')
     os.makedirs('/tmp/shots', exist_ok=True)
     fs = sorted(os.listdir(out)); ims = [Image.open(f'{out}/{f}').convert('RGBA') for f in fs]
