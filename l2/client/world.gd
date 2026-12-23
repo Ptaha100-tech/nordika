@@ -640,6 +640,7 @@ func _spawn(r: StreamPeerBuffer) -> void:
 	e.moving = r.get_u8() != 0
 	e.tx = r.get_float(); e.ty = r.get_float()
 	e.dead = r.get_u8() != 0
+	e["born"] = Time.get_ticks_msec() / 1000.0 if id != me_id else -10.0
 	ents[id] = e
 	if id == me_id:
 		dead = e.dead
@@ -664,6 +665,14 @@ func _attack(r: StreamPeerBuffer) -> void:
 		_float(txt, p, col)
 	if ents.has(who):
 		ents[who].swing = 0.25
+		if ents.has(whom) and who != whom:
+			var dv := Vector2(ents[whom].x - ents[who].x, ents[whom].y - ents[who].y)
+			if dv.length() > 1.0:
+				ents[who]["swdir"] = dv.normalized()
+				if absf(dv.x) > 6.0:
+					ents[who]["face"] = 1.0 if dv.x > 0.0 else -1.0
+	if ents.has(whom) and flag != 1:
+		ents[whom]["hurt"] = 0.18
 	if ents.has(who) and ents.has(whom) and flag != 1:
 		var a := Vector2(ents[who].x, ents[who].y - 22)
 		var b := Vector2(ents[whom].x, ents[whom].y - 22)
@@ -676,6 +685,11 @@ func _attack(r: StreamPeerBuffer) -> void:
 			fxs.append({"k": "claw", "a": a, "b": b, "t": 0.0, "d": 0.28, "c": Color("ff8a7a")})
 		if flag == 2:
 			fxs.append({"k": "burst", "a": b, "b": b, "t": -0.05, "d": 0.4, "c": Color("ffd24a")})
+
+func _dust_col(x: float) -> Color:
+	var zw := _zone_w(x)
+	var z := int(zw.x) + (1 if zw.y > 0.5 else 0)
+	return [Color(0.62, 0.55, 0.42), Color(0.62, 0.62, 0.66), Color(0.92, 0.95, 1.0), Color(0.45, 0.36, 0.34)][clampi(z, 0, 3)]
 
 func _float(t: String, p: Vector2, c: Color) -> void:
 	floats.append({"t": t, "p": p, "c": c, "a": 0.0})
@@ -768,6 +782,14 @@ func _process(delta: float) -> void:
 		var e: Dictionary = ents[id]
 		if e.get("swing", 0.0) > 0.0:
 			e.swing -= delta
+		if e.get("hurt", 0.0) > 0.0:
+			e.hurt -= delta
+		if e.moving and not e.dead:
+			var wph: float = e.get("walk", 0.0)
+			var nph := wph + delta * 11.0
+			if fmod(nph, PI) < fmod(wph, PI) and fxs.size() < 70:
+				fxs.append({"k": "dust", "a": Vector2(e.x, e.y + 8.0), "b": Vector2(e.x, e.y), "t": 0.0, "d": 0.4, "c": _dust_col(float(e.x))})
+			e["walk"] = fmod(nph, TAU * 4.0)
 		if e.moving and not e.dead:
 			var to := Vector2(e.tx - e.x, e.ty - e.y)
 			var step: float = e.speed * delta
@@ -986,6 +1008,10 @@ func _draw_fx(fx: Dictionary) -> void:
 				draw_arc(a, rr * (0.45 + 0.55 * u), a0, a0 + 1.5, 18, Color(c.r, c.g, c.b, 1.0 - u), 7.0 * (1.0 - u * 0.6))
 				draw_arc(a, rr * (0.35 + 0.55 * u), a0 + 0.2, a0 + 1.1, 14, Color(1, 1, 1, 0.7 * (1.0 - u)), 2.0)
 			draw_arc(a, rr * u, 0, TAU, 48, Color(c.r, c.g, c.b, 0.4 * (1.0 - u)), 3.0)
+		"dust":
+			for k in range(3):
+				var dx := (float(k) - 1.0) * 6.0 * (0.5 + u)
+				draw_circle(a + Vector2(dx, -3.0 * u - 1.0), 2.5 + 3.5 * u, Color(c.r, c.g, c.b, 0.5 * (1.0 - u)))
 		"puff":
 			for k in range(5):
 				var dv2 := Vector2.from_angle(float(k) * TAU / 5.0 + 0.5)
@@ -1186,6 +1212,49 @@ func _sprite(t: Texture2D, p: Vector2, size: float, face: float, tint: Color = C
 	draw_texture_rect(t, Rect2(Vector2(-size * 0.5, -size * 0.8), Vector2(size, size)), false, tint)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
+## Спрайт с «живой» анимацией: дыхание, ходьба с наклоном, выпад при ударе, вспышка при попадании, появление
+func _sprite_anim(t: Texture2D, p: Vector2, size: float, face: float, e: Dictionary) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	var id := float(e.id)
+	var sx := 1.0
+	var sy := 1.0
+	var rot := 0.0
+	var off := Vector2.ZERO
+	var tint := Color.WHITE
+	if e.moving:
+		var ph: float = e.get("walk", 0.0)
+		off.y = -absf(sin(ph)) * 4.5
+		rot = sin(ph) * 0.07 * face
+		sx = 1.0 + 0.035 * cos(ph * 2.0)
+		sy = 1.0 - 0.035 * cos(ph * 2.0)
+	else:
+		var br := sin(now * 2.3 + id * 1.7)
+		sy = 1.0 + 0.018 * br
+		sx = 1.0 - 0.01 * br
+	var sw: float = float(e.get("swing", 0.0))
+	if sw > 0.0:
+		var u := 1.0 - sw / 0.25
+		var k := sin(u * PI)
+		var dir: Vector2 = e.get("swdir", Vector2(face, 0.0))
+		off += dir * 15.0 * k
+		sx *= 1.0 + 0.10 * k
+		sy *= 1.0 - 0.08 * k
+		rot += 0.22 * k * face
+	var hurt: float = float(e.get("hurt", 0.0))
+	if hurt > 0.0:
+		var hk := clampf(hurt / 0.18, 0.0, 1.0)
+		tint = Color(1.0, 1.0 - 0.55 * hk, 1.0 - 0.55 * hk)
+		off.x += sin(now * 70.0) * 2.0 * hk
+	var age := now - float(e.get("born", -10.0))
+	if age < 0.35:
+		var ak := clampf(age / 0.35, 0.0, 1.0)
+		sx *= 0.6 + 0.4 * ak
+		sy *= 0.6 + 0.4 * ak
+		tint.a = ak
+	draw_set_transform(p + off, rot, Vector2(face * sx, sy))
+	draw_texture_rect(t, Rect2(Vector2(-size * 0.5, -size * 0.8), Vector2(size, size)), false, tint)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 func _draw_npc(e: Dictionary, p: Vector2, font: Font) -> void:
 	var is_shop: bool = e.tpl == 1 or e.tpl == 4 or e.tpl == 9 or e.tpl == 13
 	var is_tp: bool = e.tpl == 3 or e.tpl == 6 or e.tpl == 11 or e.tpl == 15
@@ -1200,7 +1269,10 @@ func _draw_npc(e: Dictionary, p: Vector2, font: Font) -> void:
 	var kind := "merchant" if is_shop else ("guide" if is_tp else ("master" if is_master else "elder"))
 	var nt := _tex("n_" + kind)
 	if nt != null:
-		_sprite(nt, p + Vector2(0, 12), 72.0, 1.0)
+		var nb := sin(Time.get_ticks_msec() / 1000.0 * 1.9 + float(e.id) * 2.3)
+		draw_set_transform(p + Vector2(0, 12), 0.0, Vector2(1.0 - 0.012 * nb, 1.0 + 0.02 * nb))
+		draw_texture_rect(nt, Rect2(Vector2(-36.0, -57.6), Vector2(72.0, 72.0)), false)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:
 		draw_circle(p, 15.0, col)
 		draw_circle(p + Vector2(0, -9), 8.0, col.lightened(0.3))
@@ -1242,8 +1314,13 @@ func _draw_ent(e: Dictionary, p: Vector2, font: Font, q: int, my_lvl: int) -> vo
 	var ssize := (64.0 if not mob else 80.0 * (0.7 + 0.025 * float(e.tpl)))
 	if e.dead:
 		if st != null:
-			draw_set_transform(p + Vector2(0, r * 0.6), 0.0, Vector2(face, 0.4))
-			draw_texture_rect(st, Rect2(Vector2(-ssize * 0.5, -ssize * 0.8), Vector2(ssize, ssize)), false, Color(0.45, 0.45, 0.45, 0.8))
+			if not e.has("dead_at"):
+				e["dead_at"] = Time.get_ticks_msec()
+			var dk := clampf(float(Time.get_ticks_msec() - int(e.dead_at)) / 380.0, 0.0, 1.0)
+			dk = 1.0 - (1.0 - dk) * (1.0 - dk)
+			draw_set_transform(p + Vector2(0, r * 0.6), 0.25 * face * dk, Vector2(face * (1.0 + 0.1 * dk), 1.0 - 0.6 * dk))
+			var gc := 1.0 - 0.55 * dk
+			draw_texture_rect(st, Rect2(Vector2(-ssize * 0.5, -ssize * 0.8), Vector2(ssize, ssize)), false, Color(gc, gc, gc, 1.0 - 0.2 * dk))
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		else:
 			draw_set_transform(p, 0.0, Vector2(1.0, 0.45))
@@ -1251,8 +1328,10 @@ func _draw_ent(e: Dictionary, p: Vector2, font: Font, q: int, my_lvl: int) -> vo
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:
 		var off := Vector2(0, -absf(sin(Time.get_ticks_msec() / 110.0)) * 3.0) if e.moving else Vector2(0, sin(Time.get_ticks_msec() / 500.0 + float(e.id)) * 0.8)
+		if e.has("dead_at"):
+			e.erase("dead_at")
 		if st != null:
-			_sprite(st, p + Vector2(0, r * 0.7) + off, ssize, face)
+			_sprite_anim(st, p + Vector2(0, r * 0.7), ssize, face, e)
 		else:
 			draw_circle(p + off, r, body)
 			draw_circle(p + off + Vector2(0, -r * 0.55), r * 0.55, body.lightened(0.25))
