@@ -6,6 +6,8 @@ const PROF_NAMES := {1: "Паладин", 2: "Берсерк", 3: "Чароде�
 const WORLD_W := 12500.0
 const WORLD_H := 4000.0
 const TOWNS := [{"id": 1, "name": "Деревня Рассвета", "p": Vector2(2000, 2000), "lv": "1–15"}, {"id": 2, "name": "Грозовой Перевал", "p": Vector2(4900, 2000), "lv": "15–36"}, {"id": 3, "name": "Ледяная Гавань", "p": Vector2(8000, 2000), "lv": "36–60"}, {"id": 4, "name": "Пепельный Предел", "p": Vector2(11000, 2000), "lv": "60–80"}]
+## Места обитания монстров: [id, имя, уровень, центр x, центр y, радиус x, радиус y]. Таблица создаётся tools/gen-mobareas.js
+const MOB_AREAS := [[1, "Лесной волк", 1, 1869, 2006, 447, 374], [2, "Болотная крыса", 3, 1783, 2055, 651, 560], [3, "Костяной стрелок", 6, 1591, 1846, 725, 677], [4, "Каменный гоблин", 10, 1645, 1441, 835, 951], [5, "Пещерный тролль", 15, 2226, 1739, 821, 1119], [6, "Ледяной волк", 20, 5167, 2168, 255, 299], [7, "Горный огр", 24, 5349, 2025, 268, 462], [8, "Грозовой элементаль", 28, 5263, 1659, 349, 541], [9, "Тёмный маг", 32, 5448, 1795, 364, 596], [10, "Ледяной великан", 36, 5597, 1818, 275, 689], [11, "Снежный йети", 40, 8118, 1789, 344, 321], [12, "Костяной рыцарь", 44, 7840, 1854, 389, 438], [13, "Ледяной змей", 48, 8202, 2251, 503, 596], [14, "Проклятый палач", 52, 7542, 2492, 432, 616], [15, "Хранитель льдов", 56, 7824, 2051, 502, 658], [16, "Королевский страж", 60, 7399, 2330, 694, 604], [17, "Пепельный гончий", 62, 11017, 1921, 352, 349], [18, "Лавовый голем", 66, 10895, 1729, 473, 472], [19, "Огненный элементаль", 70, 11353, 2012, 550, 455], [20, "Демон-страж", 74, 10687, 1677, 540, 643], [21, "Хранитель вулкана", 78, 11267, 1654, 624, 656], [22, "Владыка пепла", 80, 10214, 2333, 488, 546]]
 const ZONE_R := 1400.0
 const VILLAGE := Vector2(2000, 2000)
 const VILLAGE_R := 220.0
@@ -57,6 +59,8 @@ var btn_hp: Button
 var btn_mp: Button
 var pot_cd := {"hp": 0, "mp": 0}
 var quest_lbl: Label
+var map_pin := Vector2(-1, -1)
+var map_pin_name := ""
 var hint_lbl: Label
 var hint_tpl := -1  # житель, над которым рисуется стрелка (-1 нет; -2 любой староста)
 var party_lbl: Label
@@ -732,6 +736,9 @@ func _audio_tick(delta: float) -> void:
 	zone_chk -= delta
 	if zone_chk <= 0.0:
 		zone_chk = 0.6
+		if map_pin.x >= 0.0 and Vector2(me.x, me.y).distance_to(map_pin) < 220.0:
+			map_pin = Vector2(-1, -1)
+			chat_add(9, "", "Вы пришли на место, метка убрана.")
 		var z2: Vector2 = _zone_w(float(me.x))
 		main.sfx.set_music("zone%d" % clampi(int(z2.x) + (1 if z2.y > 0.5 else 0), 0, 3))
 
@@ -2196,6 +2203,23 @@ func _map_draw(c: Control, big: bool) -> void:
 		c.draw_circle(p, 5.0 if big else 3.0, Color("e0b85c"))
 		if big:
 			c.draw_string(font, p + Vector2(-75, -ZONE_R * f - 6), str(t.name), HORIZONTAL_ALIGNMENT_CENTER, 150, 12, Color(0.95, 0.85, 0.55))
+	if big:
+		var my_l := int(info.get("level", 1))
+		for a in MOB_AREAS:
+			var dc := _diff_col(int(a[2]) - my_l)
+			var cp: Vector2 = off + Vector2(float(a[3]), float(a[4])) * f
+			var pts := PackedVector2Array()
+			for k in 20:
+				var an := TAU * k / 20.0
+				pts.append(cp + Vector2(cos(an) * float(a[5]), sin(an) * float(a[6])) * f)
+			c.draw_colored_polygon(pts, Color(dc.r, dc.g, dc.b, 0.16))
+			pts.append(pts[0])
+			c.draw_polyline(pts, Color(dc.r, dc.g, dc.b, 0.55), 1.0)
+		for a in MOB_AREAS:
+			var cp2: Vector2 = off + Vector2(float(a[3]), float(a[4])) * f
+			var tx := str(int(a[2]))
+			c.draw_string_outline(font, cp2 + Vector2(-12, 4), tx, HORIZONTAL_ALIGNMENT_CENTER, 24, 11, 3, Color(0, 0, 0, 0.85))
+			c.draw_string(font, cp2 + Vector2(-12, 4), tx, HORIZONTAL_ALIGNMENT_CENTER, 24, 11, Color(1, 1, 1, 0.95))
 	for cs in siege:
 		var cq: Vector2 = off + Vector2(float(cs.x), float(cs.y)) * f
 		var cc := Color(0.95, 0.35, 0.25) if int(cs.on) == 1 else Color(0.85, 0.75, 0.4)
@@ -2210,27 +2234,99 @@ func _map_draw(c: Control, big: bool) -> void:
 		if e.type == 2:
 			continue
 		c.draw_circle(off + Vector2(e.x, e.y) * f, 2.5 if big else 1.5, col)
+	if map_pin.x >= 0.0:
+		var pp: Vector2 = off + map_pin * f
+		var pl := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 200.0)
+		if big and ents.has(me_id):
+			var me_p: Vector2 = off + Vector2(ents[me_id].x, ents[me_id].y) * f
+			c.draw_dashed_line(me_p, pp, Color(1, 0.9, 0.4, 0.7), 1.5, 6.0)
+		c.draw_arc(pp, (8.0 if big else 5.0) + pl * 3.0, 0, TAU, 20, Color("ffd45e"), 2.0)
+		c.draw_circle(pp, 3.0, Color("ffd45e"))
 	if ents.has(me_id):
 		var mp: Vector2 = off + Vector2(ents[me_id].x, ents[me_id].y) * f
 		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 250.0)
 		c.draw_circle(mp, (7.0 if big else 5.0) + pulse * 2.0, Color(1, 1, 1, 0.25))
 		c.draw_circle(mp, 4.0 if big else 3.0, Color(1, 1, 1))
 
+## цвет и слово по разнице уровней: подсказывает, куда идти охотиться
+func _diff_col(d: int) -> Color:
+	if d <= -6:
+		return Color("8f98ad")
+	if d <= 1:
+		return Color("6fd36f")
+	if d <= 3:
+		return Color("ffd45e")
+	return Color("ff6b5e")
+
+func _diff_word(d: int) -> String:
+	if d <= -6:
+		return "слабоваты, мало опыта"
+	if d <= 1:
+		return "в самый раз"
+	if d <= 3:
+		return "сложнее, но по силам"
+	return "опасно, вы бьёте слабее"
+
+func _area_town(cx: float) -> String:
+	var best := ""
+	var bd := 1e9
+	for t in TOWNS:
+		var dd := absf(float((t.p as Vector2).x) - cx)
+		if dd < bd:
+			bd = dd
+			best = str(t.name)
+	return best
+
 func show_world_map() -> void:
+	var keep := _keep_scroll() if open_kind == "map" else 0
 	open_kind = "map"
 	var vb: VBoxContainer = main.modal("Карта мира")
 	var mc := Control.new()
-	mc.custom_minimum_size = Vector2(0, 230 if main.portrait else 250)
+	mc.custom_minimum_size = Vector2(0, 210 if main.portrait else 230)
 	mc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mc.draw.connect(func(): _map_draw(mc, true))
 	vb.add_child(mc)
-	vb.add_child(main.mk_label("Белая точка — вы, красные — монстры рядом, голубые — игроки. Селения безопасны: там можно торговать, брать задания и телепортироваться между ними.", 14, C_DIM, true))
+	var upd := Timer.new()
+	upd.wait_time = 0.1
+	upd.autostart = true
+	upd.timeout.connect(mc.queue_redraw)
+	mc.add_child(upd)
+	vb.add_child(main.mk_label("Селения безопасны: там можно торговать, брать задания и телепортироваться.", 13, C_DIM, true))
+	vb.add_child(main.mk_label("Белая точка — вы. Цвет зон: зелёная — в самый раз, жёлтая — трудно, красная — опасно, серая — слишком слабые монстры. Цифра — уровень.", 13, C_DIM, true))
+	var my_l := int(info.get("level", 1))
+	var list := _list_box(vb, 250 if main.portrait else 190)
+	var fair: Array = []
+	var other: Array = []
+	for a in MOB_AREAS:
+		var d := int(a[2]) - my_l
+		if d >= -5 and d <= 3:
+			fair.append(a)
+		else:
+			other.append(a)
+	if map_pin.x >= 0.0:
+		_row(list, "Метка: " + map_pin_name, "Идите по пунктирной линии. Метка пропадёт, когда дойдёте.", "Убрать", func():
+			map_pin = Vector2(-1, -1)
+			show_world_map(), C_GOLD)
+	if not fair.is_empty():
+		list.add_child(main.mk_label("Подходят вам сейчас", 15, C_GOLD, false))
+	for grp in [fair, other]:
+		if grp == other and not other.is_empty():
+			list.add_child(main.mk_label("Остальные", 15, C_DIM, false))
+		for a in grp:
+			var d2 := int(a[2]) - my_l
+			var nm := str(a[1])
+			var pos := Vector2(float(a[3]), float(a[4]))
+			_row(list, "%s  ур. %d" % [nm, int(a[2])], "%s · %s" % [_area_town(pos.x), _diff_word(d2)], "Показать", func():
+				map_pin = pos
+				map_pin_name = nm
+				show_world_map(), _diff_col(d2))
 	for t in TOWNS:
-		vb.add_child(main.mk_label("%s — монстры %s уровней" % [str(t.name), str(t.lv)], 15, C_TEXT, false))
+		vb.add_child(main.mk_label("%s — монстры %s уровней" % [str(t.name), str(t.lv)], 14, C_TEXT, false))
 	for c in siege:
 		var st := "идёт осада!" if int(c.on) == 1 else "осада ежедневно в %d:00 по времени сервера" % int(c.hour)
-		vb.add_child(main.mk_label("%s (клан от %d ур.) — %s. Владелец: %s" % [str(c.name), int(c.lvl), st, str(c.owner) if str(c.owner) != "" else "никто"], 14, Color("f0dc9a"), true))
+		vb.add_child(main.mk_label("%s (клан от %d ур.) — %s. Владелец: %s" % [str(c.name), int(c.lvl), st, str(c.owner) if str(c.owner) != "" else "никто"], 13, C_DIM, false))
 	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
+	_restore_scroll(keep)
 
 func _clan_send(act: int, body: String = "") -> void:
 	var w := NetS.W()
