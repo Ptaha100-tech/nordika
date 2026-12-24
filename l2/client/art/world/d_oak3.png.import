@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://byfsw5fbn6njq"
-path="res://.godot/imported/d_house2.png-e1106bce011a8c117bbf40384842b336.ctex"
+uid="uid://bkoakhf60r2fi"
+path="res://.godot/imported/d_oak3.png-b3363ab26bba379bff7d5599e9c0cf72.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/world/d_house2.png"
-dest_files=["res://.godot/imported/d_house2.png-e1106bce011a8c117bbf40384842b336.ctex"]
+source_file="res://art/world/d_oak3.png"
+dest_files=["res://.godot/imported/d_oak3.png-b3363ab26bba379bff7d5599e9c0cf72.ctex"]
 
 [params]
 

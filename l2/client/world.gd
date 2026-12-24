@@ -1276,6 +1276,13 @@ func _draw_ground(lo: Vector2, hi: Vector2) -> void:
 					draw_texture_rect_region(tb, Rect2(x + sx, y, st, T), Rect2(sx, 0, st, T), Color(1, 1, 1, zc.y))
 				sx += st
 
+## Новые картинки сделаны вдвое крупнее прежних (чётче на экранах телефонов), поэтому их рисуем с поправкой
+func _dk(nm: String) -> float:
+	for pre in ["d_house", "d_oak", "d_bush", "d_rock", "d_fountain", "d_torch", "d_castle"]:
+		if nm.begins_with(pre):
+			return 0.5
+	return 1.0
+
 func _collect_decor(list: Array, lo: Vector2, hi: Vector2) -> void:
 	var cs := 150.0
 	var cx0 := int(floorf(lo.x / cs))
@@ -1297,7 +1304,7 @@ func _collect_decor(list: Array, lo: Vector2, hi: Vector2) -> void:
 			var nm := ""
 			match z:
 				0:
-					nm = ["d_oak0", "d_oak1", "d_oak0", "d_bush0", "d_rock0", "d_oak1", "d_bush0", "d_rock1"][pick]
+					nm = ["d_oak0", "d_oak1", "d_oak2", "d_bush0", "d_rock0", "d_oak3", "d_bush1", "d_rock1", "d_bush2", "d_oak1"][pick % 10]
 				1:
 					nm = ["d_dead0", "d_dead1", "d_rock0", "d_rock1", "d_pine0", "d_dead0", "d_rock1", "d_pine1"][pick]
 				2:
@@ -1307,7 +1314,7 @@ func _collect_decor(list: Array, lo: Vector2, hi: Vector2) -> void:
 			var t := _wtex(nm)
 			if t == null:
 				continue
-			var sc := 0.85 + float((h >> 12) & 0xF) / 15.0 * 0.35
+			var sc := (0.85 + float((h >> 12) & 0xF) / 15.0 * 0.35) * _dk(nm)
 			list.append({"y": p.y, "t": t, "p": p, "s": sc, "f": 0.92, "w": not nm.begins_with("d_rock") and not nm.begins_with("d_srock") and not nm.begins_with("d_erock")})
 	for c in siege:
 		var cpos := Vector2(float(c.x), float(c.y))
@@ -1315,29 +1322,30 @@ func _collect_decor(list: Array, lo: Vector2, hi: Vector2) -> void:
 			continue
 		var ctex := _wtex("d_castle")
 		if ctex != null:
-			list.append({"y": cpos.y + 20.0, "t": ctex, "p": cpos + Vector2(0, 40), "s": 1.35, "f": 0.92})
+			list.append({"y": cpos.y + 20.0, "t": ctex, "p": cpos + Vector2(0, 40), "s": 1.35 * _dk("d_castle"), "f": 0.92})
 	# селения: дома, фонтан, костёр, факелы
 	for t in TOWNS:
 		var tp: Vector2 = t.p
 		if tp.x < lo.x - 400 or tp.x > hi.x + 400 or tp.y < lo.y - 400 or tp.y > hi.y + 400:
 			continue
 		var kind: int = int(t.id) - 1
-		var ht := _wtex("d_house%d" % kind)
-		if ht != null:
-			for k in range(7):
-				var ang := -PI * 0.5 + (float(k) + 0.5) * TAU / 7.0 + 0.2
-				var hp := tp + Vector2(cos(ang), sin(ang)) * 180.0
-				list.append({"y": hp.y, "t": ht, "p": hp, "s": 0.95, "f": 0.92})
+		for k in range(7):
+			var ht := _wtex("d_house%d_%d" % [kind, k % (4 if kind == 0 else 3)])
+			if ht == null:
+				continue
+			var ang := -PI * 0.5 + (float(k) + 0.5) * TAU / 7.0 + 0.2
+			var hp := tp + Vector2(cos(ang), sin(ang)) * 180.0
+			list.append({"y": hp.y, "t": ht, "p": hp, "s": 0.95 * _dk("d_house"), "f": 0.92})
 		var ft := _wtex("d_fountain")
 		if ft != null:
-			list.append({"y": tp.y - 8.0, "t": ft, "p": tp + Vector2(0, -12), "s": 0.8, "f": 0.82})
+			list.append({"y": tp.y - 8.0, "t": ft, "p": tp + Vector2(0, -12), "s": 0.8 * _dk("d_fountain"), "f": 0.82})
 		var fi := _wtex("d_fire")
 		if fi != null:
 			list.append({"y": tp.y + 130.0, "t": fi, "p": tp + Vector2(20, 130), "s": 0.85, "f": 0.85})
 		var to := _wtex("d_torch")
 		if to != null:
 			for off in [Vector2(-70, -60), Vector2(70, -60), Vector2(-70, 60), Vector2(90, 60)]:
-				list.append({"y": tp.y + off.y, "t": to, "p": tp + off, "s": 1.0, "f": 0.93})
+				list.append({"y": tp.y + off.y, "t": to, "p": tp + off, "s": 1.0 * _dk("d_torch"), "f": 0.93})
 
 func _near_town(p: Vector2, r: float) -> bool:
 	for t in TOWNS:
@@ -1417,7 +1425,9 @@ func _draw_npc(e: Dictionary, p: Vector2, font: Font) -> void:
 		draw_circle(Vector2.ZERO, 16.0, Color(0, 0, 0, 0.35))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var kind := "merchant" if is_shop else ("guide" if is_tp else ("master" if is_master else "elder"))
-	var nt := _tex("n_" + kind)
+	var nt := _tex("n_%d" % int(e.tpl))
+	if nt == null:
+		nt = _tex("n_" + kind)
 	if nt != null:
 		var nb := sin(Time.get_ticks_msec() / 1000.0 * 1.9 + float(e.id) * 2.3)
 		draw_set_transform(p + Vector2(0, 12), 0.0, Vector2(1.0 - 0.012 * nb, 1.0 + 0.02 * nb))
