@@ -1461,7 +1461,7 @@ func _draw_ent(e: Dictionary, p: Vector2, font: Font, q: int, my_lvl: int) -> vo
 		var rc := Color("ffd24a") if e.id == target_id else Color(0.45, 0.9, 0.8, 0.75)
 		draw_arc(Vector2.ZERO, r * 1.7, 0, TAU, 36, rc, 3.0)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	var ssize := (64.0 if not mob else 80.0 * (0.7 + 0.025 * float(e.tpl)))
+	var ssize := ((74.0 if e.type == 0 else 64.0) if not mob else 80.0 * (0.7 + 0.025 * float(e.tpl)))
 	if e.dead:
 		if st != null:
 			if not e.has("dead_at"):
