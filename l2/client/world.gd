@@ -57,6 +57,8 @@ var btn_hp: Button
 var btn_mp: Button
 var pot_cd := {"hp": 0, "mp": 0}
 var quest_lbl: Label
+var hint_lbl: Label
+var hint_tpl := -1  # житель, над которым рисуется стрелка (-1 нет; -2 любой староста)
 var party_lbl: Label
 var party: Array = []
 var trade: Dictionary = {}
@@ -300,6 +302,17 @@ func _build_hud() -> void:
 	quest_lbl.position = Vector2(14, 98)
 	quest_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(quest_lbl)
+	hint_lbl = Label.new()
+	hint_lbl.add_theme_font_size_override("font_size", 14)
+	hint_lbl.add_theme_color_override("font_color", Color("9fd4ff"))
+	hint_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	hint_lbl.add_theme_constant_override("outline_size", 4)
+	hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint_lbl.custom_minimum_size = Vector2(300, 0)
+	hint_lbl.size = Vector2(300, 10)
+	hint_lbl.position = Vector2(14, 214)
+	hint_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(hint_lbl)
 	siege_lbl = Label.new()
 	siege_lbl.add_theme_font_size_override("font_size", 14)
 	siege_lbl.add_theme_color_override("font_color", Color("ff9a7a"))
@@ -507,7 +520,11 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 			if ents.has(me_id):
 				ents[me_id].level = info.level
 			_refresh_me()
-		0x19: chat_add(9, "", NetS.read_str(r))
+			_refresh_hint()
+		0x19:
+			var sm := NetS.read_str(r)
+			chat_add(9, "", sm)
+			_sys_sound(sm)
 		0x1A: _set_target(r.get_32())
 		0x20:
 			var d = JSON.parse_string(NetS.read_str(r))
@@ -684,6 +701,17 @@ func _snd(name: String, pos: Vector2, db := 0.0) -> void:
 
 var step_t := 0.0
 var zone_chk := 0.0
+
+## звуки по системным сообщениям сервера (усиление, торговля, задания)
+func _sys_sound(m: String) -> void:
+	if m.begins_with("Не получилось."):
+		main.sfx.play("enchant_fail")
+	elif m.contains(" усилено до +"):
+		main.sfx.play("enchant_ok")
+	elif m.begins_with("Куплено:") or m.begins_with("Продано:"):
+		main.sfx.play("coin")
+	elif m.begins_with("Задание принято") or (m.begins_with("Задание «") and (m.contains("сдано") or m.contains("» выполнено"))):
+		main.sfx.play("quest")
 
 func _audio_tick(delta: float) -> void:
 	if not ents.has(me_id):
@@ -1043,6 +1071,28 @@ func _draw_labels(ci: CanvasItem) -> void:
 		var al := clampf(1.0 - f.a / 1.1, 0.0, 1.0)
 		ci.draw_string(font, f.p + Vector2(-60, 0) + Vector2(1, 1), f.t, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, Color(0, 0, 0, al))
 		ci.draw_string(font, f.p + Vector2(-60, 0), f.t, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, Color(f.c.r, f.c.g, f.c.b, al))
+	if hint_tpl != -1 and ents.has(me_id):
+		var mp := Vector2(ents[me_id].x, ents[me_id].y)
+		var best_d := 1e9
+		var bp := Vector2.ZERO
+		for e2 in ents.values():
+			if int(e2.type) != 2:
+				continue
+			var nm: String = str(e2.name)
+			var okn: bool = int(e2.tpl) == hint_tpl if hint_tpl >= 0 else (nm.begins_with("Староста") or nm.begins_with("Старейшина") or nm.begins_with("Ярл") or nm.begins_with("Хранитель"))
+			if okn:
+				var dd := Vector2(e2.x, e2.y).distance_to(mp)
+				if dd < best_d:
+					best_d = dd
+					bp = Vector2(e2.x, e2.y)
+		if best_d < 1e8 and best_d < 1400.0:
+			var bob := sin(Time.get_ticks_msec() / 220.0) * 5.0
+			var tip := bp + Vector2(0, -86 + bob)
+			var gold := Color("ffd45e")
+			ci.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-11, -17), tip + Vector2(11, -17)]), gold)
+			ci.draw_rect(Rect2(tip + Vector2(-4, -32), Vector2(8, 15)), gold)
+			ci.draw_polyline(PackedVector2Array([tip, tip + Vector2(-11, -17), tip + Vector2(-4, -17), tip + Vector2(-4, -32), tip + Vector2(4, -32), tip + Vector2(4, -17), tip + Vector2(11, -17), tip]), Color(0.2, 0.12, 0.0, 0.9), 1.5)
+
 
 func _draw_fx(fx: Dictionary) -> void:
 	if fx.t < 0.0:
@@ -2409,6 +2459,25 @@ func _refresh_quest_lbl() -> void:
 			txt = "%s: %d/%d" % [str(q.name), int(q.n), int(q.need)]
 		break
 	quest_lbl.text = txt
+	_refresh_hint()
+
+## Короткие советы новичку и стрелка над нужным жителем. Пропадают с 8 уровня.
+func _refresh_hint() -> void:
+	var txt := ""
+	hint_tpl = -1
+	if hint_lbl != null and int(info.get("level", 1)) < 8:
+		if quests.is_empty():
+			txt = "Совет: подойдите к старосте или старейшине (над ним стрелка), нажмите на него и возьмите задание."
+			hint_tpl = -2
+		else:
+			var q: Dictionary = quests[0]
+			if int(q.s) == 1:
+				txt = "Совет: задание выполнено. Вернитесь к тому, кто его дал, нажмите на него и получите награду."
+				hint_tpl = int(q.get("giver", -2))
+			elif int(q.n) == 0:
+				txt = "Совет: выйдите за деревню, нажмите на монстра, затем на «Атаку». Зелья рядом с ней, умения слева."
+	if hint_lbl != null:
+		hint_lbl.text = txt
 
 func _rebuild_skills() -> void:
 	for c in skill_row.get_children():

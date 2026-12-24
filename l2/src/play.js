@@ -217,7 +217,7 @@ module.exports = function install(World) {
     },
     rewardItems(d, c) { const l = []; for (const [t, n] of d.items || []) l.push([t, n]); if (d.byCls) l.push([d.byCls[c.cls], 1]); return l; },
     rewardText(d, c) { return [this.questExp(d) + ' опыта', d.adena + ' адены'].concat(this.rewardItems(d, c).map(([t, n]) => X.ITEMS[t].name + (n > 1 ? ' ×' + n : ''))).join(', '); },
-    questList(c) { return X.QUESTS.filter(d => c.quests[d.id] && c.quests[d.id].s < 2).map(d => ({ id: d.id, name: d.name, need: d.need, n: c.quests[d.id].n, s: c.quests[d.id].s })); },
+    questList(c) { return X.QUESTS.filter(d => c.quests[d.id] && c.quests[d.id].s < 2).map(d => ({ id: d.id, name: d.name, need: d.need, giver: d.giver, n: c.quests[d.id].n, s: c.quests[d.id].s })); },
     sendQuests(sess) { sess.send(json(S.QUESTS, { list: this.questList(sess.ent.char) })); },
     questAction(sess, npcId, qid, action) {
       const e = sess.ent; if (!e || e.dead) return;
