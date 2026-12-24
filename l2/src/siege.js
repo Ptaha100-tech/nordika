@@ -19,7 +19,7 @@ module.exports = function (World) {
     castleOwner(id) { const st = this.castleState(id); return st.owner ? store.raw().clans[st.owner] || null : null; },
     castleOfClan(clanId) { return clanId ? X.CASTLES.find(c => this.castleState(c.id).owner === clanId) || null : null; },
     /** можно ли бить игрока игроком: только в осаждаемой крепости, разным кланам, не из одной группы */
-    pvpOk(att, def) {
+    siegePvp(att, def) {
       const s = this.siege; if (!s || att.type !== 0 || def.type !== 0 || att === def) return false;
       const a = att.char.clanId, b = def.char.clanId; if (!a || !b || a === b) return false;
       if (att.party && att.party === def.party) return false;

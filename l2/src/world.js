@@ -7,6 +7,7 @@ const store = require('./store');
 const X = require('./content');
 
 const VIEW = 1500, CHAT_R = 1200, RESPAWN_MS = 15000, LEASH = 700, SAVE_MS = 30000;
+const PVP_DMG = 0.55;
 let nextId = 268500000;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -37,7 +38,7 @@ class World {
   }
   spawnPacket(e) {
     return new Writer(S.SPAWN).i32(e.id).u8(e.type).i32(e.tpl).str(e.name).f32(e.x).f32(e.y).f32(e.hx).i32(e.level).i32(e.hp).i32(e.maxHp).f32(e.speed)
-      .u8(e.moving ? 1 : 0).f32(e.dx).f32(e.dy).u8(e.dead ? 1 : 0).done();
+      .u8(e.moving ? 1 : 0).f32(e.dx).f32(e.dy).u8(e.dead ? 1 : 0).u8(this.pvpFlags(e)).done();
   }
   userInfo(e) {
     const c = e.char, st = e.st;
@@ -59,6 +60,7 @@ class World {
     sess.send(this.userInfo(e));
     this.sendAll(sess);
     this.refreshView(sess);
+    sess.send(this.pvpPacket(e)); if (e.char.karma > 0) this.sysmsg(sess, 'Вы всё ещё помечены как убийца. Убейте ещё монстров: ' + e.char.karma + '.');
     this.clanLogin(sess);
     sess.send(this.siegePacket());
     this.sysmsg(sess, 'Добро пожаловать в «' + cfg.serverName + '». Множитель опыта: x' + cfg.rates.xp);
@@ -100,7 +102,7 @@ class World {
     const e = sess.ent; if (!e || e.dead) return;
     const t = this.ents.get(id);
     if (!t || t === e || t.dead || !sess.known.has(id)) return;
-    if (t.type === 0 && !this.pvpOk(e, t)) { this.sysmsg(sess, 'Бить игроков можно только в осаждаемой крепости, и только чужой клан.'); return; }
+    if (t.type === 0 && !this.pvpOk(e, t)) { this.sysmsg(sess, this.pvpWhy(e, t)); return; }
     if (t.type === 2) { this.sysmsg(sess, 'С ним лучше поговорить.'); return; }
     e.target = id; e.auto = true;
     sess.send(new Writer(S.TARGET).i32(id).done());
@@ -166,7 +168,8 @@ class World {
     }
     const gm = def.type === 0 && !o.magic && Date.now() < (def.guardUntil || 0) ? def.guardMul : 1;
     const r = this.hit(def.type === 0 ? (o.magic ? def.st.mdef : def.st.pdef * gm) : def.def, base);
-    r.dmg = Math.max(1, Math.round(r.dmg * this.levelMod(att, def)));
+    r.dmg = Math.max(1, Math.round(r.dmg * this.levelMod(att, def) * (att.type === 0 && def.type === 0 ? PVP_DMG : 1)));
+    if (att.type === 0 && def.type === 0) this.pvpHit(att, def);
     def.hp = Math.max(0, def.hp - r.dmg);
     const pk = new Writer(S.ATTACK).i32(att.id).i32(def.id).i32(r.dmg).u8(r.flag).done();
     const seen = new Set([...this.watchers(att), ...this.watchers(def)]); for (const s of seen) s.send(pk);
@@ -176,6 +179,7 @@ class World {
   }
   die(e, killer) {
     e.dead = true; e.moving = false; e.target = 0; e.auto = false;
+    if (e.type === 0) this.pvpDeath(e, killer);
     this.tell(e, new Writer(S.DIE).i32(e.id).done());
     if (e.type === 1) {
       e.respawnAt = Date.now() + RESPAWN_MS;
@@ -263,5 +267,5 @@ class World {
   }
   online() { return this.players.size; }
 }
-require('./play')(World); require('./party')(World); require('./trade')(World); require('./clan')(World); require('./siege')(World); require('./daily')(World); require('./rank')(World);
+require('./play')(World); require('./party')(World); require('./trade')(World); require('./clan')(World); require('./siege')(World); require('./daily')(World); require('./rank')(World); require('./pvp')(World);
 module.exports = { World };

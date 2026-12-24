@@ -121,6 +121,7 @@ function handle(s, buf) {
     case C.USE_ITEM: world.useItem(s, r.i32()); break;
     case C.DAILY: world.dailyOpen(s); break;
     case C.RANK: world.rankOpen(s); break;
+    case C.PVP: world.pvpToggle(s, r.u8()); break;
     case C.ENCHANT: world.enchant(s, r.i32()); break;
     case C.BUY: world.buy(s, r.i32(), r.i32(), r.i32()); break;
     case C.SELL: world.sell(s, r.i32(), r.i32()); break;

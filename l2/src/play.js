@@ -179,7 +179,7 @@ module.exports = function install(World) {
 
     // ---------- добыча
     onKill(p, m, noDrop) {
-      this.dailyEvent(p, 'kill', m);
+      this.dailyEvent(p, 'kill', m); this.pvpWash(p, m);
       const c = p.char, dr = noDrop ? null : X.DROPS[m.tpl], got = [];
       if (dr) {
         const k = p.level - m.level > 8 ? 0.3 : 1;

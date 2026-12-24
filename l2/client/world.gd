@@ -55,6 +55,10 @@ var skill_btns: Dictionary = {}
 var btn_atk: Button
 var btn_stop: Button
 var btn_bag: Button
+var btn_pvp: Button
+var pvp_lbl: Label
+var pvp_on := false
+var karma := 0
 var btn_hp: Button
 var btn_mp: Button
 var pot_cd := {"hp": 0, "mp": 0}
@@ -297,6 +301,19 @@ func _build_hud() -> void:
 	btn_bag.text = "Сумка"
 	btn_bag.pressed.connect(show_inventory)
 	root.add_child(btn_bag)
+	btn_pvp = Button.new()
+	btn_pvp.add_theme_font_size_override("font_size", 15)
+	btn_pvp.focus_mode = Control.FOCUS_NONE
+	btn_pvp.pressed.connect(func(): _pvp_press())
+	root.add_child(btn_pvp)
+	pvp_lbl = Label.new()
+	pvp_lbl.add_theme_font_size_override("font_size", 13)
+	pvp_lbl.add_theme_color_override("font_color", Color("ff6a5a"))
+	pvp_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	pvp_lbl.add_theme_constant_override("outline_size", 4)
+	pvp_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(pvp_lbl)
+	_refresh_pvp()
 	btn_hp = _pot_button("hp")
 	btn_mp = _pot_button("mp")
 	root.add_child(btn_hp)
@@ -392,8 +409,12 @@ func layout() -> void:
 		_put(skill_row, 1.0, 1.0, -m - 120 - 12 - 148 - 10 - 7 * 84, -m - 92, -m - 120 - 12 - 148 - 10, -m)
 	if port:
 		_put(chat_panel, 0.0, 1.0, 10, -m - 120 - 10 - 76 - 10 - 185, sz.x - 10, -m - 120 - 10 - 76 - 10)
+		_put(btn_pvp, 0.0, 1.0, 10, -m - 120 - 10 - 76 - 10 - 185 - 6 - 40, 124, -m - 120 - 10 - 76 - 10 - 185 - 6)
+		_put(pvp_lbl, 0.0, 1.0, 132, -m - 120 - 10 - 76 - 10 - 185 - 6 - 34, 380, -m - 120 - 10 - 76 - 10 - 185 - 6 - 8)
 	else:
 		_put(chat_panel, 0.0, 1.0, 10, -196, 380, -10)
+		_put(btn_pvp, 0.0, 1.0, 10, -196 - 6 - 40, 124, -196 - 6)
+		_put(pvp_lbl, 0.0, 1.0, 132, -196 - 6 - 34, 380, -196 - 6 - 8)
 
 func _menu(key: String) -> void:
 	menu_box.visible = false
@@ -600,6 +621,16 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 				clan = d
 				if open_kind == "clan":
 					show_clan()
+		0x2F:
+			var pid := r.get_32()
+			var pfl := r.get_u8()
+			var pk := r.get_32()
+			if ents.has(pid):
+				ents[pid]["pf"] = pfl
+			if pid == me_id:
+				pvp_on = (pfl & 1) != 0
+				karma = pk
+				_refresh_pvp()
 		0x2E:
 			var rk = JSON.parse_string(NetS.read_str(r))
 			if typeof(rk) == TYPE_DICTIONARY:
@@ -703,10 +734,12 @@ func _spawn(r: StreamPeerBuffer) -> void:
 	e.moving = r.get_u8() != 0
 	e.tx = r.get_float(); e.ty = r.get_float()
 	e.dead = r.get_u8() != 0
+	e["pf"] = r.get_u8() if r.get_position() < r.get_size() else 0
 	e["born"] = Time.get_ticks_msec() / 1000.0 if id != me_id else -10.0
 	ents[id] = e
 	if id == me_id:
 		dead = e.dead
+		e["pf"] = (1 if pvp_on else 0) | (2 if karma > 0 else 0)
 
 ## звук события в точке мира: тише с расстоянием, далеко не слышно
 func _snd(name: String, pos: Vector2, db := 0.0) -> void:
@@ -870,7 +903,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		elif best != 0:
 			_set_target(best)
 			net.send_i32(0x11, best)
-			if (ents[best].type == 1 or (ents[best].type == 0 and _siege_zone(ents[best]))) and not ents[best].dead:
+			if (ents[best].type == 1 or _pvp_target(ents[best])) and not ents[best].dead:
 				net.send_i32(0x12, best)
 		else:
 			p = p.clamp(Vector2.ZERO, Vector2(WORLD_W, WORLD_H))
@@ -885,7 +918,7 @@ func do_attack() -> void:
 	if dead or not ents.has(me_id):
 		return
 	var tid := target_id
-	if tid == 0 or not ents.has(tid) or ents[tid].dead or (ents[tid].type != 1 and not (ents[tid].type == 0 and _siege_zone(ents[tid]))):
+	if tid == 0 or not ents.has(tid) or ents[tid].dead or (ents[tid].type != 1 and not _pvp_target(ents[tid])):
 		var me: Dictionary = ents[me_id]
 		var bd := 450.0
 		tid = 0
@@ -1073,6 +1106,12 @@ func _draw_labels(ci: CanvasItem) -> void:
 			nm_col = Color("ff7b6b") if d >= 4 else (Color("ffd24a") if d >= 1 else (Color.WHITE if d >= -3 else Color("9aa5b8")))
 		elif is_me:
 			nm_col = Color("7fe0d0")
+		if not mob and e.type == 0:
+			var pf := int(e.get("pf", 0))
+			if (pf & 2) != 0:
+				nm_col = Color("ff3b30")
+			elif (pf & 1) != 0:
+				nm_col = Color("ffa24a")
 		var label: String = "%s" % e.name if not mob else "%s (%d)" % [e.name, e.level]
 		if q >= 1 or e.id == target_id or is_me:
 			ci.draw_string(font, p + Vector2(-80, -r - 16), label, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, Color(0, 0, 0, 0.8))
@@ -1167,6 +1206,24 @@ func _draw_fx(fx: Dictionary) -> void:
 				var dv2 := Vector2.from_angle(float(k) * TAU / 5.0 + 0.5)
 				var q2 := a + dv2 * (6.0 + 22.0 * u) + Vector2(0, -26.0 * u)
 				draw_circle(q2, 6.0 + 10.0 * u, Color(c.r, c.g, c.b, 0.5 * (1.0 - u)))
+
+## можно ли пытаться бить этого игрока: включён PvP, он красный или идёт осада (решает сервер)
+func _pvp_target(e: Dictionary) -> bool:
+	if e.type != 0 or e.id == me_id:
+		return false
+	return pvp_on or (int(e.get("pf", 0)) & 2) != 0 or _siege_zone(e)
+
+func _pvp_press() -> void:
+	var w := NetS.W()
+	w.put_u8(0 if pvp_on else 1)
+	net.send_frame(0x2E, w.data_array)
+
+func _refresh_pvp() -> void:
+	if btn_pvp == null:
+		return
+	btn_pvp.text = "PvP: ВКЛ" if pvp_on else "PvP: выкл"
+	btn_pvp.modulate = Color(1.0, 0.5, 0.42) if pvp_on else Color(1, 1, 1)
+	pvp_lbl.text = ("Убийца! Очиститься: %d мон." % karma) if karma > 0 else ""
 
 func _siege_zone(e: Dictionary) -> bool:
 	if not ents.has(me_id):
