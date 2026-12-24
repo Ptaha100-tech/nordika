@@ -213,6 +213,10 @@ const NPCS = [
   { tpl: 14, name: 'Хранитель Рагнар', kind: 'quest', x: 11180, y: 2026, town: 4 },
   { tpl: 15, name: 'Проводница Сигрид', kind: 'tp', x: 10840, y: 2112, town: 4 },
   { tpl: 16, name: 'Наставник Хельмут', kind: 'master', x: 10836, y: 1957, town: 4 },
+  { tpl: 17, name: 'Баффер Алдер', kind: 'buff', x: 2090, y: 2200, town: 1 },
+  { tpl: 18, name: 'Баффер Мирна', kind: 'buff', x: 4990, y: 2200, town: 2 },
+  { tpl: 19, name: 'Баффер Торвальд', kind: 'buff', x: 8090, y: 2200, town: 3 },
+  { tpl: 20, name: 'Баффер Каэль', kind: 'buff', x: 11090, y: 2200, town: 4 },
   { tpl: 12, name: 'Наставник Эйрик', kind: 'master', x: 7836, y: 1957, town: 3 }
 ];
 

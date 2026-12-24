@@ -1012,7 +1012,7 @@ func run_autotest() -> void:
 		for id in world.ents:
 			if world.ents[id].type == 2:
 				npcs += 1
-		chk.call(npcs == 4, "жители деревни видны: %d" % npcs)
+		chk.call(npcs == 5, "жители деревни видны: %d" % npcs)
 		chk.call(world.defs.size() > 10 and world.inv.items.size() >= 3, "сумка получена: %d предметов" % world.inv.items.size())
 		chk.call(world.skills.size() > 0 and world.skill_btns.size() > 0, "панель умений: %d" % world.skill_btns.size())
 		world.show_inventory()

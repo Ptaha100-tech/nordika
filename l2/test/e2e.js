@@ -93,7 +93,7 @@ const login_ = login;
   ok(a.json[S.ITEMDEF] && a.json[S.ITEMDEF].defs[1].name === 'Ржавый меч', 'описания предметов получены');
   const inv0 = a.json[S.INV]; ok(inv0 && inv0.items.some(i => i.t === 1 && i.e === 1) && inv0.items.some(i => i.t === 10 && i.e === 1) && inv0.items.some(i => i.t === 100 && i.n === 5), 'стартовое снаряжение надето, зелья выданы');
   ok(a.json[S.SKILLS].list.some(k => k.id === 1 && k.ok === 1) && b.json[S.SKILLS].list.some(k => k.id === 11 && k.ok === 1), 'умения классов выданы');
-  const npcs = [...a.ents.values()].filter(e => e.type === 2); ok(npcs.length === 4, 'жители деревни видны: ' + npcs.length);
+  const npcs = [...a.ents.values()].filter(e => e.type === 2); ok(npcs.length === 5, 'жители деревни видны: ' + npcs.length);
   const qn = npcs.find(e => e.name.includes('Ивар')), shop = npcs.find(e => e.name.includes('Борис'));
   a.send(new Writer(C.NPC).i32(qn.id).done()); ok(await a.wait(S.NPC), 'диалог старосты открылся');
   ok(a.json[S.NPC].quests[0].id === 1 && a.json[S.NPC].quests[0].state === 0, 'первое задание доступно');

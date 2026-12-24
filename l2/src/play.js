@@ -61,6 +61,10 @@ module.exports = function install(World) {
       }
       const pr = c.prof && X.PROFS.find(x => x.id === c.prof);
       if (pr) { const m = pr.m; st.maxHp = Math.floor(st.maxHp * (m.hp || 1)); st.maxMp = Math.floor(st.maxMp * (m.mp || 1)); st.patk = Math.floor(st.patk * (m.patk || 1) * 10) / 10; st.pdef = Math.floor(st.pdef * (m.pdef || 1) * 10) / 10; st.matk = Math.floor(st.matk * (m.matk || 1) * 10) / 10; st.mdef = Math.floor(st.mdef * (m.mdef || 1) * 10) / 10; }
+      const m = this.buffMods(c); e.mod = m;
+      st.patk *= 1 + (m.patk || 0); st.pdef *= 1 + (m.pdef || 0); st.matk *= 1 + (m.matk || 0); st.mdef *= 1 + (m.mdef || 0);
+      st.maxHp = Math.floor(st.maxHp * (1 + (m.maxHp || 0))); st.maxMp = Math.floor(st.maxMp * (1 + (m.maxMp || 0)));
+      st.atkSpd = Math.round(st.atkSpd * (1 + (m.atkSpd || 0))); st.speed *= 1 + (m.speed || 0); e.speed = st.speed;
       e.st = st; e.maxHp = st.maxHp; e.maxMp = st.maxMp; e.hp = Math.min(e.hp, e.maxHp); e.mp = Math.min(e.mp, e.maxMp);
     },
     useItem(sess, uid) {
@@ -123,6 +127,8 @@ module.exports = function install(World) {
       } else if (n.npc.kind === 'master') {
         const c = e.char, opts = X.PROFS.filter(x => x.cls === c.cls);
         sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'master', lvl: X.PROF_LVL, price: X.PROF_PRICE, cur: c.prof || 0, curName: (X.PROFS.find(x => x.id === c.prof) || {}).name || '', can: !c.prof && e.level >= X.PROF_LVL ? 1 : 0, opts: opts.map(x => ({ id: x.id, name: x.name, desc: x.desc })) }));
+      } else if (n.npc.kind === 'buff') {
+        this.buffOpen(sess, n);
       } else if (n.npc.kind === 'tp') {
         sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'tp', price: X.TP_PRICE, dests: X.TOWNS.filter(t => t.id !== n.npc.town).map(t => ({ id: t.id, name: t.name, lvl: t.lvl })) }));
       } else sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'quest', quests: this.questOffers(e.char, e.level, n.npc.tpl) }));
@@ -183,9 +189,9 @@ module.exports = function install(World) {
       const c = p.char, dr = noDrop ? null : X.DROPS[m.tpl], got = [];
       if (dr) {
         const k = p.level - m.level > 8 ? 0.3 : 1;
-        const ad = Math.floor(rnd(dr.adena[0], dr.adena[1]) * X.RATE_ADENA * k);
+        const ad = Math.floor(rnd(dr.adena[0], dr.adena[1]) * X.RATE_ADENA * k * (1 + this.md(p, 'adena')));
         if (ad > 0) { c.adena += ad; got.push(ad + ' адены'); }
-        for (const [t, ch, a, b] of dr.items) if (Math.random() < Math.min(1, ch * X.RATE_DROP * k)) {
+        for (const [t, ch, a, b] of dr.items) if (Math.random() < Math.min(1, ch * X.RATE_DROP * k * (1 + this.md(p, 'drop')))) {
           const n = rnd(a, b); if (this.addItem(c, t, n)) got.push(X.ITEMS[t].name + (n > 1 ? ' ×' + n : ''));
           else { this.sysmsg(p.sess, 'Сумка заполнена, добыча потеряна.'); }
         }
@@ -287,8 +293,9 @@ module.exports = function install(World) {
     },
     cast(e, sk, t) {
       const now = Date.now();
-      e.mp -= sk.mp; e.cds[sk.id] = now + sk.cd; e.combatUntil = now + 8000; this.dailyEvent(e, 'skill');
-      e.sess.send(new Writer(S.SKILL_USE).i32(sk.id).i32(sk.cd).done());
+      const cd = Math.round(sk.cd * (1 - this.md(e, 'cdr')));
+      e.mp -= sk.mp; e.cds[sk.id] = now + cd; e.combatUntil = now + 8000; this.dailyEvent(e, 'skill');
+      e.sess.send(new Writer(S.SKILL_USE).i32(sk.id).i32(cd).done());
       if (sk.kind === 'dmg' && sk.aoe) {
         e.auto = true; if (sk.at !== 'self') e.target = t.id;
         for (const m of this.aoeTargets(e, sk.at === 'self' ? e : t, sk)) { if (m.dead) continue; this.strike(e, m, { mult: sk.mult, magic: !!sk.magic }); if (!m.dead && m.type === 1) m.target = e.id; }

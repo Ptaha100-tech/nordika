@@ -60,7 +60,7 @@ class World {
     sess.send(this.userInfo(e));
     this.sendAll(sess);
     this.refreshView(sess);
-    sess.send(this.pvpPacket(e)); if (e.char.karma > 0) this.sysmsg(sess, 'Вы всё ещё помечены как убийца. Убейте ещё монстров: ' + e.char.karma + '.');
+    this.buffPush(e); sess.send(this.pvpPacket(e)); if (e.char.karma > 0) this.sysmsg(sess, 'Вы всё ещё помечены как убийца. Убейте ещё монстров: ' + e.char.karma + '.');
     this.clanLogin(sess);
     sess.send(this.siegePacket());
     this.sysmsg(sess, 'Добро пожаловать в «' + cfg.serverName + '». Множитель опыта: x' + cfg.rates.xp);
@@ -147,10 +147,10 @@ class World {
     }
   }
 
-  hit(def, base) {
-    if (Math.random() < 0.05) return { dmg: 0, flag: 1 };
+  hit(def, base, a, t) {
+    if (Math.random() < Math.max(0, 0.05 - (a ? this.md(a, 'acc') : 0)) + (t ? this.md(t, 'evade') : 0)) return { dmg: 0, flag: 1 };
     let d = base * 70 / (def + 20) * (0.9 + Math.random() * 0.2), flag = 0;
-    if (Math.random() < 0.08) { d *= 2; flag = 2; }
+    if (Math.random() < 0.08 + (a ? this.md(a, 'crit') : 0)) { d *= 2; flag = 2; }
     return { dmg: Math.max(1, Math.floor(d)), flag };
   }
   /** разница уровней с монстром: слабый герой бьёт монстра много выше уровнем гораздо слабее, а тот бьёт его сильнее */
@@ -167,8 +167,8 @@ class World {
       base = (o.magic || (!o.mult && att.char.cls === 1) ? att.st.matk * (o.mult ? 1 : 0.7) : att.st.patk) * (o.mult || 1) * buff;
     }
     const gm = def.type === 0 && !o.magic && Date.now() < (def.guardUntil || 0) ? def.guardMul : 1;
-    const r = this.hit(def.type === 0 ? (o.magic ? def.st.mdef : def.st.pdef * gm) : def.def, base);
-    r.dmg = Math.max(1, Math.round(r.dmg * this.levelMod(att, def) * (att.type === 0 && def.type === 0 ? PVP_DMG : 1)));
+    const r = this.hit(def.type === 0 ? (o.magic ? def.st.mdef : def.st.pdef * gm) : def.def, base, att, def);
+    r.dmg = Math.max(1, Math.round(r.dmg * this.levelMod(att, def) * (att.type === 0 && def.type === 0 ? PVP_DMG : 1) * (def.type === 0 ? 1 - this.md(def, 'dmgRed') : 1)));
     if (att.type === 0 && def.type === 0) this.pvpHit(att, def);
     def.hp = Math.max(0, def.hp - r.dmg);
     const pk = new Writer(S.ATTACK).i32(att.id).i32(def.id).i32(r.dmg).u8(r.flag).done();
@@ -189,7 +189,7 @@ class World {
   }
   giveExp(p, m, share) {
     const diff = p.level - m.level, k = diff > 8 ? 0.1 : diff > 5 ? 0.4 : diff > 3 ? 0.75 : 1;
-    const gain = Math.floor(m.exp * k * cfg.rates.xp * (share || 1) * this.clanBonus(p));
+    const gain = Math.floor(m.exp * k * cfg.rates.xp * (share || 1) * this.clanBonus(p) * (1 + this.md(p, 'exp')));
     this.addExp(p, gain);
   }
   addExp(p, gain) {
@@ -216,7 +216,7 @@ class World {
       if (e.type === 0) this.stepPlayer(e, now); else if (e.type === 1) this.stepMob(e, now);
     }
     if (Math.floor(this.t * 2) !== Math.floor((this.t - dt) * 2)) for (const s of this.players.values()) this.refreshView(s);
-    if (Math.floor(this.t) !== Math.floor(this.t - dt)) { this.regen(now); this.siegeTick(now); }
+    if (Math.floor(this.t) !== Math.floor(this.t - dt)) { this.regen(now); this.siegeTick(now); this.buffTick(now); }
     if (now - this.lastSave > SAVE_MS) { this.lastSave = now; for (const s of this.players.values()) this.persist(s.ent); }
   }
   stepPlayer(e, now) {
@@ -261,11 +261,11 @@ class World {
     for (const s of this.players.values()) {
       const e = s.ent; if (e.dead) continue;
       // вне боя здоровье и мана восстанавливаются быстрее, в бою втрое медленнее
-      const k = now < e.combatUntil ? 0.0035 : 0.012;
-      if (e.hp < e.maxHp || e.mp < e.maxMp) { e.hp = Math.min(e.maxHp, e.hp + Math.ceil(e.maxHp * k)); e.mp = Math.min(e.maxMp, e.mp + Math.ceil(e.maxMp * k * 1.3)); const pk = this.statusPacket(e); s.send(pk); if (this.regenN % 4 === 0 && e.seenBy) for (const o of e.seenBy) o.send(pk); }
+      const k = (now < e.combatUntil ? 0.0035 : 0.012) * (1 + this.md(e, 'hpRegen')), km = (now < e.combatUntil ? 0.0035 : 0.012) * (1 + this.md(e, 'mpRegen'));
+      if (e.hp < e.maxHp || e.mp < e.maxMp) { e.hp = Math.min(e.maxHp, e.hp + Math.ceil(e.maxHp * k)); e.mp = Math.min(e.maxMp, e.mp + Math.ceil(e.maxMp * km * 1.3)); const pk = this.statusPacket(e); s.send(pk); if (this.regenN % 4 === 0 && e.seenBy) for (const o of e.seenBy) o.send(pk); }
     }
   }
   online() { return this.players.size; }
 }
-require('./play')(World); require('./party')(World); require('./trade')(World); require('./clan')(World); require('./siege')(World); require('./daily')(World); require('./rank')(World); require('./pvp')(World);
+require('./play')(World); require('./party')(World); require('./trade')(World); require('./clan')(World); require('./siege')(World); require('./daily')(World); require('./rank')(World); require('./pvp')(World); require('./buffs')(World);
 module.exports = { World };

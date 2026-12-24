@@ -56,6 +56,13 @@ var btn_atk: Button
 var btn_stop: Button
 var btn_bag: Button
 var btn_pvp: Button
+var buff_row: HBoxContainer
+var buff_end := {}
+var buff_max := 12
+var buff_acc := 0.0
+const BUFF_ICON := {1: "s_3", 2: "s_21", 3: "s_14", 4: "s_26", 5: "s_11", 6: "s_16", 7: "s_24", 8: "s_32", 9: "s_25", 10: "s_22", 11: "s_13", 12: "s_30",
+	13: "s_35", 14: "s_34", 15: "s_31", 16: "s_19", 17: "s_29", 18: "s_36", 19: "s_27", 20: "s_18", 21: "s_23", 22: "s_2", 23: "s_28", 24: "s_1"}
+const SET_ICON := {1: "s_3", 2: "s_13", 3: "s_11", 4: "s_21"}
 var pvp_lbl: Label
 var pvp_on := false
 var karma := 0
@@ -301,6 +308,11 @@ func _build_hud() -> void:
 	btn_bag.text = "Сумка"
 	btn_bag.pressed.connect(show_inventory)
 	root.add_child(btn_bag)
+	buff_row = HBoxContainer.new()
+	buff_row.add_theme_constant_override("separation", 3)
+	buff_row.position = Vector2(14, 128)
+	buff_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(buff_row)
 	btn_pvp = Button.new()
 	btn_pvp.add_theme_font_size_override("font_size", 15)
 	btn_pvp.focus_mode = Control.FOCUS_NONE
@@ -325,7 +337,7 @@ func _build_hud() -> void:
 	quest_lbl = Label.new()
 	quest_lbl.add_theme_font_size_override("font_size", 14)
 	quest_lbl.add_theme_color_override("font_color", Color("e0b85c"))
-	quest_lbl.position = Vector2(14, 98)
+	quest_lbl.position = Vector2(14, 128)
 	quest_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(quest_lbl)
 	hint_lbl = Label.new()
@@ -336,7 +348,7 @@ func _build_hud() -> void:
 	hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint_lbl.custom_minimum_size = Vector2(300, 0)
 	hint_lbl.size = Vector2(300, 10)
-	hint_lbl.position = Vector2(14, 214)
+	hint_lbl.position = Vector2(14, 262)
 	hint_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(hint_lbl)
 	siege_lbl = Label.new()
@@ -592,6 +604,8 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 					show_tp()
 				elif k == "master":
 					show_master()
+				elif k == "buff":
+					show_buffer()
 				else:
 					show_quest()
 		0x26:
@@ -621,6 +635,15 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 				clan = d
 				if open_kind == "clan":
 					show_clan()
+		0x30:
+			var bd = JSON.parse_string(NetS.read_str(r))
+			if typeof(bd) == TYPE_DICTIONARY:
+				buff_end.clear()
+				var nowb := Time.get_ticks_msec() / 1000.0
+				for bb in bd.get("list", []):
+					buff_end[int(bb.id)] = nowb + float(bb.left)
+				buff_max = int(bd.get("max", 12))
+				_refresh_buffs()
 		0x2F:
 			var pid := r.get_32()
 			var pfl := r.get_u8()
@@ -938,6 +961,11 @@ func do_attack() -> void:
 
 # ---------------------------------------------------------------- кадр
 func _process(delta: float) -> void:
+	buff_acc += delta
+	if buff_acc >= 1.0:
+		buff_acc = 0.0
+		if not buff_end.is_empty():
+			_refresh_buffs()
 	_audio_tick(delta)
 	for id in ents:
 		var e: Dictionary = ents[id]
@@ -1089,7 +1117,8 @@ func _draw_labels(ci: CanvasItem) -> void:
 			var is_shop: bool = e.tpl == 1 or e.tpl == 4 or e.tpl == 9 or e.tpl == 13
 			var is_tp: bool = e.tpl == 3 or e.tpl == 6 or e.tpl == 11 or e.tpl == 15
 			var is_master: bool = e.tpl == 7 or e.tpl == 8 or e.tpl == 12 or e.tpl == 16
-			var mark := "$" if is_shop else ("»" if is_tp else ("+" if is_master else "!"))
+			var is_buff: bool = e.tpl >= 17 and e.tpl <= 20
+			var mark := "$" if is_shop else ("»" if is_tp else ("+" if is_master else ("*" if is_buff else "!")))
 			var bob := sin(Time.get_ticks_msec() / 250.0) * 3.0
 			ci.draw_string(font, p + Vector2(-20, -34 + bob), mark, HORIZONTAL_ALIGNMENT_CENTER, 40, 24, Color("ffd24a"))
 			ci.draw_string(font, p + Vector2(-80, -48), e.name, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, Color(0, 0, 0, 0.8))
@@ -1212,6 +1241,44 @@ func _pvp_target(e: Dictionary) -> bool:
 	if e.type != 0 or e.id == me_id:
 		return false
 	return pvp_on or (int(e.get("pf", 0)) & 2) != 0 or _siege_zone(e)
+
+## значки действующих баффов под панелью героя: иконка и сколько минут осталось
+func _refresh_buffs() -> void:
+	if buff_row == null:
+		return
+	for c in buff_row.get_children():
+		c.queue_free()
+	var nowb := Time.get_ticks_msec() / 1000.0
+	var ids := buff_end.keys()
+	ids.sort()
+	var shown := 0
+	for id in ids:
+		var left: float = buff_end[id] - nowb
+		if left <= 0.0:
+			continue
+		shown += 1
+		var vb := VBoxContainer.new()
+		vb.add_theme_constant_override("separation", -2)
+		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ic := TextureRect.new()
+		ic.texture = _itex(str(BUFF_ICON.get(id, "s_1")))
+		ic.custom_minimum_size = Vector2(26, 26)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(ic)
+		var tl := Label.new()
+		tl.text = "%dм" % int(ceil(left / 60.0)) if left >= 60.0 else "%dс" % int(left)
+		tl.add_theme_font_size_override("font_size", 11)
+		tl.add_theme_color_override("font_color", Color("ff9a8a") if left < 60.0 else C_TEXT)
+		tl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+		tl.add_theme_constant_override("outline_size", 4)
+		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(tl)
+		buff_row.add_child(vb)
+	if quest_lbl != null:
+		quest_lbl.position.y = 128.0 + (50.0 if shown > 0 else 0.0)
 
 func _pvp_press() -> void:
 	var w := NetS.W()
@@ -2214,6 +2281,42 @@ func show_master() -> void:
 			w.put_u8(pid)
 			net.send_frame(0x27, w.data_array)
 			_close_modal(), C_GOLD if can else C_DIM)
+	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
+
+func _buff_send(act: int, bid: int) -> void:
+	var w := NetS.W()
+	w.put_32(int(npc_data.get("id", 0)))
+	w.put_u8(act)
+	w.put_32(bid)
+	net.send_frame(0x2F, w.data_array)
+
+func show_buffer() -> void:
+	open_kind = "buff"
+	var vb: VBoxContainer = main.modal(str(npc_data.get("name", "Баффер")))
+	var free := int(npc_data.get("free", 0)) == 1
+	var info := "Баффы действуют %d мин., одновременно до %d. " % [int(npc_data.get("dur", 20)), int(npc_data.get("slots", 12))]
+	info += "Для новичков бесплатно." if free else "Цена зависит от вашего уровня."
+	vb.add_child(main.mk_label(info, 15, C_DIM, true))
+	var list := _list_box(vb, 330 if main.portrait else 250)
+	var nowb := Time.get_ticks_msec() / 1000.0
+	list.add_child(main.mk_label("Наборы (дешевле, чем по отдельности)", 16, C_GOLD))
+	for st in npc_data.get("presets", []):
+		var sid := int(st.id)
+		var pr := int(st.price)
+		_next_icon = _itex(str(SET_ICON.get(sid, "s_1")))
+		_row(list, "Набор: %s" % str(st.name), str(st.desc), "Взять" if pr == 0 else "%d" % pr, func():
+			_buff_send(2, sid), C_GOLD)
+	list.add_child(main.mk_label("Отдельные баффы", 16, C_GOLD))
+	for b in npc_data.get("buffs", []):
+		var bid := int(b.id)
+		var bp := int(b.price)
+		var sub := str(b.desc)
+		if buff_end.has(bid) and buff_end[bid] > nowb:
+			sub += "  •  действует"
+		_next_icon = _itex(str(BUFF_ICON.get(bid, "s_1")))
+		_row(list, str(b.name), sub, "Взять" if bp == 0 else "%d" % bp, func():
+			_buff_send(1, bid), C_TEXT)
+	vb.add_child(main.mk_btn("Снять все баффы", func(): _buff_send(3, 0), 0, 46))
 	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
 
 func show_tp() -> void:
