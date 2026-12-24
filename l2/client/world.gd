@@ -1278,7 +1278,7 @@ func _draw_ground(lo: Vector2, hi: Vector2) -> void:
 
 ## Новые картинки сделаны вдвое крупнее прежних (чётче на экранах телефонов), поэтому их рисуем с поправкой
 func _dk(nm: String) -> float:
-	for pre in ["d_house", "d_oak", "d_bush", "d_rock", "d_fountain", "d_torch", "d_castle"]:
+	for pre in ["d_house", "d_oak", "d_bush", "d_rock", "d_fountain", "d_torch", "d_castle", "d_dead", "d_pine", "d_spine", "d_srock", "d_crystal", "d_ashtree", "d_erock", "d_fire"]:
 		if nm.begins_with(pre):
 			return 0.5
 	return 1.0
@@ -1306,16 +1306,16 @@ func _collect_decor(list: Array, lo: Vector2, hi: Vector2) -> void:
 				0:
 					nm = ["d_oak0", "d_oak1", "d_oak2", "d_bush0", "d_rock0", "d_oak3", "d_bush1", "d_rock1", "d_bush2", "d_oak1"][pick % 10]
 				1:
-					nm = ["d_dead0", "d_dead1", "d_rock0", "d_rock1", "d_pine0", "d_dead0", "d_rock1", "d_pine1"][pick]
+					nm = ["d_dead0", "d_dead1", "d_rock2", "d_rock3", "d_pine0", "d_dead0", "d_rock0", "d_pine1"][pick]
 				2:
-					nm = ["d_spine0", "d_spine1", "d_srock0", "d_spine0", "d_spine1", "d_srock0", "d_spine1", "d_spine0"][pick]
+					nm = ["d_spine0", "d_spine1", "d_srock0", "d_crystal0", "d_spine2", "d_crystal1", "d_srock0", "d_crystal2"][pick]
 				_:
-					nm = ["d_ashtree0", "d_ashtree1", "d_erock0", "d_erock1", "d_ashtree0", "d_erock0", "d_ashtree1", "d_erock1"][pick]
+					nm = ["d_ashtree0", "d_ashtree1", "d_erock0", "d_erock1", "d_ashtree2", "d_erock2", "d_ashtree1", "d_erock1"][pick]
 			var t := _wtex(nm)
 			if t == null:
 				continue
 			var sc := (0.85 + float((h >> 12) & 0xF) / 15.0 * 0.35) * _dk(nm)
-			list.append({"y": p.y, "t": t, "p": p, "s": sc, "f": 0.92, "w": not nm.begins_with("d_rock") and not nm.begins_with("d_srock") and not nm.begins_with("d_erock")})
+			list.append({"y": p.y, "t": t, "p": p, "s": sc, "f": 0.92, "w": not nm.begins_with("d_rock") and not nm.begins_with("d_srock") and not nm.begins_with("d_erock") and not nm.begins_with("d_crystal")})
 	for c in siege:
 		var cpos := Vector2(float(c.x), float(c.y))
 		if cpos.x < lo.x - 300 or cpos.x > hi.x + 300 or cpos.y < lo.y - 300 or cpos.y > hi.y + 300:
@@ -1341,8 +1341,8 @@ func _collect_decor(list: Array, lo: Vector2, hi: Vector2) -> void:
 			list.append({"y": tp.y - 8.0, "t": ft, "p": tp + Vector2(0, -12), "s": 0.8 * _dk("d_fountain"), "f": 0.82})
 		var fi := _wtex("d_fire")
 		if fi != null:
-			list.append({"y": tp.y + 130.0, "t": fi, "p": tp + Vector2(20, 130), "s": 0.85, "f": 0.85})
-		var to := _wtex("d_torch")
+			list.append({"y": tp.y + 130.0, "t": fi, "p": tp + Vector2(20, 130), "s": 0.85 * _dk("d_fire"), "f": 0.85})
+		var to := _wtex("d_torch" if int(t.id) <= 2 else "d_torch2")
 		if to != null:
 			for off in [Vector2(-70, -60), Vector2(70, -60), Vector2(-70, 60), Vector2(90, 60)]:
 				list.append({"y": tp.y + off.y, "t": to, "p": tp + off, "s": 1.0 * _dk("d_torch"), "f": 0.93})

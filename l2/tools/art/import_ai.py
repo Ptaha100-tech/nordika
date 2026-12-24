@@ -204,6 +204,28 @@ def rounded(im, rad):
 
 ICE = (120, 190, 255); FIRE = (255, 120, 60); GOLD = (255, 214, 90); STONE = (150, 150, 150)
 
+def run_biome(path, outdir, dbg):
+    a, bg, dist, objs = cut(load(path))
+    rs = rows(objs)
+    print('природа: рядов', len(rs), [len(r) for r in rs])
+    def mk(rc, w, h, name, flip=False):
+        cy, hh, sl, comp = rs[rc[0]][rc[1]]
+        im = fit(a, bg, dist, sl, comp, w, h)
+        if flip: im = im.transpose(Image.FLIP_LEFT_RIGHT)
+        im.save(os.path.join(outdir, name + '.png'))
+    T = (224, 256); F = (192, 272); R = (128, 96)
+    mk((0, 0), *T, 'd_dead0'); mk((0, 1), *T, 'd_dead1')
+    mk((1, 1), *F, 'd_pine0'); mk((1, 1), *F, 'd_pine1', True)
+    mk((1, 0), *R, 'd_rock2'); mk((3, 0), *R, 'd_rock3')
+    for i in range(3): mk((0, 2 + i), *F, f'd_spine{i}')
+    for i in range(3): mk((1, 2 + i), 160, 128, f'd_crystal{i}')
+    mk((3, 1), *R, 'd_srock0')
+    mk((2, 0), *T, 'd_ashtree0'); mk((2, 2), *T, 'd_ashtree1'); mk((2, 1), *F, 'd_ashtree2')
+    # два вулканических камня в ряду 2 стоят правее пропуска
+    k = len(rs[2])
+    mk((2, k - 2), *R, 'd_erock0'); mk((2, k - 1), *R, 'd_erock1'); mk((3, 2), 160, 120, 'd_erock2')
+    mk((3, 3), 128, 128, 'd_fire'); mk((3, 4), 56, 128, 'd_torch2')
+
 def run_icons(path, outdir, dbg):
     img = load(path)
     a, bg, dist, objs = cut(img, thr=26, min_area=1500)
@@ -283,9 +305,9 @@ def run_icons(path, outdir, dbg):
         if deg: im = hue_shift(im, deg, 1.0, 1.0)
         save(im, f's_{sid}')
 
-if __name__ == '__main__' and sys.argv[1] in ('npcs', 'village', 'icons'):
+if __name__ == '__main__' and sys.argv[1] in ('npcs', 'village', 'icons', 'biome'):
     os.makedirs(sys.argv[3], exist_ok=True)
-    {'npcs': run_npcs, 'village': run_village, 'icons': run_icons}[sys.argv[1]](sys.argv[2], sys.argv[3], False)
+    {'npcs': run_npcs, 'village': run_village, 'icons': run_icons, 'biome': run_biome}[sys.argv[1]](sys.argv[2], sys.argv[3], False)
 elif __name__ == '__main__':
     heroes, mons, outdir = sys.argv[1:4]
     os.makedirs(outdir, exist_ok=True)

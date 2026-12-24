@@ -215,7 +215,7 @@ func _fire_sources(c: Vector2) -> Array:
 			continue
 		out.append(tp + Vector2(20, 112))
 		for off in [Vector2(-70, -60), Vector2(70, -60), Vector2(-70, 60), Vector2(90, 60)]:
-			out.append(tp + off + Vector2(0, -34))
+			out.append(tp + off + Vector2(0, -52))
 	for cs in world.siege:
 		var cp := Vector2(float(cs.x), float(cs.y))
 		if absf(cp.x - c.x) > 900.0 or absf(cp.y - c.y) > 700.0:
