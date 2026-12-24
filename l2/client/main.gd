@@ -793,6 +793,13 @@ func show_chars(create := false) -> void:
 		var b := mk_btn("%s\nур. %d · %s %s" % [c.name, c.level, RACES[c.race], CLASSES[c.cls]], func():
 			selected_char = cid
 			show_chars(), 0, 64)
+		var ic := hero_tex(int(c.race), int(c.cls))
+		if ic != null:
+			b.icon = ic
+			b.expand_icon = true
+			b.add_theme_constant_override("icon_max_width", 52)
+			b.add_theme_constant_override("h_separation", 12)
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		if cid == selected_char and not create:
 			b.add_theme_color_override("font_color", C_GOLD)
 		chars_box.add_child(b)
@@ -817,10 +824,7 @@ func show_chars(create := false) -> void:
 				cur = c
 		rv.add_child(mk_label(str(cur.get("name", "")), 30, C_GOLD, true))
 		rv.add_child(mk_label("Уровень %d · %s · %s" % [cur.level, RACES[cur.race], CLASSES[cur.cls]], 18, C_DIM, true))
-		var pv := Control.new()
-		pv.custom_minimum_size = Vector2(0, 220)
-		var cls_i: int = cur.cls
-		pv.draw.connect(func(): draw_hero(pv, cls_i))
+		var pv := make_hero_view(int(cur.race), int(cur.cls), 250.0)
 		rv.add_child(pv)
 		var play := mk_btn("Играть", func(): select_char(), 0, 64)
 		play.add_theme_font_size_override("font_size", 24)
@@ -829,19 +833,39 @@ func show_chars(create := false) -> void:
 		rv.add_child(mk_btn("Удалить персонажа", func(): confirm_delete(cid2, str(cur.name)), 0, 46))
 	status_lbl = null
 
-func draw_hero(c: Control, cls: int) -> void:
-	var p := Vector2(c.size.x / 2.0, 120)
-	c.draw_set_transform(p + Vector2(0, 60), 0.0, Vector2(1.0, 0.3))
-	c.draw_circle(Vector2.ZERO, 64, Color(0, 0, 0, 0.4))
-	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	var body := Color("5f8fe0") if cls == 1 else Color("c98a4a")
-	c.draw_circle(p, 52, body)
-	c.draw_circle(p + Vector2(0, -34), 30, body.lightened(0.25))
-	if cls == 1:
-		c.draw_line(p + Vector2(62, -70), p + Vector2(62, 60), Color("9be3ff"), 6.0)
-		c.draw_circle(p + Vector2(62, -78), 12, Color("ffd24a"))
-	else:
-		c.draw_line(p + Vector2(54, 10), p + Vector2(96, -50), Color("e6e6e6"), 7.0)
+func hero_tex(race: int, cls: int) -> Texture2D:
+	var path := "res://art/units/c_%d_%d.png" % [clampi(race, 0, 4), clampi(cls, 0, 1)]
+	return load(path) if ResourceLoader.exists(path) else null
+
+## Герой на экране выбора: мягкое свечение и тень рисуются на подложке, сам персонаж лежит поверх обычной картинкой
+func make_hero_view(race: int, cls: int, min_h: float) -> Control:
+	var pv := Control.new()
+	pv.custom_minimum_size = Vector2(0, min_h)
+	var spr := TextureRect.new()
+	spr.texture = hero_tex(race, cls)
+	spr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	spr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	spr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	spr.offset_top = 6
+	spr.offset_bottom = -10
+	pv.add_child(spr)
+	pv.set_meta("spr", spr)
+	pv.draw.connect(func():
+		var h := minf(pv.size.y - 16.0, 250.0)
+		if h < 40.0:
+			return
+		var cx := pv.size.x * 0.5
+		var foot := pv.size.y - 14.0
+		for k in 7:
+			pv.draw_circle(Vector2(cx, foot - h * 0.45), h * (0.62 - k * 0.07), Color(0.95, 0.75, 0.35, 0.035))
+		pv.draw_set_transform(Vector2(cx, foot), 0.0, Vector2(1.0, 0.28))
+		pv.draw_circle(Vector2.ZERO, h * 0.36, Color(0, 0, 0, 0.45))
+		pv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE))
+	return pv
+
+func set_hero_view(pv: Control, race: int, cls: int) -> void:
+	(pv.get_meta("spr") as TextureRect).texture = hero_tex(race, cls)
 
 func confirm_delete(id: int, name: String) -> void:
 	var vb := modal("Удалить персонажа?")
@@ -860,6 +884,8 @@ func confirm_delete(id: int, name: String) -> void:
 
 func build_create(rv: VBoxContainer) -> void:
 	rv.add_child(mk_label("Новый персонаж", 28, C_GOLD, true))
+	var pv := make_hero_view(0, 0, 150.0 if portrait else 190.0)
+	rv.add_child(pv)
 	var name_e := LineEdit.new()
 	name_e.placeholder_text = "Имя (3–14 букв или цифр)"
 	name_e.max_length = 14
@@ -876,6 +902,8 @@ func build_create(rv: VBoxContainer) -> void:
 	for s in SEX:
 		sex.add_item(s)
 	row(rv, "Пол", sex)
+	race.item_selected.connect(func(_i): set_hero_view(pv, race.selected, cls.selected))
+	cls.item_selected.connect(func(_i): set_hero_view(pv, race.selected, cls.selected))
 	var hint := mk_label("Воин: крепкий боец ближнего боя. Маг: меньше здоровья, но больше силы заклинаний.", 15, C_DIM)
 	rv.add_child(hint)
 	create_msg = mk_label("", 16, C_RED, true)

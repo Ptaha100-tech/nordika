@@ -82,6 +82,8 @@ var chat_edit: LineEdit
 var chat_chan: OptionButton
 var dead_box: Control
 var menu_box: Control
+var menu_grid: GridContainer
+var menu_btns: Array = []
 var mini: Control
 
 func setup(m: Control, n: Node) -> void:
@@ -221,13 +223,16 @@ func _build_hud() -> void:
 
 	menu_box = _panel(0.92)
 	root.add_child(menu_box)
-	var mv := VBoxContainer.new()
-	mv.add_theme_constant_override("separation", 6)
-	menu_box.add_child(mv)
+	menu_grid = GridContainer.new()
+	menu_grid.add_theme_constant_override("h_separation", 8)
+	menu_grid.add_theme_constant_override("v_separation", 6)
+	menu_box.add_child(menu_grid)
+	var mv := menu_grid
 	for it in [["Группа", "party"], ["Обмен", "trade"], ["Клан", "clan"], ["Задания дня", "daily"], ["Рейтинг", "rank"], ["Настройки", "settings"], ["Помощь", "help"], ["Диагностика", "diag"], ["К выбору персонажа", "chars"], ["Выйти из игры", "logout"]]:
 		var b := Button.new()
 		b.text = it[0]
 		b.custom_minimum_size = Vector2(220, 46)
+		menu_btns.append(b)
 		var key: String = it[1]
 		b.pressed.connect(func(): _menu(key))
 		mv.add_child(b)
@@ -375,11 +380,20 @@ func layout() -> void:
 	_put(btn_mp, 1.0, 1.0, -m - 120 - 12 - 148, -m - 74, -m - 120 - 12 - 74, -m)
 	_put(btn_stop, 1.0, 1.0, -m - 120 - 6 - 74, -m - 74 - 6 - 40, -m - 120 - 6, -m - 74 - 6)
 	_put(btn_bag, 1.0, 1.0, -m - 120 - 12 - 148, -m - 74 - 6 - 40, -m - 120 - 12 - 74, -m - 74 - 6)
-	_put(skill_row, 1.0, 1.0, -m - 8 * 84, -m - 120 - 10 - 76, -m, -m - 120 - 10)
+	# меню: в портрете один столбец, в горизонтальном два (чтобы не налезало на умения и зелья)
+	menu_grid.columns = 1 if port else 2
+	for mbt in menu_btns:
+		(mbt as Button).custom_minimum_size = Vector2(220, 46) if port else Vector2(158, 40)
+	if port:
+		_put(menu_box, 1.0, 0.0, -258, 64, -12, 604)
+		_put(skill_row, 1.0, 1.0, -m - 8 * 84, -m - 120 - 10 - 76, -m, -m - 120 - 10)
+	else:
+		_put(menu_box, 1.0, 0.0, -352, 64, -12, 64 + 5 * 46 + 34)
+		_put(skill_row, 1.0, 1.0, -m - 120 - 12 - 148 - 10 - 7 * 84, -m - 92, -m - 120 - 12 - 148 - 10, -m)
 	if port:
 		_put(chat_panel, 0.0, 1.0, 10, -m - 120 - 10 - 76 - 10 - 185, sz.x - 10, -m - 120 - 10 - 76 - 10)
 	else:
-		_put(chat_panel, 0.0, 1.0, 10, -196, 440, -10)
+		_put(chat_panel, 0.0, 1.0, 10, -196, 380, -10)
 
 func _menu(key: String) -> void:
 	menu_box.visible = false
