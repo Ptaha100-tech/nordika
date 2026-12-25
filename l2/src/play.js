@@ -69,10 +69,29 @@ module.exports = function install(World) {
       st.atkSpd = Math.round(st.atkSpd * (1 + (m.atkSpd || 0))); st.speed *= 1 + (m.speed || 0); e.speed = st.speed;
       e.st = st; e.maxHp = st.maxHp; e.maxMp = st.maxMp; e.hp = Math.min(e.hp, e.maxHp); e.mp = Math.min(e.mp, e.maxMp);
     },
+    /** воскресить павшего героя на месте; frac — доля здоровья */
+    resurrect(t, frac) {
+      t.dead = false; t.hp = Math.max(1, Math.ceil(t.maxHp * frac)); t.mp = Math.ceil(t.maxMp * 0.25); t.target = 0; t.auto = false; t.moving = false; t.queued = null;
+      t.sess.send(this.userInfo(t)); this.tell(t, this.spawnPacket(t)); this.tell(t, this.statusPacket(t));
+    },
+    /** цель для воскрешения: павший игрок рядом, которого видит воскрешающий */
+    resTarget(sess, range) {
+      const e = sess.ent, t = this.ents.get(e.target);
+      if (!t || t.type !== 0 || !t.dead || t === e || !sess.known.has(t.id)) { this.sysmsg(sess, 'Выберите павшего героя: нажмите на него.'); return null; }
+      if (dist(e, t) > range) { this.sysmsg(sess, 'Он слишком далеко: подойдите ближе.'); return null; }
+      return t;
+    },
     useItem(sess, uid) {
       const e = sess.ent; if (!e || e.dead) return;
       const c = e.char, it = c.items.find(i => i.u === uid); if (!it) return;
       const T = X.ITEMS[it.t];
+      if (T.res) {
+        const t = this.resTarget(sess, 450); if (!t) return;
+        it.n -= 1; if (it.n <= 0) c.items = c.items.filter(i => i !== it);
+        this.resurrect(t, T.res); this.sendInv(sess); store.save();
+        this.sysmsg(sess, 'Вы воскресили героя ' + t.name + '.'); this.sysmsg(t.sess, e.name + ' воскресил вас свитком.');
+        return;
+      }
       if (T.slot !== undefined) {
         if (it.eq) it.eq = false;
         else {
@@ -291,6 +310,9 @@ module.exports = function install(World) {
         if (!t || t.dead || (t.type !== 1 && !(t.type === 0 && this.pvpOk(e, t))) || !sess.known.has(t.id)) return this.sysmsg(sess, 'Выберите цель.');
         if (dist(e, t) > sk.range + 20) { e.queued = { id, until: now + 8000 }; e.auto = true; return; }
         this.cast(e, sk, t);
+      } else if (sk.kind === 'res') {
+        const t = this.resTarget(sess, sk.range + 20); if (!t) return;
+        this.cast(e, sk, t);
       } else if (sk.kind === 'bless') {
         let t = this.ents.get(e.target);
         if (!t || t.type !== 0 || t.dead || t === e || !sess.known.has(t.id)) t = e;
@@ -329,6 +351,10 @@ module.exports = function install(World) {
       else if (sk.kind === 'gheal') {
         const grp = e.party ? e.party.members.filter(m => !m.dead && dist(m, e) <= 800) : [e];
         for (const m of grp) { m.hp = Math.min(m.maxHp, m.hp + Math.ceil(m.maxHp * sk.heal)); this.tell(m, this.statusPacket(m)); }
+      }
+      else if (sk.kind === 'res') {
+        this.resurrect(t, sk.res);
+        this.sysmsg(e.sess, 'Вы воскресили героя ' + t.name + '.'); this.sysmsg(t.sess, e.name + ' воскресил вас.');
       }
       else if (sk.kind === 'bless') {
         t.char.bless = now + sk.dur; this.buffPush(t); store.save();

@@ -397,6 +397,12 @@ func _build_hud() -> void:
 	db.custom_minimum_size = Vector2(280, 56)
 	db.pressed.connect(func(): net.send_frame(0x16))
 	dv.add_child(db)
+	var dh := Label.new()
+	dh.text = "Или дождитесь, пока вас воскресят"
+	dh.add_theme_font_size_override("font_size", 14)
+	dh.add_theme_color_override("font_color", C_DIM)
+	dh.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dv.add_child(dh)
 
 func layout() -> void:
 	if hud_root == null or btn_atk == null:
@@ -1744,6 +1750,8 @@ func item_desc(t: int, plus: int = 0) -> String:
 		p.append("физ. защита +%d" % int(round(float(d.pdef) * k)))
 	if d.has("mdef"):
 		p.append("маг. защита +%d" % int(round(float(d.mdef) * k)))
+	if d.has("res"):
+		p.append("воскрешает павшего героя рядом (выберите его), здоровье %d%%" % int(round(float(d.res) * 100.0)))
 	if d.has("fx"):
 		for fk in d.fx:
 			p.append("%s +%d%%" % [str(FX_NAMES.get(fk, fk)), int(round(float(d.fx[fk]) * 100.0))])
@@ -2042,6 +2050,8 @@ func _item_col(t: int) -> Color:
 		return Color("c77dff")
 	if d.has("slot"):
 		return GRADE_COL[clampi(int(d.get("grade", 0)), 0, 4)]
+	if d.has("res"):
+		return Color("ffe08a")
 	if d.has("use"):
 		return Color("e0675f") if d.use.has("hp") else Color("5a9bf0")
 	if d.has("scroll"):
