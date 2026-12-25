@@ -28,6 +28,7 @@ class World {
     const m = D.MOBS.find(x => x.id === sp.mob);
     const e = { id: nextId++, type: 1, tpl: m.id, name: m.name, level: m.level, x: sp.x, y: sp.y, homeX: sp.x, homeY: sp.y, hx: 0, maxHp: m.hp, hp: m.hp,
       maxMp: 0, mp: 0, speed: m.spd, atk: m.atk, def: m.def, exp: m.exp, aggro: m.aggro, dead: false, dx: sp.x, dy: sp.y, moving: false, target: 0, atkAt: 0, respawnAt: 0 };
+    if (m.boss) e.boss = 1;
     this.ents.set(e.id, e); return e;
   }
   makePlayer(sess, c) {
@@ -180,9 +181,11 @@ class World {
   die(e, killer) {
     e.dead = true; e.moving = false; e.target = 0; e.auto = false;
     if (e.type === 0) this.pvpDeath(e, killer);
+    if (e.type === 0 && e.char.buffs && Object.keys(e.char.buffs).length) { e.char.buffs = {}; this.buffRefresh(e); this.sysmsg(e.sess, 'Смерть сняла с вас все баффы.'); }
     this.tell(e, new Writer(S.DIE).i32(e.id).done());
     if (e.type === 1) {
-      e.respawnAt = Date.now() + RESPAWN_MS;
+      e.respawnAt = Date.now() + (e.boss ? (20 + Math.random() * 20) * 60000 : RESPAWN_MS);
+      if (e.boss && killer && killer.type === 0) this.broadcast('Рейд-босс «' + e.name + '» повержен: ' + killer.name + (killer.party ? ' и его группа' : '') + '!');
       if (killer && killer.type === 0) this.partyKill(killer, e);
       for (const s of this.players.values()) if (s.ent.target === e.id) { s.ent.target = 0; s.ent.auto = false; }
     } else this.sysmsg(e.sess, 'Вы погибли. Нажмите «Вернуться в деревню».');
@@ -253,6 +256,7 @@ class World {
     }
   }
   respawn(e) {
+    if (e.boss) this.broadcast('Рейд-босс «' + e.name + '» (ур. ' + e.level + ') появился в мире!');
     e.dead = false; e.hp = e.maxHp; e.x = e.homeX; e.y = e.homeY; e.dx = e.x; e.dy = e.y; e.moving = false; e.target = 0;
     for (const s of this.players.values()) if (dist(s.ent, e) <= VIEW) { s.known.add(e.id); s.send(this.spawnPacket(e)); }
   }

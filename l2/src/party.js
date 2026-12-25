@@ -68,7 +68,7 @@ module.exports = function (World) {
       const bonus = 1 + 0.15 * (near.length - 1);
       for (const m of near) {
         this.giveExp(m, mob, bonus / near.length);
-        if (m === killer) this.onKill(m, mob); else this.onKill(m, mob, true);
+        if (m === killer || mob.boss) this.onKill(m, mob); else this.onKill(m, mob, true);
       }
     },
     partyTick() {

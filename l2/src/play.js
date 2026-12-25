@@ -62,6 +62,8 @@ module.exports = function install(World) {
       const pr = c.prof && X.PROFS.find(x => x.id === c.prof);
       if (pr) { const m = pr.m; st.maxHp = Math.floor(st.maxHp * (m.hp || 1)); st.maxMp = Math.floor(st.maxMp * (m.mp || 1)); st.patk = Math.floor(st.patk * (m.patk || 1) * 10) / 10; st.pdef = Math.floor(st.pdef * (m.pdef || 1) * 10) / 10; st.matk = Math.floor(st.matk * (m.matk || 1) * 10) / 10; st.mdef = Math.floor(st.mdef * (m.mdef || 1) * 10) / 10; }
       const m = this.buffMods(c); e.mod = m;
+      for (const it of c.items) { if (!it.eq) continue; const fx = (X.ITEMS[it.t] || {}).fx; if (fx) for (const k in fx) m[k] = (m[k] || 0) + fx[k]; }
+      this.capMods(m);
       st.patk *= 1 + (m.patk || 0); st.pdef *= 1 + (m.pdef || 0); st.matk *= 1 + (m.matk || 0); st.mdef *= 1 + (m.mdef || 0);
       st.maxHp = Math.floor(st.maxHp * (1 + (m.maxHp || 0))); st.maxMp = Math.floor(st.maxMp * (1 + (m.maxMp || 0)));
       st.atkSpd = Math.round(st.atkSpd * (1 + (m.atkSpd || 0))); st.speed *= 1 + (m.speed || 0); e.speed = st.speed;
@@ -76,7 +78,8 @@ module.exports = function install(World) {
         else {
           if (e.level < T.lvl) return this.sysmsg(sess, 'Нужен уровень ' + T.lvl + '.');
           if (T.cls !== undefined && T.cls !== c.cls) return this.sysmsg(sess, 'Это оружие для другого класса.');
-          for (const o of c.items) if (o.eq && X.ITEMS[o.t].slot === T.slot) o.eq = false;
+          const same = c.items.filter(o => o.eq && X.ITEMS[o.t].slot === T.slot), mx = X.SLOT_MAX[T.slot] || 1;
+          while (same.length >= mx) same.shift().eq = false;
           it.eq = true;
         }
         this.recalc(e); sess.send(this.userInfo(e)); this.sendInv(sess); store.save(); return;
@@ -100,7 +103,7 @@ module.exports = function install(World) {
       if (e.trade) return this.sysmsg(sess, 'Во время обмена усиливать нельзя.');
       const c = e.char, it = c.items.find(i => i.u === uid); if (!it) return;
       const T = X.ITEMS[it.t], E = X.ENCH;
-      if (!T || T.slot === undefined) return this.sysmsg(sess, 'Усиливать можно оружие и броню.');
+      if (!T || T.slot === undefined || T.slot >= 4) return this.sysmsg(sess, 'Усиливать можно оружие и броню, бижутерию нельзя.');
       const p = it.p || 0; if (p >= E.max) return this.sysmsg(sess, 'Вещь уже усилена до максимума.');
       const sc = T.slot === 0 ? 230 : 231, need = E.need(T.lvl || 1), have = c.items.find(i => i.t === sc);
       if (!have || have.n < need) return this.sysmsg(sess, 'Нужно свитков: ' + need + ' (' + X.ITEMS[sc].name + ').');

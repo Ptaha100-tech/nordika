@@ -1128,11 +1128,13 @@ func _draw_labels(ci: CanvasItem) -> void:
 		var mob: bool = e.type == 1
 		var r := 13.0
 		if mob:
-			r = 11.0 + float(e.tpl) * 1.6
+			r = 11.0 + minf(float(e.tpl), 22.0) * 1.6 + (26.0 if int(e.tpl) >= 23 else 0.0)
 		var nm_col := Color.WHITE
 		if mob:
 			var d := int(e.level) - my_lvl
 			nm_col = Color("ff7b6b") if d >= 4 else (Color("ffd24a") if d >= 1 else (Color.WHITE if d >= -3 else Color("9aa5b8")))
+			if int(e.tpl) >= 23:
+				nm_col = Color("d98bff")
 		elif is_me:
 			nm_col = Color("7fe0d0")
 		if not mob and e.type == 0:
@@ -1142,11 +1144,13 @@ func _draw_labels(ci: CanvasItem) -> void:
 			elif (pf & 1) != 0:
 				nm_col = Color("ffa24a")
 		var label: String = "%s" % e.name if not mob else "%s (%d)" % [e.name, e.level]
+		if mob and int(e.tpl) >= 23:
+			label = "[РБ] " + label
 		if q >= 1 or e.id == target_id or is_me:
 			ci.draw_string(font, p + Vector2(-80, -r - 16), label, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, Color(0, 0, 0, 0.8))
 			ci.draw_string(font, p + Vector2(-80.5, -r - 16.5), label, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, nm_col)
 		if not e.dead and e.maxhp > 0 and (e.hp < e.maxhp or e.id == target_id):
-			var w := 36.0
+			var w := 36.0 if not (mob and int(e.tpl) >= 23) else 84.0
 			var k := clampf(float(e.hp) / float(e.maxhp), 0.0, 1.0)
 			ci.draw_rect(Rect2(p.x - w / 2.0, p.y - r - 9.0, w, 4.0), Color(0, 0, 0, 0.7))
 			ci.draw_rect(Rect2(p.x - w / 2.0, p.y - r - 9.0, w * k, 4.0), Color("d9534f") if mob else Color("5cb85c"))
@@ -1570,7 +1574,7 @@ func _draw_ent(e: Dictionary, p: Vector2, font: Font, q: int, my_lvl: int) -> vo
 	var r := 13.0
 	var body := Color("c9a05a")
 	if mob:
-		r = 11.0 + float(e.tpl) * 1.6
+		r = 11.0 + minf(float(e.tpl), 22.0) * 1.6 + (26.0 if int(e.tpl) >= 23 else 0.0)
 		body = MOB_COLORS[(int(e.tpl) - 1) % MOB_COLORS.size()]
 	elif int(e.tpl) % 10 == 1:
 		body = Color("5f8fe0")
@@ -1595,7 +1599,7 @@ func _draw_ent(e: Dictionary, p: Vector2, font: Font, q: int, my_lvl: int) -> vo
 		var rc := Color("ffd24a") if e.id == target_id else Color(0.45, 0.9, 0.8, 0.75)
 		draw_arc(Vector2.ZERO, r * 1.7, 0, TAU, 36, rc, 3.0)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	var ssize := ((74.0 if e.type == 0 else 64.0) if not mob else 80.0 * (0.7 + 0.025 * float(e.tpl)))
+	var ssize := ((74.0 if e.type == 0 else 64.0) if not mob else 80.0 * (0.7 + 0.025 * float(minf(float(e.tpl), 22.0))) * (1.45 if int(e.tpl) >= 23 else 1.0))
 	if e.dead:
 		if st != null:
 			if not e.has("dead_at"):
@@ -1652,6 +1656,8 @@ func _itex(nm: String) -> Texture2D:
 
 func item_icon(t: int) -> Texture2D:
 	var d: Dictionary = defs.get(str(t), {})
+	if d.has("jw"):
+		return _itex("i_j%d" % t)
 	if t >= 200:
 		return _itex("i_t%d" % t)
 	if d.has("use"):
@@ -1660,6 +1666,8 @@ func item_icon(t: int) -> Texture2D:
 		if t == 101:
 			sz = 2
 		return _itex(("i_hp%d" if u.has("hp") else "i_mp%d") % sz)
+	if d.has("jw"):
+		return _itex("i_j%d" % t)
 	var g := clampi(int(d.get("grade", 0)), 0, 4)
 	match int(d.get("slot", 0)):
 		1:
@@ -1688,6 +1696,10 @@ func _count_item(t: int) -> int:
 			return int(it.n)
 	return 0
 
+const FX_NAMES := {"patk": "физ. атака", "matk": "маг. атака", "pdef": "физ. защита", "mdef": "маг. защита", "maxHp": "здоровье", "maxMp": "мана",
+	"atkSpd": "скорость атаки", "speed": "скорость бега", "crit": "шанс крита", "dmgRed": "меньше урона", "cdr": "быстрее умения", "hpRegen": "восст. здоровья",
+	"mpRegen": "восст. маны", "evade": "уклонение", "exp": "опыт", "adena": "адена", "drop": "добыча"}
+
 func item_desc(t: int, plus: int = 0) -> String:
 	var d: Dictionary = defs.get(str(t), {})
 	var p: Array = []
@@ -1702,6 +1714,9 @@ func item_desc(t: int, plus: int = 0) -> String:
 		p.append("физ. защита +%d" % int(round(float(d.pdef) * k)))
 	if d.has("mdef"):
 		p.append("маг. защита +%d" % int(round(float(d.mdef) * k)))
+	if d.has("fx"):
+		for fk in d.fx:
+			p.append("%s +%d%%" % [str(FX_NAMES.get(fk, fk)), int(round(float(d.fx[fk]) * 100.0))])
 	if d.has("scroll"):
 		p.append("усиливает %s, до +%d" % ["оружие" if str(d.scroll) == "w" else "броню", int(ench.get("max", 10))])
 	if d.has("use"):
@@ -1993,6 +2008,8 @@ func _slot_box(col: Color, filled: bool, selected: bool) -> StyleBoxFlat:
 
 func _item_col(t: int) -> Color:
 	var d: Dictionary = defs.get(str(t), {})
+	if d.has("rare"):
+		return Color("c77dff")
 	if d.has("slot"):
 		return GRADE_COL[clampi(int(d.get("grade", 0)), 0, 4)]
 	if d.has("use"):
@@ -2108,7 +2125,7 @@ func _bag_detail(vb: VBoxContainer) -> void:
 		var b1: Button = main.mk_btn(act, func(): net.send_i32(0x20, uid), 0, 44)
 		b1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btns.add_child(b1)
-	if d.has("slot") and plus < int(ench.get("max", 10)):
+	if d.has("slot") and int(d.slot) < 4 and plus < int(ench.get("max", 10)):
 		var sc := 230 if int(d.slot) == 0 else 231
 		var need := 1 + int(int(d.get("lvl", 1)) / 20)
 		var have := _count_item(sc)
@@ -2131,7 +2148,10 @@ func show_inventory() -> void:
 	var worn := {}
 	for it in inv.items:
 		if int(it.e) == 1:
-			worn[int(defs.get(str(int(it.t)), {}).get("slot", -1))] = it
+			var wsl := int(defs.get(str(int(it.t)), {}).get("slot", -1))
+			if not worn.has(wsl):
+				worn[wsl] = []
+			worn[wsl].append(it)
 	var doll := HBoxContainer.new()
 	doll.alignment = BoxContainer.ALIGNMENT_CENTER
 	doll.add_theme_constant_override("separation", 10)
@@ -2162,6 +2182,14 @@ func show_inventory() -> void:
 	pp.add_child(hero)
 	doll.add_child(pp)
 	doll.add_child(colR)
+	var jrow := HBoxContainer.new()
+	jrow.alignment = BoxContainer.ALIGNMENT_CENTER
+	jrow.add_theme_constant_override("separation", 8)
+	vb.add_child(jrow)
+	for js in [[4, 0, "Кольцо"], [4, 1, "Кольцо"], [5, 0, "Серьга"], [5, 1, "Серьга"], [6, 0, "Ожерелье"]]:
+		var jc := _doll_slot(worn, int(js[0]), str(js[2]), int(js[1]))
+		jc.custom_minimum_size = Vector2(58, 58)
+		jrow.add_child(jc)
 	vb.add_child(main.mk_label("Атака %d / %d · Защита %d / %d  (физ. / маг.)" % [int(info.get("patk", 0)), int(info.get("matk", 0)), int(info.get("pdef", 0)), int(info.get("mdef", 0))], 14, C_DIM, true))
 	# сетка вещей
 	var sc := ScrollContainer.new()
@@ -2198,8 +2226,9 @@ func show_inventory() -> void:
 	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 48))
 	_restore_scroll(keep)
 
-func _doll_slot(worn: Dictionary, sl: int, nm: String) -> Button:
-	var it = worn.get(sl, null)
+func _doll_slot(worn: Dictionary, sl: int, nm: String, idx := 0) -> Button:
+	var arr: Array = worn.get(sl, [])
+	var it = arr[idx] if idx < arr.size() else null
 	return _item_cell(it, 66.0, func():
 		if it != null:
 			bag_sel = int(it.u)
