@@ -27,8 +27,8 @@ ok(e.mod.crit > 0.085 && e.mod.dmgRed > 0 && e.st.patk > base.patk * 1.06, 'на
 ok(w.md(e, 'crit') <= 0.3, 'предельные значения соблюдаются');
 const e2 = w.ents.get(w.ents.size ? [...w.ents.keys()][0] : 0);
 // боссы
-const bosses = [...w.ents.values()].filter(m => m.type === 1 && m.boss);
-ok(bosses.length === 6, 'в мире 6 рейд-боссов');
+const bosses = [...w.ents.values()].filter(m => m.type === 1 && m.boss && !D.MOBS.find(x => x.id === m.tpl).dun);
+ok(bosses.length === 6, 'в мире 6 рейд-боссов (и ещё один в подземелье)');
 const norm = D.MOBS.find(m => m.id === 6), bossM = D.MOBS.find(m => m.id === 25);
 ok(D.MOBS.find(m => m.id === 23).hp > D.MOBS.find(m => m.id === 5).hp * 10, 'здоровье босса в десятки раз больше обычного');
 const kill = (mobTpl) => { const m = bosses.find(b => b.tpl === mobTpl); const k = w.makePlayer(sess, { ...char, items: [], adena: 0 }); k.level = 80; return { m, k }; };

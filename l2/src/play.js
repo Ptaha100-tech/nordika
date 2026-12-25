@@ -130,6 +130,8 @@ module.exports = function install(World) {
       } else if (n.npc.kind === 'master') {
         const c = e.char, opts = X.PROFS.filter(x => x.cls === c.cls);
         sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'master', lvl: X.PROF_LVL, price: X.PROF_PRICE, cur: c.prof || 0, curName: (X.PROFS.find(x => x.id === c.prof) || {}).name || '', can: !c.prof && e.level >= X.PROF_LVL ? 1 : 0, opts: opts.map(x => ({ id: x.id, name: x.name, desc: x.desc })) }));
+      } else if (n.npc.kind === 'gate') {
+        sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'gate', dun: n.npc.dun ? 1 : 0, dname: X.DUNGEON.name, lvl: X.DUNGEON.lvl }));
       } else if (n.npc.kind === 'buff') {
         this.buffOpen(sess, n);
       } else if (n.npc.kind === 'tp') {
@@ -148,6 +150,18 @@ module.exports = function install(World) {
       const fh = e.hp >= e.maxHp; this.recalc(e); e.hp = e.maxHp; e.mp = e.maxMp; void fh;
       sess.send(this.userInfo(e)); this.tell(e, this.statusPacket(e)); this.sendSkills(sess); this.sendInv(sess); this.persist(e);
       this.sysmsg(sess, 'Теперь вы — ' + pr.name + '! Получены новые умения.');
+    },
+    gateAction(sess, npcId, act) {
+      const e = sess.ent; if (!e || e.dead) return;
+      const n = this.nearNpc(sess, npcId, 'gate'); if (!n) return;
+      if (act === 1 && !n.npc.dun) {
+        if (e.level < X.DUNGEON.lvl) return this.sysmsg(sess, 'В обитель пускают с ' + X.DUNGEON.lvl + ' уровня.');
+        this.teleportTo(e, X.DUNGEON.enter.x + Math.random() * 40, X.DUNGEON.enter.y + Math.random() * 40 - 20);
+        this.sysmsg(sess, 'Вы вошли в Забытую Обитель. Назад ведут врата у входа.');
+      } else if (act === 2 && n.npc.dun) {
+        this.teleportTo(e, X.DUNGEON.exit.x + Math.random() * 60 - 30, X.DUNGEON.exit.y + Math.random() * 20);
+        this.sysmsg(sess, 'Вы вышли из подземелья.');
+      }
     },
     teleport(sess, npcId, townId) {
       const e = sess.ent; if (!e || e.dead) return;
@@ -242,16 +256,17 @@ module.exports = function install(World) {
         if (!s || s.s !== 1) return;
         const items = this.rewardItems(d, c);
         if (c.items.length + items.length > CAP) return this.sysmsg(sess, 'Освободите место в сумке.');
-        s.s = 2; c.adena += d.adena; for (const [t, n] of items) this.addItem(c, t, n);
+        s.s = 2; if (d.skill === 40) { c.bless = c.bless || 0; c.blessKnown = 1; } c.adena += d.adena; for (const [t, n] of items) this.addItem(c, t, n);
         this.addExp(e, this.questExp(d)); this.sendInv(sess);
         this.sysmsg(sess, 'Задание «' + d.name + '» сдано. Награда: ' + this.rewardText(d, c) + '.');
+        if (d.skill) { this.sendSkills(sess); this.sysmsg(sess, 'Вы изучили умение «Благословение»!'); }
       }
       this.sendQuests(sess); store.save();
       sess.send(json(S.NPC, { id: npc.id, name: npc.name, kind: 'quest', quests: this.questOffers(c, e.level, npc.npc.tpl) }));
     },
 
     // ---------- умения
-    skillMine(k, c) { return k.cls === c.cls && (!k.prof || k.prof === c.prof); },
+    skillMine(k, c) { if (k.learn) return !!c[k.learn]; return k.cls === c.cls && (!k.prof || k.prof === c.prof); },
     /** умение заменено более сильным, которое уже изучено (в панели и в бою остаётся только оно) */
     skillOld(k, e) { return X.SKILLS.some(o => o.repl === k.id && this.skillMine(o, e.char) && e.level >= o.lvl); },
     skillsOf(e) { return X.SKILLS.filter(k => this.skillMine(k, e.char) && e.level >= k.lvl && !this.skillOld(k, e)); },
@@ -275,6 +290,11 @@ module.exports = function install(World) {
         const t = this.ents.get(e.target);
         if (!t || t.dead || (t.type !== 1 && !(t.type === 0 && this.pvpOk(e, t))) || !sess.known.has(t.id)) return this.sysmsg(sess, 'Выберите цель.');
         if (dist(e, t) > sk.range + 20) { e.queued = { id, until: now + 8000 }; e.auto = true; return; }
+        this.cast(e, sk, t);
+      } else if (sk.kind === 'bless') {
+        let t = this.ents.get(e.target);
+        if (!t || t.type !== 0 || t.dead || t === e || !sess.known.has(t.id)) t = e;
+        else if (dist(e, t) > sk.range + 20) return this.sysmsg(sess, 'Цель слишком далеко.');
         this.cast(e, sk, t);
       } else this.cast(e, sk, e);
     },
@@ -309,6 +329,11 @@ module.exports = function install(World) {
       else if (sk.kind === 'gheal') {
         const grp = e.party ? e.party.members.filter(m => !m.dead && dist(m, e) <= 800) : [e];
         for (const m of grp) { m.hp = Math.min(m.maxHp, m.hp + Math.ceil(m.maxHp * sk.heal)); this.tell(m, this.statusPacket(m)); }
+      }
+      else if (sk.kind === 'bless') {
+        t.char.bless = now + sk.dur; this.buffPush(t); store.save();
+        this.sysmsg(e.sess, t === e ? 'Вы благословили себя на час.' : 'Вы благословили героя ' + t.name + ' на час.');
+        if (t !== e) this.sysmsg(t.sess, e.name + ' благословил вас на час: смерть не отнимет ваши баффы.');
       }
       else if (sk.kind === 'heal') { e.hp = Math.min(e.maxHp, e.hp + Math.ceil(e.maxHp * sk.heal)); }
       this.tell(e, this.statusPacket(e));

@@ -28,7 +28,7 @@ class World {
     const m = D.MOBS.find(x => x.id === sp.mob);
     const e = { id: nextId++, type: 1, tpl: m.id, name: m.name, level: m.level, x: sp.x, y: sp.y, homeX: sp.x, homeY: sp.y, hx: 0, maxHp: m.hp, hp: m.hp,
       maxMp: 0, mp: 0, speed: m.spd, atk: m.atk, def: m.def, exp: m.exp, aggro: m.aggro, dead: false, dx: sp.x, dy: sp.y, moving: false, target: 0, atkAt: 0, respawnAt: 0 };
-    if (m.boss) e.boss = 1;
+    if (m.boss) { e.boss = 1; if (m.dun) e.respawnMs = 5 * 60000; }
     this.ents.set(e.id, e); return e;
   }
   makePlayer(sess, c) {
@@ -181,10 +181,14 @@ class World {
   die(e, killer) {
     e.dead = true; e.moving = false; e.target = 0; e.auto = false;
     if (e.type === 0) this.pvpDeath(e, killer);
-    if (e.type === 0 && e.char.buffs && Object.keys(e.char.buffs).length) { e.char.buffs = {}; this.buffRefresh(e); this.sysmsg(e.sess, 'Смерть сняла с вас все баффы.'); }
+    if (e.type === 0) {
+      const had = e.char.buffs && Object.keys(e.char.buffs).length > 0;
+      if (e.char.bless > Date.now()) { e.char.bless = 0; this.buffPush(e); this.sysmsg(e.sess, had ? 'Благословение спасло ваши баффы и исчезло.' : 'Благословение исчезло.'); }
+      else if (had) { e.char.buffs = {}; this.buffRefresh(e); this.sysmsg(e.sess, 'Смерть сняла с вас все баффы.'); }
+    }
     this.tell(e, new Writer(S.DIE).i32(e.id).done());
     if (e.type === 1) {
-      e.respawnAt = Date.now() + (e.boss ? (20 + Math.random() * 20) * 60000 : RESPAWN_MS);
+      e.respawnAt = Date.now() + (e.boss ? (e.respawnMs || (20 + Math.random() * 20) * 60000) : RESPAWN_MS);
       if (e.boss && killer && killer.type === 0) this.broadcast('Рейд-босс «' + e.name + '» повержен: ' + killer.name + (killer.party ? ' и его группа' : '') + '!');
       if (killer && killer.type === 0) this.partyKill(killer, e);
       for (const s of this.players.values()) if (s.ent.target === e.id) { s.ent.target = 0; s.ent.auto = false; }
@@ -212,9 +216,10 @@ class World {
     for (const e of this.ents.values()) {
       if (e.dead) { if (e.type === 1 && now >= e.respawnAt) this.respawn(e); continue; }
       if (e.moving) {
-        const d = Math.hypot(e.dx - e.x, e.dy - e.y), s = e.speed * dt;
+        const d = Math.hypot(e.dx - e.x, e.dy - e.y), s = e.speed * dt, ox = e.x, oy = e.y, was = X.inDungeon(e);
         if (d <= s) { e.x = e.dx; e.y = e.dy; e.moving = false; if (e.type === 0) this.tell(e, this.stopPacket(e)); }
         else { e.x += (e.dx - e.x) / d * s; e.y += (e.dy - e.y) / d * s; }
+        if (X.inDungeon(e) !== was) { e.x = ox; e.y = oy; e.dx = ox; e.dy = oy; e.moving = false; if (e.type === 0) this.tell(e, this.stopPacket(e)); }   // стены подземелья
       }
       if (e.type === 0) this.stepPlayer(e, now); else if (e.type === 1) this.stepMob(e, now);
     }

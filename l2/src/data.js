@@ -49,6 +49,7 @@ const MOBS = [
   { id: 25, name: 'Король Вечной Зимы', level: 60, aggro: 500, spd: 112, boss: 1, hpMul: 18, atkMul: 1.8, expMul: 10 },
   { id: 26, name: 'Владыка Преисподней', level: 80, aggro: 560, spd: 116, boss: 1, hpMul: 20, atkMul: 1.8, expMul: 10 },
   { id: 27, name: 'Безумный Шаман', level: 28, aggro: 420, spd: 110, boss: 1, hpMul: 15, atkMul: 1.7, expMul: 10 },
+  { id: 29, name: 'Хранитель Забытой Обители', level: 55, aggro: 380, spd: 112, boss: 1, dun: 1, hpMul: 12, atkMul: 1.5, expMul: 6 },
   { id: 28, name: 'Ледяной Колосс', level: 50, aggro: 480, spd: 114, boss: 1, hpMul: 17, atkMul: 1.8, expMul: 10 }
 ];
 const TOWNS = require('./content').TOWNS;
@@ -92,6 +93,13 @@ const SPAWNS = [];
 // места рейд-боссов: далеко от городов, у границы своей области
 SPAWNS.push({ mob: 23, x: 600, y: 2700 }, { mob: 27, x: 5400, y: 650 }, { mob: 24, x: 5700, y: 3200 },
   { mob: 28, x: 7300, y: 3250 }, { mob: 25, x: 8800, y: 900 }, { mob: 26, x: 11800, y: 3050 });
+// подземелье: рыцари и палачи по залам, Хранитель в дальнем конце
+(function () {
+  const Dn = require('./content').DUNGEON;
+  for (let i = 0; i < 10; i++) SPAWNS.push({ mob: 12, x: 6620 + (i % 5) * 65, y: 90 + Math.floor(i / 5) * 170 + (i % 2) * 60 });
+  for (let i = 0; i < 8; i++) SPAWNS.push({ mob: 14, x: 6900 + (i % 4) * 60, y: 100 + Math.floor(i / 4) * 200 + (i % 2) * 40 });
+  SPAWNS.push({ mob: 29, x: 7400, y: 250 });
+})();
 module.exports = { RACES, CLASSES, MOBS, WORLD, SPAWNS, MAX_LEVEL, expFor, statsOf, inSafe, nearestTown };
 const B = require('./balance');
 for (const m of MOBS) {

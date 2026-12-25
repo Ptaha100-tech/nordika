@@ -59,7 +59,11 @@ module.exports = function (World) {
     },
     capMods(m) { for (const k in CAPS) if (m[k] > CAPS[k]) m[k] = CAPS[k]; return m; },
     md(e, k) { return (e.mod && e.mod[k]) || 0; },
-    buffList(c) { const now = Date.now(); return Object.keys(c.buffs || {}).filter(id => c.buffs[id] > now).map(id => ({ id: +id, left: Math.round((c.buffs[id] - now) / 1000) })); },
+    buffList(c) {
+      const now = Date.now(), l = Object.keys(c.buffs || {}).filter(id => c.buffs[id] > now).map(id => ({ id: +id, left: Math.round((c.buffs[id] - now) / 1000) }));
+      if (c.bless > now) l.push({ id: 100, left: Math.round((c.bless - now) / 1000) });
+      return l;
+    },
     buffPush(e) { e.sess.send(json(S.BUFFS, { list: this.buffList(e.char), max: SLOTS })); },
     buffRefresh(e) {
       const fh = e.hp >= e.maxHp - 1; this.recalc(e); if (fh) e.hp = e.maxHp;
@@ -68,8 +72,9 @@ module.exports = function (World) {
     /** вызывается раз в секунду: снимает истёкшие */
     buffTick(now) {
       for (const s of this.players.values()) {
-        const e = s.ent, b = e && e.char.buffs; if (!b) continue;
+        const e = s.ent; if (!e) continue; const b = e.char.buffs || {};
         let gone = false; for (const id in b) if (b[id] <= now) { delete b[id]; gone = true; }
+        if (e.char.bless && e.char.bless <= now) { e.char.bless = 0; this.buffPush(e); this.sysmsg(s, 'Благословение закончилось.'); }
         if (gone) { this.sysmsg(s, 'Действие одного из баффов закончилось.'); this.buffRefresh(e); }
       }
     },

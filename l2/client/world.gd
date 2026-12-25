@@ -61,7 +61,7 @@ var buff_end := {}
 var buff_max := 12
 var buff_acc := 0.0
 const BUFF_ICON := {1: "s_3", 2: "s_21", 3: "s_14", 4: "s_26", 5: "s_11", 6: "s_16", 7: "s_24", 8: "s_32", 9: "s_25", 10: "s_22", 11: "s_13", 12: "s_30",
-	13: "s_35", 14: "s_34", 15: "s_31", 16: "s_19", 17: "s_29", 18: "s_36", 19: "s_27", 20: "s_18", 21: "s_23", 22: "s_2", 23: "s_28", 24: "s_1"}
+	13: "s_35", 14: "s_34", 15: "s_31", 16: "s_19", 17: "s_29", 18: "s_36", 19: "s_27", 20: "s_18", 21: "s_23", 22: "s_2", 23: "s_28", 24: "s_1", 100: "s_40"}
 const SET_ICON := {1: "s_3", 2: "s_13", 3: "s_11", 4: "s_21"}
 var pvp_lbl: Label
 var pvp_on := false
@@ -606,6 +606,8 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 					show_master()
 				elif k == "buff":
 					show_buffer()
+				elif k == "gate":
+					show_gate()
 				else:
 					show_quest()
 		0x26:
@@ -1044,6 +1046,7 @@ func _draw() -> void:
 	# земля
 	draw_rect(Rect2(-400, -400, WORLD_W + 800, WORLD_H + 800), Color("141c18"))
 	_draw_ground(lo, hi)
+	_draw_dungeon(lo, hi)
 	draw_rect(Rect2(0, 0, WORLD_W, WORLD_H), Color("3b4f43"), false, 6.0)
 	# площади селений (под существами)
 	for t in TOWNS:
@@ -1118,7 +1121,8 @@ func _draw_labels(ci: CanvasItem) -> void:
 			var is_tp: bool = e.tpl == 3 or e.tpl == 6 or e.tpl == 11 or e.tpl == 15
 			var is_master: bool = e.tpl == 7 or e.tpl == 8 or e.tpl == 12 or e.tpl == 16
 			var is_buff: bool = e.tpl >= 17 and e.tpl <= 20
-			var mark := "$" if is_shop else ("»" if is_tp else ("+" if is_master else ("*" if is_buff else "!")))
+			var is_gate: bool = e.tpl == 22 or e.tpl == 23
+			var mark := "$" if is_shop else ("»" if (is_tp or is_gate) else ("+" if is_master else ("*" if is_buff else "!")))
 			var bob := sin(Time.get_ticks_msec() / 250.0) * 3.0
 			ci.draw_string(font, p + Vector2(-20, -34 + bob), mark, HORIZONTAL_ALIGNMENT_CENTER, 40, 24, Color("ffd24a"))
 			ci.draw_string(font, p + Vector2(-80, -48), e.name, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, Color(0, 0, 0, 0.8))
@@ -1372,6 +1376,32 @@ func _zone_w(x: float) -> Vector2:
 
 func _ground_tex(z: int) -> Texture2D:
 	return _wtex(["g_grass", "g_rock", "g_snow", "g_ash"][clampi(z, 0, 3)])
+
+const DUN := Rect2(6100.0, 40.0, 1400.0, 420.0)
+
+## подземелье «Забытая Обитель»: каменный пол и кирпичные стены вокруг закрытой комнаты
+func _draw_dungeon(lo: Vector2, hi: Vector2) -> void:
+	var wall := DUN.grow(56.0)
+	if wall.position.x > hi.x or wall.end.x < lo.x or wall.position.y > hi.y or wall.end.y < lo.y:
+		return
+	var tw: Texture2D = _wtex("g_wall")
+	var tf: Texture2D = _wtex("g_dun")
+	if tw == null or tf == null:
+		return
+	draw_texture_rect(tw, wall, true)
+	draw_texture_rect(tf, DUN, true)
+	draw_rect(Rect2(DUN.position, Vector2(DUN.size.x, 14.0)), Color(0, 0, 0, 0.35))
+	draw_rect(Rect2(DUN.position + Vector2(0, DUN.size.y - 14.0), Vector2(DUN.size.x, 14.0)), Color(0, 0, 0, 0.35))
+	draw_rect(Rect2(DUN.position, Vector2(14.0, DUN.size.y)), Color(0, 0, 0, 0.35))
+	draw_rect(Rect2(DUN.position + Vector2(DUN.size.x - 14.0, 0), Vector2(14.0, DUN.size.y)), Color(0, 0, 0, 0.35))
+	var tt: Texture2D = _wtex("d_torch2")
+	if tt != null:
+		var k := _dk("d_torch2")
+		var sz := tt.get_size() * k
+		var x := DUN.position.x + 140.0
+		while x < DUN.end.x:
+			draw_texture_rect(tt, Rect2(Vector2(x - sz.x * 0.5, DUN.position.y - sz.y * 0.35), sz), false)
+			x += 280.0
 
 func _draw_ground(lo: Vector2, hi: Vector2) -> void:
 	var T := 256.0
@@ -2318,6 +2348,25 @@ func _buff_send(act: int, bid: int) -> void:
 	w.put_u8(act)
 	w.put_32(bid)
 	net.send_frame(0x2F, w.data_array)
+
+func _gate_send(act: int) -> void:
+	var w := NetS.W()
+	w.put_32(int(npc_data.get("id", 0)))
+	w.put_u8(act)
+	net.send_frame(0x30, w.data_array)
+	_close_modal()
+
+func show_gate() -> void:
+	open_kind = "gate"
+	var vb: VBoxContainer = main.modal(str(npc_data.get("name", "Врата")))
+	var dn := str(npc_data.get("dname", "Подземелье"))
+	if int(npc_data.get("dun", 0)) == 1:
+		vb.add_child(main.mk_label("Вы в подземелье «%s». Хранитель сидит в дальнем конце зала. Отсюда можно вернуться в Ледяную Гавань." % dn, 16, C_DIM, true))
+		vb.add_child(main.mk_btn("Выйти из подземелья", func(): _gate_send(2), 0, 56))
+	else:
+		vb.add_child(main.mk_label("За этими вратами лежит «%s»: закрытое подземелье со стражами и Хранителем. Вход с %d уровня. Лучше идти группой." % [dn, int(npc_data.get("lvl", 40))], 16, C_DIM, true))
+		vb.add_child(main.mk_btn("Войти в «%s»" % dn, func(): _gate_send(1), 0, 56))
+	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 48))
 
 func show_buffer() -> void:
 	open_kind = "buff"
