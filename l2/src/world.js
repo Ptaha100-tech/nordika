@@ -39,7 +39,7 @@ class World {
   }
   spawnPacket(e) {
     return new Writer(S.SPAWN).i32(e.id).u8(e.type).i32(e.tpl).str(e.name).f32(e.x).f32(e.y).f32(e.hx).i32(e.level).i32(e.hp).i32(e.maxHp).f32(e.speed)
-      .u8(e.moving ? 1 : 0).f32(e.dx).f32(e.dy).u8(e.dead ? 1 : 0).u8(this.pvpFlags(e)).done();
+      .u8(e.moving ? 1 : 0).f32(e.dx).f32(e.dy).u8(e.dead ? 1 : 0).u8(this.pvpFlags(e)).i32(e.type === 0 && e.char ? (e.char.clanId | 0) : 0).done();
   }
   userInfo(e) {
     const c = e.char, st = e.st;

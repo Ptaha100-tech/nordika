@@ -44,6 +44,7 @@ module.exports = function makeAdmin(game, send, body, limited, ipOf) {
       case 'unban': if (!a) return { error: 'Нет аккаунта' }; a.banned = false; delete a.banReason; audit('Разбан ' + c.account); break;
       case 'kick': if (s) s.close(); audit('Кик ' + c.name); break;
       case 'mute': db().mutes = db().mutes || {}; db().mutes[c.id] = Date.now() + Math.max(1, Math.min(10080, n || 60)) * 60000; audit('Мут ' + c.name + ' на ' + (n || 60) + ' мин'); break;
+      case 'delemblem': { const k = c.clanId && db().clans[c.clanId]; if (!k) return { error: 'Игрок не в клане' }; delete k.emblem; world.emblemBroadcast(k.id); audit('Убран значок клана «' + k.name + '»'); break; }
       case 'unmute': if (db().mutes) delete db().mutes[c.id]; audit('Снят мут ' + c.name); break;
       case 'town': { const t = D.WORLD.towns.find(x => x.id === (b.town | 0)); if (!t) return { error: 'Нет такого селения' }; c.x = t.x; c.y = t.y + 60; if (e) world.teleportTo(e, c.x, c.y); audit('Перенос ' + c.name + ' в ' + t.name); break; }
       default: return { error: 'Неизвестное действие' };

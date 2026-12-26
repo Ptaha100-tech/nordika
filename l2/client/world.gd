@@ -78,6 +78,13 @@ var party_lbl: Label
 var party: Array = []
 var trade: Dictionary = {}
 var clan: Dictionary = {}
+## значки кланов: номер клана -> картинка 16x12 (или null, если значка нет)
+var emblems: Dictionary = {}
+var emb_asked: Dictionary = {}
+var emb_px: PackedColorArray = PackedColorArray()
+var emb_col := Color("d32f2f")
+var emb_grid: Control = null
+var emb_up: Button = null
 
 var bar_hp: ProgressBar
 var bar_mp: ProgressBar
@@ -652,6 +659,15 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 					buff_end[int(bb.id)] = nowb + float(bb.left)
 				buff_max = int(bd.get("max", 12))
 				_refresh_buffs()
+		0x31:
+			var ecid := r.get_32()
+			_emb_store(ecid, NetS.read_str(r))
+		0x32:
+			var tid := r.get_32()
+			var tcl := r.get_32()
+			if ents.has(tid):
+				ents[tid]["clan"] = tcl
+				_want_emblem(tcl)
 		0x2F:
 			var pid := r.get_32()
 			var pfl := r.get_u8()
@@ -766,6 +782,9 @@ func _spawn(r: StreamPeerBuffer) -> void:
 	e.tx = r.get_float(); e.ty = r.get_float()
 	e.dead = r.get_u8() != 0
 	e["pf"] = r.get_u8() if r.get_position() < r.get_size() else 0
+	e["clan"] = r.get_32() if r.get_position() + 4 <= r.get_size() else 0
+	if int(e.clan) > 0:
+		_want_emblem(int(e.clan))
 	e["born"] = Time.get_ticks_msec() / 1000.0 if id != me_id else -10.0
 	ents[id] = e
 	if id == me_id:
@@ -1159,6 +1178,18 @@ func _draw_labels(ci: CanvasItem) -> void:
 		if q >= 1 or e.id == target_id or is_me:
 			ci.draw_string(font, p + Vector2(-80, -r - 16), label, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, Color(0, 0, 0, 0.8))
 			ci.draw_string(font, p + Vector2(-80.5, -r - 16.5), label, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, nm_col)
+			var ecid := int(e.get("clan", 0))
+			if is_me and ecid == 0:
+				ecid = int(clan.get("id", 0))
+				_want_emblem(ecid)
+			if e.type == 0 and ecid > 0:
+				var etex = emblems.get(ecid, null)
+				if etex != null:
+					var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+					var ex := p.x - tw / 2.0 - 21.0
+					var ey := p.y - r - 27.0
+					ci.draw_rect(Rect2(ex - 1.0, ey - 1.0, 18.0, 14.0), Color(0, 0, 0, 0.75))
+					ci.draw_texture_rect(etex, Rect2(ex, ey, 16.0, 12.0), false)
 		if not e.dead and e.maxhp > 0 and (e.hp < e.maxhp or e.id == target_id):
 			var w := 36.0 if not (mob and int(e.tpl) >= 23) else 84.0
 			var k := clampf(float(e.hp) / float(e.maxhp), 0.0, 1.0)
@@ -1864,6 +1895,7 @@ func _restore_scroll(v: int) -> void:
 
 func _close_modal() -> void:
 	open_kind = ""
+	_emb_dom_off()
 	main.close_modal()
 
 func _list_box(vb: VBoxContainer, h: int) -> VBoxContainer:
@@ -2620,8 +2652,219 @@ func _name_input(vb: VBoxContainer, hint: String) -> LineEdit:
 	vb.add_child(le)
 	return le
 
+## --- значок клана ---------------------------------------------------------
+func _want_emblem(cid: int) -> void:
+	if cid <= 0 or emblems.has(cid) or emb_asked.has(cid):
+		return
+	emb_asked[cid] = true
+	var w := NetS.W()
+	w.put_32(cid)
+	net.send_frame(0x31, w.data_array)
+
+func _emb_store(cid: int, b64: String) -> void:
+	emb_asked[cid] = true
+	if b64 == "":
+		emblems[cid] = null
+		return
+	var raw := Marshalls.base64_to_raw(b64)
+	if raw.size() != 16 * 12 * 4:
+		emblems[cid] = null
+		return
+	emblems[cid] = ImageTexture.create_from_image(Image.create_from_data(16, 12, false, Image.FORMAT_RGBA8, raw))
+	if open_kind == "clan":
+		show_clan()
+
+const EMB_PAL := ["000000", "ffffff", "8a8f98", "d32f2f", "f57c00", "fbc02d", "388e3c", "9ccc65", "26c6da", "1976d2", "283593", "7b1fa2", "ec407a", "6d4c41", "d4a017", "5d4037"]
+## готовые шаблоны: символ — номер цвета палитры (0..9, a..f), точка — пусто
+const EMB_TPL := {
+	"Щит": ["................", "..222222222222..", ".23333333333332.", ".23333355333332.", ".23333555533332.", ".23333355333332.", ".23333333333332.", "..233333333332..", "...2333333332...", "....23333332....", ".....233332.....", "......2222......"],
+	"Меч": ["..............2.", ".............22.", "............222.", "...........222..", "..........222...", ".2.......222....", ".22.....222.....", "..22...222......", "...22.222.......", "....5522........", "...55.5.........", "..5............."],
+	"Корона": ["................", "..5....5....5...", "..55..555..55...", "..555.555.555...", "..5555555555....", "..5535555355....", "..5555555555....", "..5555555555....", "..eeeeeeeeee....", "................", "................", "................"],
+	"Череп": ["................", "....11111111....", "...1111111111...", "..111111111111..", "..110011110011..", "..110011110011..", "..111111111111..", "...11111111111..", "....1100110.....", "....1111111.....", ".....1.1.1......", "................"],
+	"Сердце": ["................", "..333....333....", ".33333..33333...", ".333333333333...", ".333333333333...", "..3333333333....", "...33333333.....", "....333333......", ".....3333.......", "......33........", "................", "................"],
+	"Молния": ["................", ".......555......", "......555.......", ".....555........", "....55555555....", "......5555......", ".....555........", "....55..........", "....5...........", "................", "................", "................"],
+}
+
+func _emb_clear() -> void:
+	emb_px = PackedColorArray()
+	emb_px.resize(16 * 12)
+	emb_px.fill(Color(0, 0, 0, 0))
+
+func _emb_apply_tpl(rows: Array) -> void:
+	_emb_clear()
+	for y in range(12):
+		var row: String = rows[y] if y < rows.size() else ""
+		for x in range(16):
+			var ch := row.substr(x, 1) if x < row.length() else "."
+			if ch == ".":
+				continue
+			var idx := "0123456789abcdef".find(ch)
+			if idx >= 0 and idx < EMB_PAL.size():
+				emb_px[y * 16 + x] = Color(EMB_PAL[idx])
+
+func _emb_b64() -> String:
+	var bytes := PackedByteArray()
+	for c in emb_px:
+		bytes.append(int(round(c.r * 255.0)))
+		bytes.append(int(round(c.g * 255.0)))
+		bytes.append(int(round(c.b * 255.0)))
+		bytes.append(255 if c.a >= 0.5 else 0)
+	return Marshalls.raw_to_base64(bytes)
+
+func show_emblem_editor() -> void:
+	open_kind = "emblem"
+	var cid := int(clan.get("id", 0))
+	_emb_clear()
+	var cur = emblems.get(cid, null)
+	if cur != null:
+		var im: Image = cur.get_image()
+		for y in range(12):
+			for x in range(16):
+				emb_px[y * 16 + x] = im.get_pixel(x, y)
+	var vb: VBoxContainer = main.modal("Значок клана")
+	vb.add_child(main.mk_label("Нарисуйте значок 16 на 12 клеток: выберите цвет и касайтесь клеток. Он появится у всех рядом с ником игроков клана.", 16, C_DIM, true))
+	var scr := ScrollContainer.new()
+	scr.custom_minimum_size = Vector2(0, 690 if main.portrait else 330)
+	scr.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vb.add_child(scr)
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 10)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scr.add_child(body)
+	var cell := 30
+	var gw := 16 * cell
+	var grid := Control.new()
+	grid.custom_minimum_size = Vector2(gw, 12 * cell + 52)
+	grid.mouse_filter = Control.MOUSE_FILTER_STOP
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	emb_grid = grid
+	var paint := func(pos: Vector2) -> void:
+		var cx := int(pos.x / cell)
+		var cy := int(pos.y / cell)
+		if pos.x >= 0 and pos.y >= 0 and cx < 16 and cy < 12:
+			emb_px[cy * 16 + cx] = emb_col
+			grid.queue_redraw()
+	grid.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			paint.call(ev.position)
+		elif ev is InputEventMouseMotion and (ev.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+			paint.call(ev.position))
+	grid.draw.connect(func() -> void:
+		var font := ThemeDB.fallback_font
+		for y in range(12):
+			for x in range(16):
+				var rc := Rect2(x * cell, y * cell, cell, cell)
+				grid.draw_rect(rc, Color(0.2, 0.24, 0.32) if (x + y) % 2 == 0 else Color(0.16, 0.2, 0.27))
+				var pc: Color = emb_px[y * 16 + x]
+				if pc.a > 0.5:
+					grid.draw_rect(rc, pc)
+		for i in range(17):
+			grid.draw_line(Vector2(i * cell, 0), Vector2(i * cell, 12 * cell), Color(0, 0, 0, 0.35))
+		for j in range(13):
+			grid.draw_line(Vector2(0, j * cell), Vector2(gw, j * cell), Color(0, 0, 0, 0.35))
+		var py := 12 * cell + 10
+		grid.draw_string(font, Vector2(0, py + 22), "Так увидят:", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, C_DIM)
+		for k in range(2):
+			var sc := 1 + k
+			var ox := 120.0 + k * 60.0
+			for y in range(12):
+				for x in range(16):
+					var pc2: Color = emb_px[y * 16 + x]
+					if pc2.a > 0.5:
+						grid.draw_rect(Rect2(ox + x * sc, py + 2 + y * sc, sc, sc), pc2))
+	body.add_child(grid)
+	var pal := HFlowContainer.new()
+	pal.add_theme_constant_override("h_separation", 6)
+	pal.add_theme_constant_override("v_separation", 6)
+	body.add_child(pal)
+	for hx in EMB_PAL:
+		var cb := Button.new()
+		cb.custom_minimum_size = Vector2(46, 46)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(hx)
+		sb.set_corner_radius_all(6)
+		sb.set_border_width_all(2)
+		sb.border_color = Color(1, 1, 1, 0.55)
+		cb.add_theme_stylebox_override("normal", sb)
+		cb.add_theme_stylebox_override("hover", sb)
+		cb.add_theme_stylebox_override("pressed", sb)
+		cb.pressed.connect(func(): emb_col = Color(hx))
+		pal.add_child(cb)
+	pal.add_child(main.mk_btn("Ластик", func(): emb_col = Color(0, 0, 0, 0), 96, 46))
+	body.add_child(main.mk_label("Готовые шаблоны (потом можно дорисовать):", 15, C_DIM))
+	var tpl_row := HFlowContainer.new()
+	tpl_row.add_theme_constant_override("h_separation", 6)
+	tpl_row.add_theme_constant_override("v_separation", 6)
+	body.add_child(tpl_row)
+	for tn in EMB_TPL.keys():
+		var nm: String = tn
+		tpl_row.add_child(main.mk_btn(nm, func():
+			_emb_apply_tpl(EMB_TPL[nm])
+			grid.queue_redraw(), 0, 44))
+	body.add_child(main.mk_btn("Очистить", func():
+		_emb_clear()
+		grid.queue_redraw(), 0, 46))
+	if OS.has_feature("web"):
+		emb_up = main.mk_btn("Загрузить картинку с устройства", func(): pass, 0, 50)
+		vb.add_child(emb_up)
+		_emb_dom_start()
+	vb.add_child(main.mk_btn("Сохранить значок", func():
+		var w := NetS.W()
+		NetS.put_str(w, _emb_b64())
+		net.send_frame(0x32, w.data_array)
+		_close_modal(), 0, 56))
+	vb.add_child(main.mk_btn("Назад", func(): show_clan(), 0, 48))
+
+## Выбор файла в браузере: поверх кнопки кладётся невидимое настоящее поле выбора файла,
+## чтобы нажатие пользователя попало прямо в него (иначе браузеры блокируют окно выбора).
+const EMB_JS := "(function(){ var c = document.querySelector('canvas'); if (!c) { return; } var r = c.getBoundingClientRect(); var sx = r.width / %f, sy = r.height / %f; var i = window.__embIn; if (!i) { i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; window.__embIn = i; document.body.appendChild(i); i.onclick = function(){ i.value = ''; }; i.onchange = function(){ var f = i.files && i.files[0]; if (!f) { return; } var u = URL.createObjectURL(f); var im = new Image(); im.onload = function(){ var cv = document.createElement('canvas'); cv.width = 16; cv.height = 12; var x = cv.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; var s = Math.min(16 / im.width, 12 / im.height), w = im.width * s, h = im.height * s; x.drawImage(im, (16 - w) / 2, (12 - h) / 2, w, h); var d = x.getImageData(0, 0, 16, 12).data, a = []; for (var k = 0; k < d.length; k++) { a.push(d[k]); } window.__embRes = a.join(','); URL.revokeObjectURL(u); }; im.onerror = function(){ window.__embRes = 'err'; }; im.src = u; }; } window.__embRes = window.__embRes || ''; i.style.cssText = 'position:fixed;opacity:0;z-index:99999;cursor:pointer;left:' + (r.left + %f * sx) + 'px;top:' + (r.top + %f * sy) + 'px;width:' + (%f * sx) + 'px;height:' + (%f * sy) + 'px;'; })();"
+const EMB_JS_OFF := "(function(){ if (window.__embIn) { window.__embIn.remove(); window.__embIn = null; } })();"
+
+func _emb_dom_place() -> void:
+	if not OS.has_feature("web") or open_kind != "emblem" or not is_instance_valid(emb_up):
+		return
+	var rc := emb_up.get_global_rect()
+	var vs := get_viewport().get_visible_rect().size
+	JavaScriptBridge.eval(EMB_JS % [vs.x, vs.y, rc.position.x, rc.position.y, rc.size.x, rc.size.y], true)
+
+func _emb_dom_off() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval(EMB_JS_OFF, true)
+
+func _emb_dom_start() -> void:
+	get_tree().create_timer(0.2).timeout.connect(_emb_dom_place)
+	get_tree().create_timer(0.5).timeout.connect(_emb_poll)
+	if not get_viewport().size_changed.is_connected(_emb_dom_start_resize):
+		get_viewport().size_changed.connect(_emb_dom_start_resize)
+
+func _emb_dom_start_resize() -> void:
+	if open_kind == "emblem":
+		get_tree().create_timer(0.2).timeout.connect(_emb_dom_place)
+
+func _emb_poll() -> void:
+	if open_kind != "emblem" or not OS.has_feature("web"):
+		_emb_dom_off()
+		return
+	var txt := str(JavaScriptBridge.eval("window.__embRes || ''", true))
+	if txt == "":
+		get_tree().create_timer(0.5).timeout.connect(_emb_poll)
+		return
+	JavaScriptBridge.eval("window.__embRes = ''", true)
+	if txt == "err":
+		chat_add(9, "", "Не удалось открыть картинку.")
+		return
+	var parts := txt.split(",")
+	if parts.size() != 16 * 12 * 4:
+		return
+	for i in range(16 * 12):
+		var a := int(parts[i * 4 + 3])
+		emb_px[i] = Color(0, 0, 0, 0) if a < 128 else Color(int(parts[i * 4]) / 255.0, int(parts[i * 4 + 1]) / 255.0, int(parts[i * 4 + 2]) / 255.0, 1.0)
+	if is_instance_valid(emb_grid):
+		emb_grid.queue_redraw()
+
 func show_clan() -> void:
 	open_kind = "clan"
+	_emb_dom_off()
 	if int(clan.get("has", 0)) != 1:
 		var vb0: VBoxContainer = main.modal("Клан")
 		vb0.add_child(main.mk_label("Вы не в клане. Свой клан можно основать с 8 уровня за 5000 адены. Чем больше людей в клане, тем выше бонус к опыту. Или попросите предводителя пригласить вас.", 16, C_DIM, true))
@@ -2636,6 +2879,17 @@ func show_clan() -> void:
 	var vb: VBoxContainer = main.modal("Клан «%s»" % str(clan.get("name", "")))
 	var mems: Array = clan.get("members", [])
 	vb.add_child(main.mk_label("Уровень клана %d, бонус к опыту +%d%%. Игроков: %d из %d." % [int(clan.get("lvl", 1)), int(clan.get("bonus", 3)), mems.size(), int(clan.get("cap", 20))], 15, C_DIM, true))
+	var my_cid := int(clan.get("id", 0))
+	_want_emblem(my_cid)
+	var my_tex = emblems.get(my_cid, null)
+	if my_tex != null:
+		var tr := TextureRect.new()
+		tr.texture = my_tex
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.custom_minimum_size = Vector2(64, 48)
+		vb.add_child(tr)
 	var ck = clan.get("castle", null)
 	if typeof(ck) == TYPE_DICTIONARY:
 		vb.add_child(main.mk_label("Ваш клан владеет замком «%s»: +15%% к опыту. Налог в казне: %d адены." % [str(ck.name), int(ck.tax)], 15, C_GOLD, true))
@@ -2668,6 +2922,7 @@ func show_clan() -> void:
 			ce.text = "", 0, 48))
 	vb.add_child(main.mk_btn("Выйти из клана", func(): _clan_send(4); _close_modal(), 0, 48))
 	if lead:
+		vb.add_child(main.mk_btn("Значок клана", show_emblem_editor, 0, 48))
 		vb.add_child(main.mk_btn("Распустить клан", func(): _clan_send(8); _close_modal(), 0, 48))
 	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 48))
 
