@@ -396,6 +396,10 @@ func show_settings() -> void:
 		host = LineEdit.new()
 		host.text = str(cfg.get_value("net", "host", DEFAULT_HOST))
 		row(vb, "Адрес сервера", host)
+	if world != null:
+		vb.add_child(mk_btn("Настроить интерфейс и управление", func():
+			close_modal()
+			world.start_hud_edit(), 0, 48))
 	vb.add_child(mk_label("Язык: русский", 14, C_DIM))
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 10)

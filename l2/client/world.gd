@@ -246,7 +246,7 @@ func _build_hud() -> void:
 	menu_grid.add_theme_constant_override("v_separation", 6)
 	menu_box.add_child(menu_grid)
 	var mv := menu_grid
-	for it in [["Группа", "party"], ["Обмен", "trade"], ["Клан", "clan"], ["Задания дня", "daily"], ["Рейтинг", "rank"], ["Настройки", "settings"], ["Помощь", "help"], ["Диагностика", "diag"], ["К выбору персонажа", "chars"], ["Выйти из игры", "logout"]]:
+	for it in [["Группа", "party"], ["Обмен", "trade"], ["Клан", "clan"], ["Задания дня", "daily"], ["Рейтинг", "rank"], ["Интерфейс", "hud"], ["Настройки", "settings"], ["Помощь", "help"], ["Диагностика", "diag"], ["К выбору персонажа", "chars"], ["Выйти из игры", "logout"]]:
 		var b := Button.new()
 		b.text = it[0]
 		b.custom_minimum_size = Vector2(220, 46)
@@ -254,7 +254,7 @@ func _build_hud() -> void:
 		var key: String = it[1]
 		b.pressed.connect(func(): _menu(key))
 		mv.add_child(b)
-	_put(menu_box, 1.0, 0.0, -258, 64, -12, 604)
+	_put(menu_box, 1.0, 0.0, -258, 64, -12, 660)
 	menu_box.visible = false
 	mini = Control.new()
 	mini.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -307,6 +307,10 @@ func _build_hud() -> void:
 	btn_atk.add_theme_font_size_override("font_size", 24)
 	btn_atk.pressed.connect(do_attack)
 	root.add_child(btn_atk)
+	joy = Control.new()
+	joy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	joy.draw.connect(_joy_draw)
+	root.add_child(joy)
 	btn_stop = Button.new()
 	btn_stop.text = "Стоп"
 	btn_stop.pressed.connect(func(): net.send_frame(0x18))
@@ -411,6 +415,374 @@ func _build_hud() -> void:
 	dh.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	dv.add_child(dh)
 
+## --- настройка интерфейса, джойстик и управление ---------------------------
+const HUD_IDS := ["atk", "stop", "bag", "hp", "mp", "skills", "chat", "pvp", "joy"]
+const HUD_NAMES := {"atk": "Атака", "stop": "Стоп", "bag": "Сумка", "hp": "Зелье ХП", "mp": "Зелье МП", "skills": "Умения", "chat": "Чат", "pvp": "PvP", "joy": "Джойстик"}
+var joy: Control = null
+var joy_finger := -1
+var joy_vec := Vector2.ZERO
+var joy_acc := 0.0
+var joy_was := false
+var touch_down: Dictionary = {}
+var hud_edit := false
+var edit_layer: Control = null
+var edit_panel: PanelContainer = null
+var edit_sel := "atk"
+var edit_handles: Dictionary = {}
+var edit_sel_lbl: Label = null
+var edit_sel_sl: HSlider = null
+
+func _cv(sec: String, key: String, def: Variant) -> Variant:
+	return main.cfg.get_value(sec, key, def)
+
+func _ctl_mode() -> int:
+	return int(_cv("ctl", "mode", 0))
+
+func _hud_ctl(id: String) -> Control:
+	match id:
+		"atk": return btn_atk
+		"stop": return btn_stop
+		"bag": return btn_bag
+		"hp": return btn_hp
+		"mp": return btn_mp
+		"skills": return skill_row
+		"chat": return chat_panel
+		"pvp": return btn_pvp
+		"joy": return joy
+	return null
+
+func _hud_key(id: String, port: bool) -> String:
+	return id + ("_p" if port else "_l")
+
+## Размещение по умолчанию уже сделано в layout(); здесь поверх него применяются
+## выбранные игроком положение, размер и прозрачность.
+func _hud_apply(port: bool, sz: Vector2) -> void:
+	var gs := float(_cv("hud", "scale", 1.0))
+	var al := float(_cv("hud", "alpha", 1.0))
+	for id in HUD_IDS:
+		var c := _hud_ctl(id)
+		if c == null:
+			continue
+		var base := Vector2(c.offset_right - c.offset_left, c.offset_bottom - c.offset_top)
+		var tl := Vector2(c.anchor_left * sz.x + c.offset_left, c.anchor_top * sz.y + c.offset_top)
+		var ctr := tl + base / 2.0
+		var mul := 1.0
+		var ov = main.cfg.get_value("hud", _hud_key(id, port), null)
+		if ov is Vector3:
+			ctr = Vector2(ov.x * sz.x, ov.y * sz.y)
+			mul = ov.z
+		var s := (1.0 if id == "chat" else gs) * mul
+		var vis := base * s
+		var nt := ctr - vis / 2.0
+		nt.x = clampf(nt.x, 0.0, maxf(0.0, sz.x - vis.x))
+		nt.y = clampf(nt.y, 0.0, maxf(0.0, sz.y - vis.y))
+		c.anchor_left = 0.0
+		c.anchor_right = 0.0
+		c.anchor_top = 0.0
+		c.anchor_bottom = 0.0
+		c.offset_left = nt.x
+		c.offset_top = nt.y
+		c.offset_right = nt.x + base.x
+		c.offset_bottom = nt.y + base.y
+		c.pivot_offset = Vector2.ZERO
+		c.scale = Vector2(s, s)
+		c.modulate.a = al
+	if btn_pvp != null and pvp_lbl != null:
+		var pl := btn_pvp.offset_left + btn_pvp.size.x * btn_pvp.scale.x + 8.0
+		_put(pvp_lbl, 0.0, 0.0, pl, btn_pvp.offset_top + 4.0, pl + 248.0, btn_pvp.offset_top + 36.0)
+	if joy != null:
+		joy.visible = hud_edit or _ctl_mode() != 1
+		joy.queue_redraw()
+	if hud_edit:
+		_edit_sync.call_deferred()
+
+func _hud_override(id: String, ctr_frac: Vector2, mul: float) -> void:
+	var port := hud_root.size.y > hud_root.size.x
+	main.cfg.set_value("hud", _hud_key(id, port), Vector3(ctr_frac.x, ctr_frac.y, mul))
+
+func _hud_cur(id: String) -> Vector3:
+	var port := hud_root.size.y > hud_root.size.x
+	var ov = main.cfg.get_value("hud", _hud_key(id, port), null)
+	if ov is Vector3:
+		return ov
+	var c := _hud_ctl(id)
+	var rc := Rect2(c.position, c.size * c.scale)
+	var ctr := rc.get_center()
+	return Vector3(ctr.x / hud_root.size.x, ctr.y / hud_root.size.y, 1.0)
+
+# --- джойстик
+func _joy_draw() -> void:
+	var c := Vector2(88, 88)
+	var gold := Color(0.83, 0.69, 0.35)
+	joy.draw_circle(c, 84, Color(0.05, 0.07, 0.12, 0.42))
+	joy.draw_arc(c, 84, 0, TAU, 56, Color(gold, 0.85), 3.0, true)
+	joy.draw_arc(c, 40, 0, TAU, 40, Color(gold, 0.25), 2.0, true)
+	for a in [0.0, PI / 2.0, PI, PI * 1.5]:
+		var d := Vector2(cos(a), sin(a))
+		joy.draw_line(c + d * 52, c + d * 70, Color(gold, 0.45), 3.0, true)
+	var k := c + joy_vec * 54.0
+	joy.draw_circle(k, 34, Color(gold, 0.5 if joy_finger != -1 else 0.32))
+	joy.draw_arc(k, 34, 0, TAU, 40, Color(1, 0.93, 0.75, 0.9), 2.5, true)
+
+func _joy_local(pos: Vector2) -> Vector2:
+	return joy.get_global_transform_with_canvas().affine_inverse() * pos
+
+func _joy_hit(pos: Vector2) -> bool:
+	if joy == null or not joy.visible or hud_edit:
+		return false
+	return _joy_local(pos).distance_to(Vector2(88, 88)) <= 100.0
+
+func _joy_set(pos: Vector2) -> void:
+	joy_vec = ((_joy_local(pos) - Vector2(88, 88)) / 84.0).limit_length(1.0)
+	joy.queue_redraw()
+
+func _joy_release() -> void:
+	joy_finger = -1
+	joy_vec = Vector2.ZERO
+	if joy != null:
+		joy.queue_redraw()
+
+func _joy_tick(delta: float) -> void:
+	if joy_finger == -1 or joy_vec.length() < 0.22 or dead or not ents.has(me_id):
+		if joy_was:
+			joy_was = false
+			net.send_frame(0x18)
+		return
+	joy_acc += delta
+	if joy_acc >= 0.12 or not joy_was:
+		joy_acc = 0.0
+		joy_was = true
+		var me: Dictionary = ents[me_id]
+		var p := Vector2(me.x, me.y) + joy_vec.normalized() * 320.0
+		p = p.clamp(Vector2.ZERO, Vector2(WORLD_W, WORLD_H))
+		var w := NetS.W()
+		w.put_float(p.x)
+		w.put_float(p.y)
+		net.send_frame(0x10, w.data_array)
+
+## Нажатие вторым пальцем по кнопке: обычные кнопки реагируют только на первый палец,
+## поэтому при зажатом джойстике остальные нажатия передаются вручную.
+func _hud_tap(pos: Vector2) -> bool:
+	var list: Array = [btn_atk, btn_stop, btn_bag, btn_hp, btn_mp, btn_pvp]
+	if skill_row != null:
+		list.append_array(skill_row.get_children())
+	for b in list:
+		if b is BaseButton and b.is_visible_in_tree() and not b.disabled:
+			var loc: Vector2 = (b as Control).get_global_transform_with_canvas().affine_inverse() * pos
+			if Rect2(Vector2.ZERO, (b as Control).size).has_point(loc):
+				(b as BaseButton).pressed.emit()
+				return true
+	return false
+
+func _input(ev: InputEvent) -> void:
+	if hud_edit or joy == null or me_id == 0:
+		return
+	if ev is InputEventScreenTouch:
+		if ev.pressed:
+			var secondary := not touch_down.is_empty()
+			touch_down[ev.index] = true
+			if joy_finger == -1 and _joy_hit(ev.position):
+				joy_finger = ev.index
+				_joy_set(ev.position)
+				get_viewport().set_input_as_handled()
+			elif secondary and ev.index != joy_finger:
+				if _hud_tap(ev.position):
+					get_viewport().set_input_as_handled()
+		else:
+			touch_down.erase(ev.index)
+			if ev.index == joy_finger:
+				_joy_release()
+				get_viewport().set_input_as_handled()
+	elif ev is InputEventScreenDrag:
+		if ev.index == joy_finger:
+			_joy_set(ev.position)
+			get_viewport().set_input_as_handled()
+	elif ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+		if ev.pressed:
+			if joy_finger == -1 and _joy_hit(ev.position):
+				joy_finger = 999
+				_joy_set(ev.position)
+				get_viewport().set_input_as_handled()
+			elif joy_finger != -1 and _joy_hit(ev.position):
+				get_viewport().set_input_as_handled()
+		else:
+			if joy_finger == 999:
+				_joy_release()
+				get_viewport().set_input_as_handled()
+			elif _joy_hit(ev.position):
+				get_viewport().set_input_as_handled()
+	elif ev is InputEventMouseMotion:
+		if joy_finger == 999:
+			_joy_set(ev.position)
+			get_viewport().set_input_as_handled()
+		elif joy_finger != -1:
+			get_viewport().set_input_as_handled()
+
+# --- режим настройки
+func start_hud_edit() -> void:
+	if hud_edit or hud_root == null:
+		return
+	main.close_modal()
+	menu_box.visible = false
+	_joy_release()
+	hud_edit = true
+	edit_layer = Control.new()
+	edit_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	edit_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud_root.add_child(edit_layer)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.38)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	edit_layer.add_child(dim)
+	if joy != null:
+		joy.visible = true
+	for id in HUD_IDS:
+		var h := Control.new()
+		h.mouse_filter = Control.MOUSE_FILTER_STOP
+		var hid: String = id
+		h.draw.connect(func() -> void:
+			var sel := hid == edit_sel
+			h.draw_rect(Rect2(Vector2.ZERO, h.size), Color(1, 0.85, 0.4, 0.22 if sel else 0.08))
+			h.draw_rect(Rect2(Vector2.ZERO, h.size), Color(1, 0.85, 0.4) if sel else Color(1, 1, 1, 0.7), false, 3.0 if sel else 2.0)
+			h.draw_string(ThemeDB.fallback_font, Vector2(6, 16), HUD_NAMES[hid], HORIZONTAL_ALIGNMENT_LEFT, h.size.x - 8, 13, Color(1, 1, 1, 0.95)))
+		h.gui_input.connect(func(ev: InputEvent) -> void: _edit_drag(hid, h, ev))
+		edit_layer.add_child(h)
+		edit_handles[id] = h
+	_edit_panel()
+	layout()
+
+func _edit_sync() -> void:
+	if not hud_edit:
+		return
+	for id in HUD_IDS:
+		var c := _hud_ctl(id)
+		var h: Control = edit_handles.get(id)
+		if c == null or h == null:
+			continue
+		var t := c.get_global_transform_with_canvas()
+		h.position = t.origin
+		h.size = c.size * c.scale
+		h.queue_redraw()
+
+func _edit_drag(id: String, h: Control, ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
+		edit_sel = id
+		_edit_refresh_sel()
+		for k in edit_handles:
+			(edit_handles[k] as Control).queue_redraw()
+	elif ev is InputEventMouseMotion and (ev.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0 and edit_sel == id:
+		var cur := _hud_cur(id)
+		var sz := hud_root.size
+		var ctr: Vector2 = Vector2(cur.x * sz.x, cur.y * sz.y) + ev.relative
+		_hud_override(id, Vector2(ctr.x / sz.x, ctr.y / sz.y), cur.z)
+		layout()
+
+func _edit_refresh_sel() -> void:
+	if edit_sel_lbl == null:
+		return
+	edit_sel_lbl.text = "Размер: " + HUD_NAMES[edit_sel]
+	edit_sel_sl.set_value_no_signal(_hud_cur(edit_sel).z)
+
+func _edit_row(vb: VBoxContainer, text: String, mn: float, mx: float, val: float, cb: Callable) -> Array:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", 15)
+	vb.add_child(l)
+	var s := HSlider.new()
+	s.min_value = mn
+	s.max_value = mx
+	s.step = 0.05
+	s.value = val
+	s.custom_minimum_size = Vector2(0, 26)
+	s.value_changed.connect(cb)
+	vb.add_child(s)
+	return [l, s]
+
+func _edit_panel() -> void:
+	var port := hud_root.size.y > hud_root.size.x
+	edit_panel = PanelContainer.new()
+	edit_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var esb := StyleBoxFlat.new()
+	esb.bg_color = Color(0.06, 0.09, 0.15, 0.96)
+	esb.border_color = Color(0.83, 0.69, 0.35, 0.9)
+	esb.set_border_width_all(2)
+	esb.set_corner_radius_all(10)
+	esb.set_content_margin_all(12)
+	edit_panel.add_theme_stylebox_override("panel", esb)
+	_put(edit_panel, 0.5, 0.0, -250, 150.0 if port else 8.0, 250, 150.0 + 20.0 if port else 28.0)
+	edit_layer.add_child(edit_panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	edit_panel.add_child(vb)
+	var t := Label.new()
+	t.text = "Настройка интерфейса"
+	t.add_theme_font_size_override("font_size", 20)
+	t.add_theme_color_override("font_color", Color("e8c872"))
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(t)
+	var hint := Label.new()
+	hint.text = "Перетаскивайте кнопки пальцем. Коснитесь кнопки, чтобы выбрать её и изменить размер."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", 14)
+	hint.add_theme_color_override("font_color", C_DIM)
+	vb.add_child(hint)
+	_edit_row(vb, "Размер всех кнопок", 0.7, 1.4, float(_cv("hud", "scale", 1.0)), func(v: float) -> void:
+		main.cfg.set_value("hud", "scale", v)
+		layout())
+	var r := _edit_row(vb, "Размер: " + HUD_NAMES[edit_sel], 0.6, 2.0, _hud_cur(edit_sel).z, func(v: float) -> void:
+		var cur := _hud_cur(edit_sel)
+		_hud_override(edit_sel, Vector2(cur.x, cur.y), v)
+		layout())
+	edit_sel_lbl = r[0]
+	edit_sel_sl = r[1]
+	_edit_row(vb, "Прозрачность", 0.3, 1.0, float(_cv("hud", "alpha", 1.0)), func(v: float) -> void:
+		main.cfg.set_value("hud", "alpha", v)
+		layout())
+	var mrow := HBoxContainer.new()
+	mrow.add_theme_constant_override("separation", 8)
+	vb.add_child(mrow)
+	var ml := Label.new()
+	ml.text = "Движение"
+	ml.add_theme_font_size_override("font_size", 15)
+	mrow.add_child(ml)
+	var mo := OptionButton.new()
+	for n in ["Тап и джойстик", "Только тап", "Только джойстик"]:
+		mo.add_item(n)
+	mo.selected = _ctl_mode()
+	mo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mo.item_selected.connect(func(i: int) -> void:
+		main.cfg.set_value("ctl", "mode", i)
+		if joy != null:
+			joy.visible = i != 1
+		layout())
+	mrow.add_child(mo)
+	var br := HBoxContainer.new()
+	br.add_theme_constant_override("separation", 8)
+	vb.add_child(br)
+	var rb: Button = main.mk_btn("Сбросить всё", func() -> void:
+		if main.cfg.has_section("hud"):
+			for k in main.cfg.get_section_keys("hud"):
+				main.cfg.erase_section_key("hud", k)
+		main.cfg.set_value("ctl", "mode", 0)
+		_end_hud_edit(false)
+		start_hud_edit(), 0, 44)
+	rb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	br.add_child(rb)
+	var ok: Button = main.mk_btn("Готово", func() -> void: _end_hud_edit(true), 0, 44)
+	ok.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	br.add_child(ok)
+
+func _end_hud_edit(save: bool) -> void:
+	hud_edit = false
+	if is_instance_valid(edit_layer):
+		edit_layer.queue_free()
+	edit_layer = null
+	edit_handles.clear()
+	if save:
+		main.save_cfg()
+	layout()
+
 func layout() -> void:
 	if hud_root == null or btn_atk == null:
 		return
@@ -427,10 +799,10 @@ func layout() -> void:
 	for mbt in menu_btns:
 		(mbt as Button).custom_minimum_size = Vector2(220, 46) if port else Vector2(158, 40)
 	if port:
-		_put(menu_box, 1.0, 0.0, -258, 64, -12, 604)
+		_put(menu_box, 1.0, 0.0, -258, 64, -12, 660)
 		_put(skill_row, 1.0, 1.0, -m - 8 * 84, -m - 120 - 10 - 76, -m, -m - 120 - 10)
 	else:
-		_put(menu_box, 1.0, 0.0, -352, 64, -12, 64 + 5 * 46 + 34)
+		_put(menu_box, 1.0, 0.0, -352, 64, -12, 64 + 6 * 46 + 34)
 		_put(skill_row, 1.0, 1.0, -m - 120 - 12 - 148 - 10 - 7 * 84, -m - 92, -m - 120 - 12 - 148 - 10, -m)
 	if port:
 		_put(chat_panel, 0.0, 1.0, 10, -m - 120 - 10 - 76 - 10 - 185, sz.x - 10, -m - 120 - 10 - 76 - 10)
@@ -440,6 +812,10 @@ func layout() -> void:
 		_put(chat_panel, 0.0, 1.0, 10, -196, 380, -10)
 		_put(btn_pvp, 0.0, 1.0, 10, -196 - 6 - 40, 124, -196 - 6)
 		_put(pvp_lbl, 0.0, 1.0, 132, -196 - 6 - 34, 380, -196 - 6 - 8)
+	# джойстик: слева над чатом
+	var jb := (-m - 120 - 10 - 76 - 10 - 185 - 6 - 40 - 10) if port else (-196.0 - 6 - 40 - 10)
+	_put(joy, 0.0, 1.0, 16, jb - 176, 16 + 176, jb)
+	_hud_apply(port, sz)
 
 func _menu(key: String) -> void:
 	menu_box.visible = false
@@ -448,6 +824,7 @@ func _menu(key: String) -> void:
 		"trade": show_trade()
 		"clan": show_clan()
 		"settings": main.show_settings()
+		"hud": start_hud_edit()
 		"rank":
 			rank_want = true
 			net.send_frame(0x2D)
@@ -956,6 +1333,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 			if (ents[best].type == 1 or _pvp_target(ents[best])) and not ents[best].dead:
 				net.send_i32(0x12, best)
 		else:
+			if _ctl_mode() == 2:
+				return
 			p = p.clamp(Vector2.ZERO, Vector2(WORLD_W, WORLD_H))
 			marker = p
 			marker_t = 1.0
@@ -988,6 +1367,7 @@ func do_attack() -> void:
 
 # ---------------------------------------------------------------- кадр
 func _process(delta: float) -> void:
+	_joy_tick(delta)
 	buff_acc += delta
 	if buff_acc >= 1.0:
 		buff_acc = 0.0
