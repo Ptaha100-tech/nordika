@@ -126,6 +126,7 @@ const login_ = login;
   a.send(new Writer(C.MOVE).f32(tp.x + 20).f32(tp.y - 20).done()); await sleep(3500);
   a.send(new Writer(C.NPC).i32(tp.id).done()); await sleep(250); ok(a.json[S.NPC].kind === 'tp' && a.json[S.NPC].dests[0].id === 2, 'проводник предлагает Грозовой Перевал');
   a.clear(); a.send(new Writer(C.TELEPORT).i32(tp.id).i32(2).done()); await sleep(250); ok(/нужен уровень 15/.test(a.sys || ''), 'до 15 уровня в Перевал не пускают');
+  a.send(new Writer(C.MOVE).f32(shop.x + 20).f32(shop.y + 20).done()); await sleep(3500);   // обратно к торговцу
   const pot0 = (a.json[S.INV].items.find(i => i.t === 100) || { n: 0 }).n;
   const ad0 = a.json[S.INV].adena;
   a.send(new Writer(C.BUY).i32(shop.id).i32(100).i32(1).done()); await sleep(600);

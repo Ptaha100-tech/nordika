@@ -2030,7 +2030,9 @@ func _refresh_buffs() -> void:
 		b.custom_minimum_size = Vector2(44, 56)
 		b.flat = true
 		b.focus_mode = Control.FOCUS_NONE
-		b.icon = _itex(str(BUFF_ICON.get(id, "s_1")))
+		b.icon = _itex("b_%d" % id)
+		if b.icon == null:
+			b.icon = _itex(str(BUFF_ICON.get(id, "s_40" if id == 100 else "s_1")))
 		b.expand_icon = false
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2378,6 +2380,7 @@ func _draw_npc(e: Dictionary, p: Vector2, font: Font) -> void:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var kind := nkind
 	var nt := _tex("n_%d" % int(e.tpl))
+	var fallback := nt == null
 	if nt == null:
 		# жители стартовых городов рас: рисунок общий по роду занятий, цвет одежды у каждой расы свой
 		var base := {"merchant": 1, "elder": 2, "guide": 3, "master": 7, "buff": 17}
@@ -2388,7 +2391,7 @@ func _draw_npc(e: Dictionary, p: Vector2, font: Font) -> void:
 		var nb := sin(Time.get_ticks_msec() / 1000.0 * 1.9 + float(e.id) * 2.3)
 		draw_set_transform(p + Vector2(0, 12), 0.0, Vector2(1.0 - 0.012 * nb, 1.0 + 0.02 * nb))
 		var ntint := Color.WHITE
-		if int(e.tpl) >= 30:
+		if fallback and int(e.tpl) >= 30:
 			ntint = [Color(0.85, 1.0, 0.85), Color(0.8, 0.72, 1.0), Color(1.0, 0.92, 0.78), Color(0.78, 1.0, 0.7)][clampi((int(e.tpl) - 30) / 10, 0, 3)]
 		draw_texture_rect(nt, Rect2(Vector2(-36.0, -57.6), Vector2(72.0, 72.0)), false, ntint)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
