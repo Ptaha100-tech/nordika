@@ -61,7 +61,7 @@ async function login(name) {
 async function enter(kind, login, charName, cls) {
   const token = await login_(login), c = client(kind); await c.connect();
   c.send(new Writer(C.AUTH).str(token).done()); ok(await c.wait(S.AUTH_OK), kind + ': вход принят'); await sleep(100); c.clear();
-  c.send(new Writer(C.CHAR_CREATE).str(charName).u8(3).u8(cls).u8(0).done()); ok(await c.wait(S.CHAR_CREATE_OK), kind + ': персонаж создан');
+  c.send(new Writer(C.CHAR_CREATE).str(charName).u8(0).u8(cls).u8(0).done()); ok(await c.wait(S.CHAR_CREATE_OK), kind + ': персонаж создан');
   await c.wait(S.CHAR_LIST); const lst = c.got.filter(g => g.op === S.CHAR_LIST).pop(); lst.r.u8(); const id = lst.r.i32();
   c.send(new Writer(C.CHAR_SELECT).i32(id).done()); ok(await c.wait(S.CHAR_SELECTED), kind + ': персонаж выбран');
   c.send(new Writer(C.ENTER).done()); ok(await c.wait(S.USER_INFO), kind + ': вошёл в мир');
@@ -122,7 +122,8 @@ const login_ = login;
   const mst = npcs.find(e => e.name.includes('Горвин'));
   a.send(new Writer(C.NPC).i32(mst.id).done()); await sleep(250); ok(a.json[S.NPC].kind === 'master' && a.json[S.NPC].can === 0 && a.json[S.NPC].opts.length === 2, 'наставник предлагает две профессии воина');
   a.clear(); a.send(new Writer(C.PROF).i32(mst.id).u8(1).done()); await sleep(250); ok(/Нужен уровень 20/.test(a.sys || ''), 'до 20 уровня профессию не дают');
-  const tp = [...a.ents.values()].find(e => e.name.includes('Орвин'));
+  const tp = [...a.ents.values()].find(e => e.name.includes('Проводник'));
+  a.send(new Writer(C.MOVE).f32(tp.x + 20).f32(tp.y - 20).done()); await sleep(3500);
   a.send(new Writer(C.NPC).i32(tp.id).done()); await sleep(250); ok(a.json[S.NPC].kind === 'tp' && a.json[S.NPC].dests[0].id === 2, 'проводник предлагает Грозовой Перевал');
   a.clear(); a.send(new Writer(C.TELEPORT).i32(tp.id).i32(2).done()); await sleep(250); ok(/нужен уровень 15/.test(a.sys || ''), 'до 15 уровня в Перевал не пускают');
   const pot0 = (a.json[S.INV].items.find(i => i.t === 100) || { n: 0 }).n;

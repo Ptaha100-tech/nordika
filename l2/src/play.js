@@ -155,8 +155,8 @@ module.exports = function install(World) {
       } else if (n.npc.kind === 'buff') {
         this.buffOpen(sess, n);
       } else if (n.npc.kind === 'tp') {
-        sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'tp', price: X.TP_PRICE, dests: X.TOWNS.filter(t => t.id !== n.npc.town).map(t => ({ id: t.id, name: t.name, lvl: t.lvl })) }));
-      } else sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'quest', quests: this.questOffers(e.char, e.level, n.npc.tpl) }));
+        sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'tp', price: X.TP_PRICE, dests: this.tpDests(e.char, n.npc.town).map(t => ({ id: t.id, name: t.name, lvl: t.lvl, price: this.tpPrice(n.npc.town, t) })) }));
+      } else sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'quest', quests: this.questOffers(e.char, e.level, X.giverOf(n.npc)) }));
     },
     chooseProf(sess, npcId, profId) {
       const e = sess.ent; if (!e || e.dead) return;
@@ -183,13 +183,17 @@ module.exports = function install(World) {
         this.sysmsg(sess, 'Вы вышли из подземелья.');
       }
     },
+    /** куда можно переправиться из города: общие города и свой стартовый (чужие стартовые закрыты) */
+    tpDests(c, here) { return X.TOWNS.filter(t => t.id !== here && (!t.closed || t.start === c.race)); },
+    /** из стартового города в Деревню Рассвета путь бесплатный, чтобы новичок мог выйти к остальному миру */
+    tpPrice(here, to) { const h = X.TOWNS.find(t => t.id === here); return h && h.closed && to.id === 1 ? 0 : X.TP_PRICE; },
     teleport(sess, npcId, townId) {
       const e = sess.ent; if (!e || e.dead) return;
       const n = this.nearNpc(sess, npcId, 'tp'); if (!n) return;
-      const t = X.TOWNS.find(x => x.id === townId); if (!t || t.id === n.npc.town) return;
+      const c = e.char, t = this.tpDests(c, n.npc.town).find(x => x.id === townId); if (!t) return;
       if (e.level < t.lvl) return this.sysmsg(sess, 'Для этого селения нужен уровень ' + t.lvl + '.');
-      const c = e.char; if (c.adena < X.TP_PRICE) return this.sysmsg(sess, 'Телепорт стоит ' + X.TP_PRICE + ' адены.');
-      c.adena -= X.TP_PRICE;
+      const price = this.tpPrice(n.npc.town, t); if (c.adena < price) return this.sysmsg(sess, 'Телепорт стоит ' + price + ' адены.');
+      c.adena -= price;
       this.teleportTo(e, t.x + (Math.random() * 60 - 30), t.y + 110 + Math.random() * 30);
       this.sendInv(sess); this.sysmsg(sess, 'Вы перенеслись: ' + t.name + '.'); store.save();
     },
@@ -265,11 +269,11 @@ module.exports = function install(World) {
     questAction(sess, npcId, qid, action) {
       const e = sess.ent; if (!e || e.dead) return;
       const npc = this.nearNpc(sess, npcId, 'quest'); if (!npc) return;
-      const c = e.char, d = X.QUESTS.find(x => x.id === qid); if (!d || d.giver !== npc.npc.tpl) return;
+      const c = e.char, d = X.QUESTS.find(x => x.id === qid); if (!d || d.giver !== X.giverOf(npc.npc)) return;
       const s = c.quests[qid];
       if (action === 0) {
         const prevOk = !d.prev || (c.quests[d.prev] && c.quests[d.prev].s === 2);
-        if (s || !prevOk || d.giver !== npc.npc.tpl) return;
+        if (s || !prevOk || d.giver !== X.giverOf(npc.npc)) return;
         if (e.level < d.lvl) return this.sysmsg(sess, 'Нужен уровень ' + d.lvl + '.');
         c.quests[qid] = { n: 0, s: 0 }; this.sysmsg(sess, 'Задание принято: ' + d.name + '.');
       } else {
@@ -282,7 +286,7 @@ module.exports = function install(World) {
         if (d.skill) { this.sendSkills(sess); this.sysmsg(sess, 'Вы изучили умение «Благословение»!'); }
       }
       this.sendQuests(sess); store.save();
-      sess.send(json(S.NPC, { id: npc.id, name: npc.name, kind: 'quest', quests: this.questOffers(c, e.level, npc.npc.tpl) }));
+      sess.send(json(S.NPC, { id: npc.id, name: npc.name, kind: 'quest', quests: this.questOffers(c, e.level, X.giverOf(npc.npc)) }));
     },
 
     // ---------- умения

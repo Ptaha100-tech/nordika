@@ -53,42 +53,38 @@ const MOBS = [
   { id: 28, name: 'Ледяной Колосс', level: 50, aggro: 480, spd: 114, boss: 1, hpMul: 17, atkMul: 1.8, expMul: 10 }
 ];
 const TOWNS = require('./content').TOWNS;
-const WORLD = { w: 12500, h: 4000, spawn: { x: 2000, y: 2000 }, safeR: 220, towns: TOWNS };
+// карта: север — общие города и подземелье, юг — стартовые города рас
+const WORLD = { w: 12500, h: 8400, spawn: { x: 2000, y: 2000 }, safeR: require('./content').TOWN_R, towns: TOWNS };
 const inSafe = p => TOWNS.some(t => Math.hypot(p.x - t.x, p.y - t.y) < t.r);
 const nearestTown = p => TOWNS.reduce((a, t) => (Math.hypot(p.x - t.x, p.y - t.y) < Math.hypot(p.x - a.x, p.y - a.y) ? t : a), TOWNS[0]);
 const SPAWNS = [];
 (function () {
   let s = 12345; const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const C = require('./content'), DG = C.DUNGEON;
+  const SH = C.TOWN_R - 220;   // кольца монстров сдвинуты наружу: город стал больше
+  const bad = (x, y) => x < 40 || y < 40 || x > WORLD.w - 40 || y > WORLD.h - 40
+    || (x > DG.x1 - 150 && x < DG.x2 + 150 && y < DG.y2 + 150)
+    || C.CASTLES.some(c => Math.hypot(x - c.x, y - c.y) < c.r + 220);
+  /** кольцами вокруг города: [монстр, радиус от, радиус до, сколько]; ok(x, y, угол) отсекает лишнее */
+  const area = (cx, cy, rings, ok) => {
+    for (const [mob, r0, r1, n] of rings) for (let made = 0, tries = 0; made < n && tries++ < n * 15;) {
+      const a = rnd() * Math.PI * 2, r = r0 + SH + rnd() * (r1 - r0);
+      const x = Math.round(cx + Math.cos(a) * r), y = Math.round(cy + Math.sin(a) * r);
+      if (bad(x, y) || (ok && !ok(x, y, a))) continue;
+      SPAWNS.push({ mob, x, y }); made++;
+    }
+  };
+  const T = id => TOWNS.find(t => t.id === id);
   // первая область: кольца вокруг Деревни Рассвета
-  const rings = [[1, 450, 900, 14], [2, 800, 1200, 14], [3, 1100, 1500, 12], [4, 1400, 1750, 10], [5, 1700, 1950, 8]];
-  for (const [mob, r0, r1, n] of rings) for (let i = 0; i < n; i++) {
-    const a = rnd() * Math.PI * 2, r = r0 + rnd() * (r1 - r0);
-    SPAWNS.push({ mob, x: Math.round(2000 + Math.cos(a) * r), y: Math.round(2000 + Math.sin(a) * r) });
-  }
+  area(T(1).x, T(1).y, [[1, 450, 900, 15], [2, 800, 1200, 15], [3, 1100, 1500, 13], [4, 1400, 1750, 11], [5, 1700, 1950, 9]]);
   // вторая область: вокруг Грозового Перевала, без западного сектора (там граница с первой областью)
-  const rings2 = [[6, 380, 700, 12], [7, 650, 900, 12], [8, 850, 1050, 10], [9, 950, 1150, 8], [10, 1000, 1250, 8]];
-  for (const [mob, r0, r1, n] of rings2) for (let i = 0; i < n; i++) {
-    const a = (rnd() * 2 - 1) * 1.95, r = r0 + rnd() * (r1 - r0);
-    const x = Math.round(4900 + Math.cos(a) * r), y = Math.round(2000 + Math.sin(a) * r);
-    if (x < 5990 && y > 20 && y < 3980) SPAWNS.push({ mob, x, y });
-  }
-  // третья область: вокруг Ледяной Гавани, весь круг (запад не пересекается со второй областью)
-  const rings3 = [[11, 380, 700, 12], [12, 650, 900, 12], [13, 850, 1050, 10], [14, 950, 1150, 8], [15, 1000, 1250, 8], [16, 1150, 1400, 6]];
-  for (const [mob, r0, r1, n] of rings3) for (let i = 0; i < n; i++) {
-    const a = rnd() * Math.PI * 2, r = r0 + rnd() * (r1 - r0);
-    const x = Math.round(8000 + Math.cos(a) * r), y = Math.round(2000 + Math.sin(a) * r);
-    if (x < 9490 && y > 20 && y < 3980) SPAWNS.push({ mob, x, y });
-  }
+  area(T(2).x, T(2).y, [[6, 380, 700, 12], [7, 650, 900, 12], [8, 850, 1050, 10], [9, 950, 1150, 8], [10, 1000, 1250, 8]], (x, y, a) => Math.cos(a) > -0.37 && x < 6300);
+  // третья область: вокруг Ледяной Гавани
+  area(T(3).x, T(3).y, [[11, 380, 700, 12], [12, 650, 900, 12], [13, 850, 1050, 10], [14, 950, 1150, 8], [15, 1000, 1250, 8], [16, 1150, 1400, 6]], x => x < 9490);
   // четвёртая область: вокруг Пепельного Предела
-  const rings4 = [[17, 380, 700, 12], [18, 650, 900, 12], [19, 850, 1050, 10], [20, 950, 1150, 8], [21, 1000, 1250, 8], [22, 1150, 1400, 6]];
-  for (const [mob, r0, r1, n] of rings4) for (let i = 0; i < n; i++) {
-    const a = rnd() * Math.PI * 2, r = r0 + rnd() * (r1 - r0);
-    const x = Math.round(11000 + Math.cos(a) * r), y = Math.round(2000 + Math.sin(a) * r);
-    if (x > 9600 && x < 12490 && y > 20 && y < 3980) SPAWNS.push({ mob, x, y });
-  }
-  // вокруг замков монстры не живут
-  const keep = require('./content').CASTLES;
-  for (let i = SPAWNS.length - 1; i >= 0; i--) if (keep.some(c => Math.hypot(SPAWNS[i].x - c.x, SPAWNS[i].y - c.y) < c.r + 220)) SPAWNS.splice(i, 1);
+  area(T(4).x, T(4).y, [[17, 380, 700, 12], [18, 650, 900, 12], [19, 850, 1050, 10], [20, 950, 1150, 8], [21, 1000, 1250, 8], [22, 1150, 1400, 6]], x => x > 9600);
+  // у каждого стартового города рас свои земли для первых уровней: те же звери, что у Деревни Рассвета
+  for (const id of [5, 6, 7, 8]) area(T(id).x, T(id).y, [[1, 450, 850, 14], [2, 800, 1150, 14], [3, 1050, 1450, 12], [4, 1350, 1700, 10], [5, 1600, 1900, 8]]);
 })();
 // места рейд-боссов: далеко от городов, у границы своей области
 SPAWNS.push({ mob: 23, x: 600, y: 2700 }, { mob: 27, x: 5400, y: 650 }, { mob: 24, x: 5700, y: 3200 },

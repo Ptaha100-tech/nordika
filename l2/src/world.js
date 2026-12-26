@@ -77,13 +77,34 @@ class World {
   }
   persist(e) { const c = e.char; c.x = Math.round(e.x); c.y = Math.round(e.y); c.level = e.level; c.exp = e.exp; c.sp = e.sp; c.hp = e.hp; c.mp = e.mp; store.save(); }
 
+  /** сетка 1500×1500: кто в какой клетке. Строится раз за тик, чтобы не перебирать всех на каждого игрока */
+  buildGrid() {
+    const g = new Map(), pg = new Map();
+    for (const e of this.ents.values()) {
+      if (e.dead) continue;
+      const k = this.cell(e.x, e.y); (g.get(k) || g.set(k, []).get(k)).push(e);
+      if (e.type === 0) (pg.get(k) || pg.set(k, []).get(k)).push(e);
+    }
+    this.grid = g; this.pgrid = pg;
+  }
+  cell(x, y) { return (Math.floor(x / VIEW) + 2) * 64 + Math.floor(y / VIEW) + 2; }
+  /** существа из клеток вокруг точки (с запасом; точное расстояние проверяет вызывающий) */
+  near(x, y, players) {
+    const g = players ? this.pgrid : this.grid, out = [], cx = Math.floor(x / VIEW), cy = Math.floor(y / VIEW);
+    if (!g) return out;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const b = g.get((cx + i + 2) * 64 + cy + j + 2); if (b) for (const e of b) out.push(e); }
+    return out;
+  }
   refreshView(sess) {
     const me = sess.ent;
-    for (const e of this.ents.values()) {
-      if (e === me) continue;
-      const near = !e.dead && dist(me, e) <= VIEW, has = sess.known.has(e.id);
-      if (near && !has) { sess.known.add(e.id); sess.send(this.spawnPacket(e)); }
-      else if (!near && has) { sess.known.delete(e.id); sess.send(new Writer(S.DESPAWN).i32(e.id).done()); }
+    if (!this.grid) this.buildGrid();
+    for (const e of this.near(me.x, me.y)) {
+      if (e === me || e.dead || sess.known.has(e.id) || dist(me, e) > VIEW) continue;
+      sess.known.add(e.id); sess.send(this.spawnPacket(e));
+    }
+    for (const id of [...sess.known]) {
+      const t = this.ents.get(id); if (!t) { sess.known.delete(id); continue; }
+      if (t.dead || dist(me, t) > VIEW) { sess.known.delete(id); sess.send(new Writer(S.DESPAWN).i32(id).done()); }
     }
   }
 
@@ -212,7 +233,7 @@ class World {
   }
 
   step(dt) {
-    const now = Date.now(); this.t += dt;
+    const now = Date.now(); this.t += dt; this.buildGrid();
     for (const e of this.ents.values()) {
       if (e.dead) { if (e.type === 1 && now >= e.respawnAt) this.respawn(e); continue; }
       if (e.moving) {
@@ -242,8 +263,8 @@ class World {
     let t = e.target ? this.ents.get(e.target) : null;
     if (t && (t.dead || t.type !== 0)) { t = null; e.target = 0; }
     if (!t && e.aggro) {
-      for (const s of this.players.values()) {
-        const p = s.ent; if (p.dead || dist(p, e) > e.aggro || D.inSafe(p) || p.level - e.level > 8) continue;
+      for (const p of this.near(e.x, e.y, true)) {
+        if (p.dead || dist(p, e) > e.aggro || D.inSafe(p) || p.level - e.level > 8) continue;
         e.target = p.id; t = p; break;
       }
     }

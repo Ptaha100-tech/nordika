@@ -3,14 +3,14 @@ extends Node2D
 
 const NetS = preload("res://net.gd")
 const PROF_NAMES := {1: "Паладин", 2: "Берсерк", 3: "Чародей", 4: "Целитель"}
-const WORLD_W := 12500.0
-const WORLD_H := 4000.0
-const TOWNS := [{"id": 1, "name": "Деревня Рассвета", "p": Vector2(2000, 2000), "lv": "1–15"}, {"id": 2, "name": "Грозовой Перевал", "p": Vector2(4900, 2000), "lv": "15–36"}, {"id": 3, "name": "Ледяная Гавань", "p": Vector2(8000, 2000), "lv": "36–60"}, {"id": 4, "name": "Пепельный Предел", "p": Vector2(11000, 2000), "lv": "60–80"}]
-## Места обитания монстров: [id, имя, уровень, центр x, центр y, радиус x, радиус y]. Таблица создаётся tools/gen-mobareas.js
-const MOB_AREAS := [[1, "Лесной волк", 1, 1869, 2006, 447, 374], [2, "Болотная крыса", 3, 1783, 2055, 651, 560], [3, "Костяной стрелок", 6, 1591, 1846, 725, 677], [4, "Каменный гоблин", 10, 1645, 1441, 835, 951], [5, "Пещерный тролль", 15, 2226, 1739, 821, 1119], [6, "Ледяной волк", 20, 5167, 2168, 255, 299], [7, "Горный огр", 24, 5349, 2025, 268, 462], [8, "Грозовой элементаль", 28, 5263, 1659, 349, 541], [9, "Тёмный маг", 32, 5448, 1795, 364, 596], [10, "Ледяной великан", 36, 5597, 1818, 275, 689], [11, "Снежный йети", 40, 8118, 1789, 344, 321], [12, "Костяной рыцарь", 44, 7840, 1854, 389, 438], [13, "Ледяной змей", 48, 8202, 2251, 503, 596], [14, "Проклятый палач", 52, 7542, 2492, 432, 616], [15, "Хранитель льдов", 56, 7824, 2051, 502, 658], [16, "Королевский страж", 60, 7399, 2330, 694, 604], [17, "Пепельный гончий", 62, 11017, 1921, 352, 349], [18, "Лавовый голем", 66, 10895, 1729, 473, 472], [19, "Огненный элементаль", 70, 11353, 2012, 550, 455], [20, "Демон-страж", 74, 10687, 1677, 540, 643], [21, "Хранитель вулкана", 78, 11267, 1654, 624, 656], [22, "Владыка пепла", 80, 10214, 2333, 488, 546]]
+const WD = preload("res://worlddata.gd")  # города, жители и места монстров: создаёт tools/gen-world.js
+const WORLD_W: float = WD.WORLD_W
+const WORLD_H: float = WD.WORLD_H
+const TOWNS: Array = WD.TOWNS
+const MOB_AREAS: Array = WD.MOB_AREAS
 const ZONE_R := 1400.0
 const VILLAGE := Vector2(2000, 2000)
-const VILLAGE_R := 220.0
+const VILLAGE_R: float = WD.TOWN_R
 const MOB_COLORS := [Color("8a7f72"), Color("7d8b4a"), Color("d8d2bd"), Color("5fa04e"), Color("4f8f8a")]
 const C_TEXT := Color("e9e4d4")
 const C_DIM := Color("8f98ad")
@@ -469,7 +469,7 @@ func _hud_apply(port: bool, sz: Vector2) -> void:
 		var tl := Vector2(c.anchor_left * sz.x + c.offset_left, c.anchor_top * sz.y + c.offset_top)
 		var ctr := tl + base / 2.0
 		var mul := 1.0
-		var ov = main.cfg.get_value("hud", _hud_key(id, port), null)
+		var ov = main.cfg.get_value("hud", _hud_key(id, port)) if main.cfg.has_section_key("hud", _hud_key(id, port)) else null
 		if ov is Vector3:
 			ctr = Vector2(ov.x * sz.x, ov.y * sz.y)
 			mul = ov.z
@@ -504,7 +504,7 @@ func _hud_override(id: String, ctr_frac: Vector2, mul: float) -> void:
 
 func _hud_cur(id: String) -> Vector3:
 	var port := hud_root.size.y > hud_root.size.x
-	var ov = main.cfg.get_value("hud", _hud_key(id, port), null)
+	var ov = main.cfg.get_value("hud", _hud_key(id, port)) if main.cfg.has_section_key("hud", _hud_key(id, port)) else null
 	if ov is Vector3:
 		return ov
 	var c := _hud_ctl(id)
@@ -1805,12 +1805,9 @@ func _draw() -> void:
 	# площади селений (под существами)
 	for t in TOWNS:
 		var tp: Vector2 = t.p
-		var pl := _wtex("plaza")
-		if pl != null:
-			draw_texture_rect(pl, Rect2(tp - Vector2(VILLAGE_R + 20, VILLAGE_R + 20), Vector2(VILLAGE_R * 2 + 40, VILLAGE_R * 2 + 40)), false)
-		else:
-			draw_circle(tp, VILLAGE_R, Color(0.86, 0.72, 0.36, 0.10))
-		draw_arc(tp, VILLAGE_R, 0, TAU, 96, Color(0.88, 0.72, 0.36, 0.35), 2.0)
+		if tp.x < lo.x - 700 or tp.x > hi.x + 700 or tp.y < lo.y - 700 or tp.y > hi.y + 700:
+			continue
+		_draw_plaza(t, lo, hi)
 	# метка движения
 	if marker_t > 0.0:
 		draw_arc(marker, 10.0 + (1.0 - marker_t) * 14.0, 0, TAU, 24, Color(0.45, 0.9, 0.8, marker_t), 2.0)
@@ -1925,7 +1922,7 @@ func _draw_labels(ci: CanvasItem) -> void:
 			ci.draw_rect(Rect2(p.x - w / 2.0, p.y - r - 9.0, w, 4.0), Color(0, 0, 0, 0.7))
 			ci.draw_rect(Rect2(p.x - w / 2.0, p.y - r - 9.0, w * k, 4.0), Color("d9534f") if mob else Color("5cb85c"))
 	for t in TOWNS:
-		var tn: Vector2 = t.p + Vector2(-130, -300)
+		var tn: Vector2 = t.p + Vector2(-130, -float(t.r) - 90.0)
 		if tn.x < lo.x - 300 or tn.x > hi.x + 300 or tn.y < lo.y - 100 or tn.y > hi.y + 100:
 			continue
 		ci.draw_string(font, tn + Vector2(1, 1), str(t.name), HORIZONTAL_ALIGNMENT_CENTER, 260, 22, Color(0, 0, 0, 0.85))
@@ -1942,7 +1939,7 @@ func _draw_labels(ci: CanvasItem) -> void:
 			if int(e2.type) != 2:
 				continue
 			var nm: String = str(e2.name)
-			var okn: bool = int(e2.tpl) == hint_tpl if hint_tpl >= 0 else (nm.begins_with("Староста") or nm.begins_with("Старейшина") or nm.begins_with("Ярл") or nm.begins_with("Хранитель"))
+			var okn: bool = (int(e2.tpl) == hint_tpl or int(WD.NPC_QG.get(int(e2.tpl), -1)) == hint_tpl) if hint_tpl >= 0 else (nm.begins_with("Староста") or nm.begins_with("Старейшина") or nm.begins_with("Ярл") or nm.begins_with("Вождь") or nm.begins_with("Хранитель"))
 			if okn:
 				var dd := Vector2(e2.x, e2.y).distance_to(mp)
 				if dd < best_d:
@@ -2213,7 +2210,7 @@ func _collect_decor(list: Array, lo: Vector2, hi: Vector2) -> void:
 			if (h & 0xFF) > 46:
 				continue
 			var p := Vector2(cx * cs + float((h >> 8) & 0x7F) / 127.0 * cs, cy * cs + float((h >> 16) & 0x7F) / 127.0 * cs)
-			if p.x < 0 or p.y < 0 or p.x > WORLD_W or p.y > WORLD_H or _near_town(p, VILLAGE_R + 70.0):
+			if p.x < 0 or p.y < 0 or p.x > WORLD_W or p.y > WORLD_H or _near_town(p, VILLAGE_R + 90.0):
 				continue
 			var z := int(_zone_w(p.x).x)
 			if _zone_w(p.x).y > 0.5:
@@ -2241,29 +2238,65 @@ func _collect_decor(list: Array, lo: Vector2, hi: Vector2) -> void:
 		var ctex := _wtex("d_castle")
 		if ctex != null:
 			list.append({"y": cpos.y + 20.0, "t": ctex, "p": cpos + Vector2(0, 40), "s": 1.35 * _dk("d_castle"), "f": 0.92})
-	# селения: дома, фонтан, костёр, факелы
+	# города: дома двумя кольцами, фонтан, костры, факелы по площади и по краю
 	for t in TOWNS:
 		var tp: Vector2 = t.p
-		if tp.x < lo.x - 400 or tp.x > hi.x + 400 or tp.y < lo.y - 400 or tp.y > hi.y + 400:
+		if tp.x < lo.x - 700 or tp.x > hi.x + 700 or tp.y < lo.y - 700 or tp.y > hi.y + 700:
 			continue
-		var kind: int = int(t.id) - 1
-		for k in range(7):
-			var ht := _wtex("d_house%d_%d" % [kind, k % (4 if kind == 0 else 3)])
-			if ht == null:
-				continue
-			var ang := -PI * 0.5 + (float(k) + 0.5) * TAU / 7.0 + 0.2
-			var hp := tp + Vector2(cos(ang), sin(ang)) * 180.0
-			list.append({"y": hp.y, "t": ht, "p": hp, "s": 0.95 * _dk("d_house"), "f": 0.92})
-		var ft := _wtex("d_fountain")
+		var tid: int = int(t.id)
+		var style: int = int(t.style)
+		for ring in [t.outer, t.inner]:
+			for h in ring:
+				var hp := Vector2(h.x, h.y)
+				if hp.x < lo.x - 260 or hp.x > hi.x + 260 or hp.y < lo.y - 120 or hp.y > hi.y + 340:
+					continue
+				var ht := _house_tex(tid, style, int(h.z))
+				if ht != null:
+					list.append({"y": hp.y, "t": ht, "p": hp, "s": 0.95 * _dk("d_house"), "f": 0.92})
+		var ft := _wtex("d_fountain%d" % (tid + 10))
+		if ft == null:
+			ft = _wtex("d_fountain")
 		if ft != null:
 			list.append({"y": tp.y - 8.0, "t": ft, "p": tp + Vector2(0, -12), "s": 0.8 * _dk("d_fountain"), "f": 0.82})
 		var fi := _wtex("d_fire")
 		if fi != null:
-			list.append({"y": tp.y + 130.0, "t": fi, "p": tp + Vector2(20, 130), "s": 0.85 * _dk("d_fire"), "f": 0.85})
-		var to := _wtex("d_torch" if int(t.id) <= 2 else "d_torch2")
+			for fp in t.fires:
+				list.append({"y": fp.y, "t": fi, "p": fp, "s": 0.85 * _dk("d_fire"), "f": 0.85})
+		var to := _wtex("d_torch" if style <= 1 else "d_torch2")
 		if to != null:
-			for off in [Vector2(-70, -60), Vector2(70, -60), Vector2(-70, 60), Vector2(90, 60)]:
-				list.append({"y": tp.y + off.y, "t": to, "p": tp + off, "s": 1.0 * _dk("d_torch"), "f": 0.93})
+			for q in t.torches:
+				if q.x < lo.x - 100 or q.x > hi.x + 100 or q.y < lo.y - 100 or q.y > hi.y + 200:
+					continue
+				list.append({"y": q.y, "t": to, "p": q, "s": 1.0 * _dk("d_torch"), "f": 0.93})
+
+## Мостовая города: перекрывающиеся мягкие пятна брусчатки своего цвета у каждого города
+func _draw_plaza(t: Dictionary, lo: Vector2, hi: Vector2) -> void:
+	var tp: Vector2 = t.p
+	var r: float = t.r
+	var pl := _wtex("plaza%d" % int(t.id))
+	if pl == null:
+		pl = _wtex("plaza")
+	if pl != null:
+		var step := 190.0
+		var n := int(ceilf(r / step))
+		for ix in range(-n, n + 1):
+			for iy in range(-n, n + 1):
+				var o := Vector2(ix, iy) * step
+				if o.length() > r - 190.0:
+					continue
+				var c := tp + o
+				if c.x < lo.x - 260 or c.x > hi.x + 260 or c.y < lo.y - 260 or c.y > hi.y + 260:
+					continue
+				draw_texture_rect(pl, Rect2(c - Vector2(240, 240), Vector2(480, 480)), false)
+	else:
+		draw_circle(tp, r, Color(0.86, 0.72, 0.36, 0.10))
+	draw_arc(tp, r, 0, TAU, 128, Color(0.88, 0.72, 0.36, 0.35), 2.0)
+
+func _house_tex(tid: int, style: int, v: int) -> Texture2D:
+	var t := _wtex("d_house%d_%d" % [tid + 10, v % 4])   # своя застройка города (рисунки рас), если есть
+	if t != null:
+		return t
+	return _wtex("d_house%d_%d" % [style, v % (4 if style == 0 else 3)])
 
 func _near_town(p: Vector2, r: float) -> bool:
 	for t in TOWNS:
@@ -2332,9 +2365,10 @@ func _sprite_anim(t: Texture2D, p: Vector2, size: float, face: float, e: Diction
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_npc(e: Dictionary, p: Vector2, font: Font) -> void:
-	var is_shop: bool = e.tpl == 1 or e.tpl == 4 or e.tpl == 9 or e.tpl == 13
-	var is_tp: bool = e.tpl == 3 or e.tpl == 6 or e.tpl == 11 or e.tpl == 15
-	var is_master: bool = e.tpl == 7 or e.tpl == 8 or e.tpl == 12 or e.tpl == 16
+	var nkind: String = str(WD.NPC_KIND.get(int(e.tpl), "elder"))
+	var is_shop: bool = nkind == "merchant"
+	var is_tp: bool = nkind == "guide"
+	var is_master: bool = nkind == "master"
 	var col := Color("c9a05a") if is_shop else (Color("4fb3c9") if is_tp else (Color("d65f5f") if is_master else Color("9b6fd6")))
 	if atmos != null and atmos.shadow_tex != null:
 		draw_texture_rect(atmos.shadow_tex, Rect2(p + Vector2(-26, 2), Vector2(52, 16)), false, Color(0, 0, 0, 0.95 - 0.4 * atmos.night))
@@ -2342,14 +2376,21 @@ func _draw_npc(e: Dictionary, p: Vector2, font: Font) -> void:
 		draw_set_transform(p + Vector2(0, 10), 0.0, Vector2(1.0, 0.4))
 		draw_circle(Vector2.ZERO, 16.0, Color(0, 0, 0, 0.35))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	var kind := "merchant" if is_shop else ("guide" if is_tp else ("master" if is_master else "elder"))
+	var kind := nkind
 	var nt := _tex("n_%d" % int(e.tpl))
 	if nt == null:
-		nt = _tex("n_" + kind)
+		# жители стартовых городов рас: рисунок общий по роду занятий, цвет одежды у каждой расы свой
+		var base := {"merchant": 1, "elder": 2, "guide": 3, "master": 7, "buff": 17}
+		nt = _tex("n_%d" % int(base.get(kind, 2)))
+		if nt == null:
+			nt = _tex("n_" + kind)
 	if nt != null:
 		var nb := sin(Time.get_ticks_msec() / 1000.0 * 1.9 + float(e.id) * 2.3)
 		draw_set_transform(p + Vector2(0, 12), 0.0, Vector2(1.0 - 0.012 * nb, 1.0 + 0.02 * nb))
-		draw_texture_rect(nt, Rect2(Vector2(-36.0, -57.6), Vector2(72.0, 72.0)), false)
+		var ntint := Color.WHITE
+		if int(e.tpl) >= 30:
+			ntint = [Color(0.85, 1.0, 0.85), Color(0.8, 0.72, 1.0), Color(1.0, 0.92, 0.78), Color(0.78, 1.0, 0.7)][clampi((int(e.tpl) - 30) / 10, 0, 3)]
+		draw_texture_rect(nt, Rect2(Vector2(-36.0, -57.6), Vector2(72.0, 72.0)), false, ntint)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:
 		draw_circle(p, 15.0, col)
@@ -3170,7 +3211,7 @@ func show_tp() -> void:
 	var price := int(npc_data.get("price", 0))
 	for d in npc_data.get("dests", []):
 		var tid := int(d.id)
-		var title := "%s — %d адены" % [str(d.name), price]
+		var title := "%s — %s" % [str(d.name), "бесплатно" if int(d.get("price", price)) == 0 else "%d адены" % int(d.get("price", price))]
 		var sub := "Нужен уровень %d" % int(d.lvl)
 		_row(list, title, sub, "Телепорт", func():
 			var w := NetS.W()
@@ -3294,11 +3335,11 @@ func _diff_word(d: int) -> String:
 		return "сложнее, но по силам"
 	return "опасно, вы бьёте слабее"
 
-func _area_town(cx: float) -> String:
+func _area_town(cx: Vector2) -> String:
 	var best := ""
 	var bd := 1e9
 	for t in TOWNS:
-		var dd := absf(float((t.p as Vector2).x) - cx)
+		var dd := (t.p as Vector2).distance_to(cx)
 		if dd < bd:
 			bd = dd
 			best = str(t.name)
@@ -3343,7 +3384,7 @@ func show_world_map() -> void:
 			var d2 := int(a[2]) - my_l
 			var nm := str(a[1])
 			var pos := Vector2(float(a[3]), float(a[4]))
-			_row(list, "%s  ур. %d" % [nm, int(a[2])], "%s · %s" % [_area_town(pos.x), _diff_word(d2)], "Показать", func():
+			_row(list, "%s  ур. %d" % [nm, int(a[2])], "%s · %s" % [_area_town(pos), _diff_word(d2)], "Показать", func():
 				map_pin = pos
 				map_pin_name = nm
 				show_world_map(), _diff_col(d2))

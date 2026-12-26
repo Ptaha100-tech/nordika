@@ -10,7 +10,7 @@ const char = { id: 1, name: 'Т', race: 0, cls: 0, adena: 100000, items: [], nex
 const e = w.makePlayer(sess, char); sess.ent = e; e.x = 2090; e.y = 2200; w.ents.set(e.id, e); w.players.set(e.id, sess); w.recalc(e); e.hp = e.maxHp;
 const npc = [...w.ents.values()].find(n => n.type === 2 && n.npc.kind === 'buff' && n.npc.town === 1);
 ok(B.BUFFS.length === 24 && new Set(B.BUFFS.map(b => b.name)).size === 24, '24 разных баффа');
-ok(X.NPCS.filter(n => n.kind === 'buff').length === 4 && npc, 'в каждом из 4 городов свой баффер');
+ok(X.NPCS.filter(n => n.kind === 'buff').length === X.TOWNS.length && npc, 'в каждом из ' + X.TOWNS.length + ' городов свой баффер');
 e.x = npc.x; e.y = npc.y;
 const base = { ...e.st };
 w.buffAction(sess, npc.id, 1, 1); ok(e.st.patk > base.patk * 1.11 && e.st.patk < base.patk * 1.13, 'Сила титана даёт +12% физ. атаки');

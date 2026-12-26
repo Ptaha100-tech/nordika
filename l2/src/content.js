@@ -238,13 +238,31 @@ const PROFS = [
   { id: 4, cls: 1, name: 'Целитель', desc: 'Поддержка: здоровье +10%, мана +15%, защита от магии +20%, атака −10%. Лечит себя и всю группу.', m: { matk: 0.9, mdef: 1.2, hp: 1.1, mp: 1.15 } }
 ];
 
-// жители (tpl: 1 и 4 торговцы, 2 и 5 старосты с заданиями, 3 и 6 проводники между селениями)
+// Города. Первые четыре — большие общие города, 5–8 — стартовые города рас (эльфы, тёмные эльфы, гномы, орки).
+// Размер города (радиус безопасной зоны) общий: в нём хватает места сотням игроков одновременно.
+const TOWN_R = 420;
 const TOWNS = [
-  { id: 1, name: 'Деревня Рассвета', x: 2000, y: 2000, r: 220, lvl: 1 },
-  { id: 2, name: 'Грозовой Перевал', x: 4900, y: 2000, r: 220, lvl: 15 },
-  { id: 3, name: 'Ледяная Гавань', x: 8000, y: 2000, r: 220, lvl: 35 },
-  { id: 4, name: 'Пепельный Предел', x: 11000, y: 2000, r: 220, lvl: 55 }
-];
+  { id: 1, name: 'Деревня Рассвета', x: 2000, y: 2000, lvl: 1, lv: '1–15', style: 0, start: 0 },
+  { id: 2, name: 'Грозовой Перевал', x: 4900, y: 2000, lvl: 15, lv: '15–36', style: 1 },
+  { id: 3, name: 'Ледяная Гавань', x: 8000, y: 2000, lvl: 35, lv: '36–60', style: 2 },
+  { id: 4, name: 'Пепельный Предел', x: 11000, y: 2000, lvl: 55, lv: '60–80', style: 3 },
+  { id: 5, name: 'Серебряная Роща', x: 2000, y: 6300, lvl: 1, lv: '1–12', style: 0, start: 1, closed: 1 },
+  { id: 6, name: 'Сумеречная Цитадель', x: 4900, y: 6300, lvl: 1, lv: '1–12', style: 1, start: 2, closed: 1 },
+  { id: 7, name: 'Каменный Чертог', x: 8000, y: 6300, lvl: 1, lv: '1–12', style: 2, start: 4, closed: 1 },
+  { id: 8, name: 'Становище Клыка', x: 11000, y: 6300, lvl: 1, lv: '1–12', style: 3, start: 3, closed: 1 }
+].map(t => Object.assign({ r: TOWN_R }, t));
+/** Планировка города: 8 домов во внутреннем кольце (у дверей стоят жители), 12 во внешнем, факелы по краю.
+ *  Её же использует клиент: tools/gen-world.js переносит эти данные в client/worlddata.gd. */
+function layoutTown(t) {
+  const ring = (n, k, off, rr) => Array.from({ length: n }, (_, i) => { const a = -Math.PI / 2 + (i + off) * Math.PI * 2 / n; return { x: Math.round(t.x + Math.cos(a) * t.r * rr), y: Math.round(t.y + Math.sin(a) * t.r * rr), v: (i + k) % 4 }; });
+  const inner = ring(8, 0, 0.5, 0.52), outer = ring(12, 1, 0.28, 0.88);
+  const torches = ring(8, 0, 0, 0.30).map(p => ({ x: p.x, y: p.y })).concat(ring(14, 0, 0.5, 0.97).map(p => ({ x: p.x, y: p.y })));
+  return { inner, outer, torches, fires: [{ x: t.x - Math.round(t.r * 0.16), y: t.y + Math.round(t.r * 0.22) }, { x: t.x + Math.round(t.r * 0.16), y: t.y + Math.round(t.r * 0.22) }] };
+}
+const LAYOUT = {}; for (const t of TOWNS) LAYOUT[t.id] = layoutTown(t);
+// у какого дома стоит каждый житель
+const ROLE_HOUSE = { shop: 1, quest: 3, tp: 5, buff: 6, master: 7, gate: 2, quest2: 4 };
+const doorOf = (town, role) => { const h = LAYOUT[town].inner[ROLE_HOUSE[role]]; return { x: h.x, y: h.y + 52 }; };
 const TP_PRICE = 400;
 // подземелье «Забытая Обитель»: закрытая комната на севере карты, вход и выход только через врата
 const DUNGEON = { name: 'Забытая Обитель', lvl: 40, x1: 6100, y1: 40, x2: 7500, y2: 460, enter: { x: 6215, y: 250 }, exit: { x: 8000, y: 2115 } };
@@ -254,31 +272,36 @@ const CASTLES = [
   { id: 1, name: 'Замок Рассвета', x: 3300, y: 3300, r: 260, hour: 19, lvl: 20 },
   { id: 2, name: 'Крепость Пепла', x: 9000, y: 3300, r: 260, hour: 20, lvl: 40 }
 ];
+const STOCK_START = [100, 101, 102, 3, 6, 11, 20, 30, 240, 300, 301, 302];
+const N = (tpl, name, kind, town, role, extra) => Object.assign({ tpl, name, kind, town }, doorOf(town, role || kind), extra || {});
 const NPCS = [
-  { tpl: 1, name: 'Торговец Борис', kind: 'shop', x: 2108, y: 1887, stock: [100, 101, 102, 3, 6, 11, 20, 30, 240, 300, 301, 302] },
-  { tpl: 2, name: 'Староста Ивар', kind: 'quest', x: 2180, y: 2026, town: 1 },
-  { tpl: 3, name: 'Проводник Орвин', kind: 'tp', x: 1840, y: 2112, town: 1 },
-  { tpl: 4, name: 'Торговка Хильда', kind: 'shop', x: 5008, y: 1887, stock: [101, 103, 102, 104, 13, 90, 40, 50, 60, 230, 231, 240, 303, 304, 305] },
-  { tpl: 5, name: 'Старейшина Грим', kind: 'quest', x: 5080, y: 2026, town: 2 },
-  { tpl: 6, name: 'Проводник Лидия', kind: 'tp', x: 4740, y: 2112, town: 2 },
-  { tpl: 7, name: 'Наставник Горвин', kind: 'master', x: 1836, y: 1957, town: 1 },
-  { tpl: 8, name: 'Наставница Ингрид', kind: 'master', x: 4736, y: 1957, town: 2 },
-  { tpl: 9, name: 'Торговец Олаф', kind: 'shop', x: 8108, y: 1887, stock: [105, 106, 103, 104, 70, 74, 43, 52, 62, 230, 231, 240, 241, 306, 307, 308] },
-  { tpl: 10, name: 'Ярл Свен', kind: 'quest', x: 8180, y: 2026, town: 3 },
-  { tpl: 11, name: 'Проводник Бьорн', kind: 'tp', x: 7840, y: 2112, town: 3 },
-  { tpl: 13, name: 'Торговка Эльвира', kind: 'shop', x: 11108, y: 1887, stock: [78, 82, 79, 83, 54, 64, 46, 107, 108, 230, 231, 240, 241, 309, 310, 311] },
-  { tpl: 14, name: 'Хранитель Рагнар', kind: 'quest', x: 11180, y: 2026, town: 4 },
-  { tpl: 15, name: 'Проводница Сигрид', kind: 'tp', x: 10840, y: 2112, town: 4 },
-  { tpl: 16, name: 'Наставник Хельмут', kind: 'master', x: 10836, y: 1957, town: 4 },
-  { tpl: 17, name: 'Баффер Алдер', kind: 'buff', x: 2090, y: 2200, town: 1 },
-  { tpl: 18, name: 'Баффер Мирна', kind: 'buff', x: 4990, y: 2200, town: 2 },
-  { tpl: 19, name: 'Баффер Торвальд', kind: 'buff', x: 8090, y: 2200, town: 3 },
-  { tpl: 20, name: 'Баффер Каэль', kind: 'buff', x: 11090, y: 2200, town: 4 },
-  { tpl: 21, name: 'Жрица Эйлин', kind: 'quest', x: 7790, y: 2095, town: 3 },
-  { tpl: 22, name: 'Хранитель врат Орвин', kind: 'gate', x: 8205, y: 1905, town: 3, dun: 0 },
-  { tpl: 23, name: 'Врата выхода', kind: 'gate', x: 6250, y: 215, dun: 1 },
-  { tpl: 12, name: 'Наставник Эйрик', kind: 'master', x: 7836, y: 1957, town: 3 }
+  N(1, 'Торговец Борис', 'shop', 1, 'shop', { stock: STOCK_START }),
+  N(2, 'Староста Ивар', 'quest', 1), N(3, 'Проводник Орвин', 'tp', 1), N(7, 'Наставник Горвин', 'master', 1), N(17, 'Баффер Алдер', 'buff', 1),
+  N(4, 'Торговка Хильда', 'shop', 2, 'shop', { stock: [101, 103, 102, 104, 13, 90, 40, 50, 60, 230, 231, 240, 303, 304, 305] }),
+  N(5, 'Старейшина Грим', 'quest', 2), N(6, 'Проводник Лидия', 'tp', 2), N(8, 'Наставница Ингрид', 'master', 2), N(18, 'Баффер Мирна', 'buff', 2),
+  N(9, 'Торговец Олаф', 'shop', 3, 'shop', { stock: [105, 106, 103, 104, 70, 74, 43, 52, 62, 230, 231, 240, 241, 306, 307, 308] }),
+  N(10, 'Ярл Свен', 'quest', 3), N(11, 'Проводник Бьорн', 'tp', 3), N(12, 'Наставник Эйрик', 'master', 3), N(19, 'Баффер Торвальд', 'buff', 3),
+  N(21, 'Жрица Эйлин', 'quest', 3, 'quest2'), N(22, 'Хранитель врат Орвин', 'gate', 3, 'gate', { dun: 0 }),
+  N(13, 'Торговка Эльвира', 'shop', 4, 'shop', { stock: [78, 82, 79, 83, 54, 64, 46, 107, 108, 230, 231, 240, 241, 309, 310, 311] }),
+  N(14, 'Хранитель Рагнар', 'quest', 4), N(15, 'Проводница Сигрид', 'tp', 4), N(16, 'Наставник Хельмут', 'master', 4), N(20, 'Баффер Каэль', 'buff', 4),
+  { tpl: 23, name: 'Врата выхода', kind: 'gate', x: 6250, y: 215, dun: 1 }
 ];
+// жители стартовых городов рас: tpl 30+, у каждого города десяток (30, 40, 50, 60); старосты выдают те же задания, что и Староста Ивар (qg)
+const RACE_NPCS = {
+  5: ['Торговка Лиэнна', 'Старейшина Эларион', 'Проводница Силиэль', 'Наставник Тиранис', 'Баффер Фаэлин'],
+  6: ['Торговец Вейран', 'Старейшина Моралис', 'Проводница Налира', 'Наставник Дрейвен', 'Баффер Ксиан'],
+  7: ['Торговец Брунор', 'Старейшина Дорвин', 'Проводник Харгар', 'Наставник Балдрик', 'Баффер Тросс'],
+  8: ['Торговец Грок', 'Вождь Урзаг', 'Проводник Мазок', 'Наставник Кархан', 'Баффер Шагра']
+};
+for (const [tid, names] of Object.entries(RACE_NPCS)) {
+  const town = +tid, b = 30 + (town - 5) * 10;
+  NPCS.push(N(b, names[0], 'shop', town, 'shop', { stock: STOCK_START }), N(b + 1, names[1], 'quest', town, 'quest', { qg: 2 }), N(b + 2, names[2], 'tp', town, 'tp'),
+    N(b + 3, names[3], 'master', town, 'master'), N(b + 4, names[4], 'buff', town, 'buff'));
+}
+/** какое задание выдаёт житель: у стартовых старост общий список заданий со старостой первой деревни */
+const giverOf = npc => npc.qg || npc.tpl;
+/** с какого города начинает новый персонаж этой расы */
+const startTown = race => TOWNS.find(t => t.start === race) || TOWNS[0];
 
 // задания: награда опытом считается от числа убитых монстров (k), см. play.js
 const QUESTS = [
@@ -314,4 +337,4 @@ const ENCH = { max: 10, safe: 3, drop: 1, chance: { 4: 0.9, 5: 0.8, 6: 0.7, 7: 0
   need: lvl => 1 + Math.floor(lvl / 20) };
 const POT_CD = { hp: 8000, mp: 10000 };   // перезарядка зелий здоровья и маны (отдельно друг от друга)
 const AOE_MAX = 6;                          // сколько целей задевает умение по площади
-module.exports = { POT_CD, AOE_MAX, ENCH, CASTLES, DUNGEON, inDungeon, SLOTS, SLOT_MAX, GRADES, BOSS_JEW, ITEMS, SELL_K, DROPS, RATE_ADENA, RATE_DROP, SKILLS, PROFS, PROF_LVL, PROF_PRICE, TOWNS, TP_PRICE, NPCS, QUESTS };
+module.exports = { POT_CD, AOE_MAX, ENCH, CASTLES, DUNGEON, inDungeon, SLOTS, SLOT_MAX, GRADES, BOSS_JEW, ITEMS, SELL_K, DROPS, RATE_ADENA, RATE_DROP, SKILLS, PROFS, PROF_LVL, PROF_PRICE, TOWNS, TOWN_R, LAYOUT, RACE_NPCS, giverOf, startTown, TP_PRICE, NPCS, QUESTS };

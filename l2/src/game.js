@@ -92,8 +92,8 @@ function handle(s, buf) {
       if (race > 4 || cls > 1 || sex > 1) return fail('Неверные параметры');
       if (store.charsOf(s.login).length >= 7) return fail('Максимум 7 персонажей');
       if (store.nameTaken(name)) return fail('Такое имя уже занято');
-      const st = D.statsOf(race, cls, 1);
-      store.addChar(s.login, { name, race, cls, sex, level: 1, exp: 0, sp: 0, x: D.WORLD.spawn.x + Math.round(Math.random() * 80 - 40), y: D.WORLD.spawn.y + Math.round(Math.random() * 80 - 40), hp: st.maxHp, mp: st.maxMp, created: now });
+      const st = D.statsOf(race, cls, 1), st0 = require('./content').startTown(race);   // у каждой расы свой стартовый город
+      store.addChar(s.login, { name, race, cls, sex, level: 1, exp: 0, sp: 0, x: st0.x + Math.round(Math.random() * 100 - 50), y: st0.y + 40 + Math.round(Math.random() * 40 - 20), hp: st.maxHp, mp: st.maxMp, created: now });
       s.send(new Writer(S.CHAR_CREATE_OK).done()); return charList(s);
     }
     if (op === C.CHAR_DELETE) { store.delChar(s.login, r.i32()); return charList(s); }
