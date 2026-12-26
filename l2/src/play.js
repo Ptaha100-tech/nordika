@@ -63,6 +63,7 @@ module.exports = function install(World) {
       if (pr) { const m = pr.m; st.maxHp = Math.floor(st.maxHp * (m.hp || 1)); st.maxMp = Math.floor(st.maxMp * (m.mp || 1)); st.patk = Math.floor(st.patk * (m.patk || 1) * 10) / 10; st.pdef = Math.floor(st.pdef * (m.pdef || 1) * 10) / 10; st.matk = Math.floor(st.matk * (m.matk || 1) * 10) / 10; st.mdef = Math.floor(st.mdef * (m.mdef || 1) * 10) / 10; }
       const m = this.buffMods(c); e.mod = m;
       for (const it of c.items) { if (!it.eq) continue; const fx = (X.ITEMS[it.t] || {}).fx; if (fx) for (const k in fx) m[k] = (m[k] || 0) + fx[k]; }
+      for (const k of X.SKILLS) if (k.kind === 'passive' && this.skillMine(k, c) && e.level >= k.lvl) for (const f in k.fx) m[f] = (m[f] || 0) + k.fx[f];
       this.capMods(m);
       st.patk *= 1 + (m.patk || 0); st.pdef *= 1 + (m.pdef || 0); st.matk *= 1 + (m.matk || 0); st.mdef *= 1 + (m.mdef || 0);
       st.maxHp = Math.floor(st.maxHp * (1 + (m.maxHp || 0))); st.maxMp = Math.floor(st.maxMp * (1 + (m.maxMp || 0)));
@@ -291,12 +292,25 @@ module.exports = function install(World) {
     skillsOf(e) { return X.SKILLS.filter(k => this.skillMine(k, e.char) && e.level >= k.lvl && !this.skillOld(k, e)); },
     sendSkills(sess) {
       const e = sess.ent;
-      const all = X.SKILLS.filter(k => this.skillMine(k, e.char) && !this.skillOld(k, e)).map(k => ({ id: k.id, name: k.name, lvl: k.lvl, mp: k.mp, cd: k.cd, desc: k.desc, ok: e.level >= k.lvl ? 1 : 0 }));
+      const all = X.SKILLS.filter(k => this.skillMine(k, e.char) && !this.skillOld(k, e)).map(k => ({ id: k.id, name: k.name, lvl: k.lvl, mp: k.mp, cd: k.cd, desc: k.desc, ok: e.level >= k.lvl ? 1 : 0, kind: k.kind, range: k.range || 0, dur: k.dur || 0, aoe: k.aoe ? 1 : 0, magic: k.magic ? 1 : 0 }));
       sess.send(json(S.SKILLS, { list: all }));
+    },
+    /** окно «Персонаж»: все показатели одним пакетом */
+    charInfo(sess) {
+      const e = sess.ent; if (!e) return; const c = e.char, st = e.st, m = e.mod || {}, cl = c.clanId && store.raw().clans[c.clanId];
+      const r = x => Math.round(x * 100) / 100;
+      sess.send(json(S.CHARINFO, {
+        name: e.name, race: c.race, cls: c.cls, prof: c.prof || 0, level: e.level, exp: e.exp, expFrom: D.expFor(e.level), expTo: D.expFor(e.level + 1), sp: e.sp,
+        hp: e.hp, maxHp: e.maxHp, mp: e.mp, maxMp: e.maxMp, patk: r(st.patk), pdef: r(st.pdef), matk: r(st.matk), mdef: r(st.mdef), atkSpd: st.atkSpd, speed: Math.round(st.speed), range: st.range,
+        crit: r(0.08 + (m.crit || 0)), miss: r(Math.max(0, 0.05 - (m.acc || 0))), evade: r(m.evade || 0), dmgRed: r(m.dmgRed || 0), cdr: r(m.cdr || 0), hpRegen: r(m.hpRegen || 0), mpRegen: r(m.mpRegen || 0),
+        expBonus: r(m.exp || 0), adenaBonus: r(m.adena || 0), dropBonus: r(m.drop || 0), adena: c.adena | 0, pk: c.pkn | 0, karma: c.karma | 0, clan: cl ? cl.name : '', pvp: e.pvp ? 1 : 0,
+        passives: X.SKILLS.filter(k => k.kind === 'passive' && this.skillMine(k, c) && e.level >= k.lvl).length,
+      }));
     },
     skill(sess, id) {
       const e = sess.ent; if (!e || e.dead) return;
       const sk = this.skillsOf(e).find(k => k.id === id); if (!sk) return;
+      if (sk.kind === 'passive') return this.sysmsg(sess, sk.name + ' — пассивное умение, оно действует всегда.');
       const now = Date.now();
       if (now < (e.cds[id] || 0)) return this.sysmsg(sess, sk.name + ': ещё перезаряжается.');
       if (e.mp < sk.mp) return this.sysmsg(sess, 'Не хватает маны.');

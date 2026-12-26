@@ -56,7 +56,7 @@ var btn_atk: Button
 var btn_stop: Button
 var btn_bag: Button
 var btn_pvp: Button
-var buff_row: HBoxContainer
+var buff_row: GridContainer
 var buff_end := {}
 var buff_max := 12
 var buff_acc := 0.0
@@ -246,7 +246,7 @@ func _build_hud() -> void:
 	menu_grid.add_theme_constant_override("v_separation", 6)
 	menu_box.add_child(menu_grid)
 	var mv := menu_grid
-	for it in [["Группа", "party"], ["Обмен", "trade"], ["Клан", "clan"], ["Задания дня", "daily"], ["Рейтинг", "rank"], ["Интерфейс", "hud"], ["Настройки", "settings"], ["Помощь", "help"], ["Диагностика", "diag"], ["К выбору персонажа", "chars"], ["Выйти из игры", "logout"]]:
+	for it in [["Персонаж", "char"], ["Умения", "skills"], ["Группа", "party"], ["Обмен", "trade"], ["Клан", "clan"], ["Задания дня", "daily"], ["Рейтинг", "rank"], ["Интерфейс", "hud"], ["Настройки", "settings"], ["Помощь", "help"], ["Диагностика", "diag"], ["К выбору персонажа", "chars"], ["Выйти из игры", "logout"]]:
 		var b := Button.new()
 		b.text = it[0]
 		b.custom_minimum_size = Vector2(220, 46)
@@ -254,7 +254,7 @@ func _build_hud() -> void:
 		var key: String = it[1]
 		b.pressed.connect(func(): _menu(key))
 		mv.add_child(b)
-	_put(menu_box, 1.0, 0.0, -258, 64, -12, 660)
+	_put(menu_box, 1.0, 0.0, -258, 64, -12, 780)
 	menu_box.visible = false
 	mini = Control.new()
 	mini.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -319,9 +319,11 @@ func _build_hud() -> void:
 	btn_bag.text = "Сумка"
 	btn_bag.pressed.connect(show_inventory)
 	root.add_child(btn_bag)
-	buff_row = HBoxContainer.new()
-	buff_row.add_theme_constant_override("separation", 3)
-	buff_row.position = Vector2(14, 128)
+	buff_row = GridContainer.new()
+	buff_row.columns = 4
+	buff_row.add_theme_constant_override("h_separation", 3)
+	buff_row.add_theme_constant_override("v_separation", 3)
+	buff_row.position = Vector2(322, 8)
 	buff_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(buff_row)
 	btn_pvp = Button.new()
@@ -783,6 +785,342 @@ func _end_hud_edit(save: bool) -> void:
 		main.save_cfg()
 	layout()
 
+## --- окна «Персонаж» и «Умения», панель умений, описания баффов ---------------
+const BAR_SLOTS := 7
+const KIND_NAMES := {"dmg": "Атакующее умение", "buff": "Усиление", "heal": "Лечение", "gheal": "Лечение группы", "guard": "Защитное умение", "res": "Воскрешение", "bless": "Благословение", "passive": "Пассивное умение"}
+var buff_info: Dictionary = {}
+var char_info: Dictionary = {}
+
+func _fmt_pct(x: float) -> String:
+	return "%d%%" % int(round(x * 100.0))
+
+func _kv(g: GridContainer, k: String, v: String, col: Color = Color("e9eef7")) -> void:
+	var a := Label.new()
+	a.text = k
+	a.add_theme_font_size_override("font_size", 16)
+	a.add_theme_color_override("font_color", C_DIM)
+	a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	g.add_child(a)
+	var b := Label.new()
+	b.text = v
+	b.add_theme_font_size_override("font_size", 16)
+	b.add_theme_color_override("font_color", col)
+	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	g.add_child(b)
+
+func _sect(vb: Control, t: String) -> void:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_font_size_override("font_size", 17)
+	l.add_theme_color_override("font_color", Color("e8c872"))
+	vb.add_child(l)
+
+func show_char() -> void:
+	open_kind = "char"
+	net.send_frame(0x33)
+	_char_window()
+
+func _char_window() -> void:
+	var d := char_info
+	var vb: VBoxContainer = main.modal("Персонаж")
+	if d.is_empty():
+		vb.add_child(main.mk_label("Загрузка…", 16, C_DIM))
+		vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 48))
+		return
+	var head := "%s · %s %s" % [str(d.name), main.RACES[int(d.race)], main.CLASSES[int(d.cls)]]
+	vb.add_child(main.mk_label(head, 18, Color("e9eef7")))
+	var lvl_txt := "Уровень %d" % int(d.level)
+	if int(d.prof) > 0 and PROF_NAMES.has(int(d.prof)):
+		lvl_txt += " · " + str(PROF_NAMES[int(d.prof)])
+	vb.add_child(main.mk_label(lvl_txt, 16, C_DIM))
+	var span := maxf(1.0, float(d.expTo) - float(d.expFrom))
+	var pr := ProgressBar.new()
+	pr.min_value = 0.0
+	pr.max_value = 1.0
+	pr.value = clampf((float(d.exp) - float(d.expFrom)) / span, 0.0, 1.0)
+	pr.show_percentage = false
+	pr.custom_minimum_size = Vector2(0, 14)
+	vb.add_child(pr)
+	vb.add_child(main.mk_label("Опыт: %.1f%% до следующего уровня" % (pr.value * 100.0), 14, C_DIM))
+	var scr := ScrollContainer.new()
+	scr.custom_minimum_size = Vector2(0, 620 if main.portrait else 300)
+	scr.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vb.add_child(scr)
+	var mc := MarginContainer.new()
+	mc.add_theme_constant_override("margin_right", 24)
+	mc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scr.add_child(mc)
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 6)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mc.add_child(body)
+	_sect(body, "Здоровье и мана")
+	var g1 := GridContainer.new()
+	g1.columns = 2
+	body.add_child(g1)
+	_kv(g1, "Здоровье", "%d / %d" % [int(d.hp), int(d.maxHp)], Color("ff8a8a"))
+	_kv(g1, "Мана", "%d / %d" % [int(d.mp), int(d.maxMp)], Color("7fb8ff"))
+	_kv(g1, "Восстановление здоровья", "+" + _fmt_pct(float(d.hpRegen)))
+	_kv(g1, "Восстановление маны", "+" + _fmt_pct(float(d.mpRegen)))
+	_sect(body, "Бой")
+	var g2 := GridContainer.new()
+	g2.columns = 2
+	body.add_child(g2)
+	_kv(g2, "Физическая атака", "%.1f" % float(d.patk))
+	_kv(g2, "Магическая атака", "%.1f" % float(d.matk))
+	_kv(g2, "Физическая защита", "%.1f" % float(d.pdef))
+	_kv(g2, "Магическая защита", "%.1f" % float(d.mdef))
+	_kv(g2, "Скорость атаки", str(int(d.atkSpd)))
+	_kv(g2, "Скорость бега", str(int(d.speed)))
+	_kv(g2, "Дальность удара", str(int(d.range)))
+	_kv(g2, "Шанс критического удара", _fmt_pct(float(d.crit)))
+	_kv(g2, "Шанс промаха", _fmt_pct(float(d.miss)))
+	_kv(g2, "Уклонение", _fmt_pct(float(d.evade)))
+	_kv(g2, "Снижение урона", _fmt_pct(float(d.dmgRed)))
+	_kv(g2, "Перезарядка умений", "−" + _fmt_pct(float(d.cdr)))
+	_sect(body, "Бонусы")
+	var g3 := GridContainer.new()
+	g3.columns = 2
+	body.add_child(g3)
+	_kv(g3, "Опыт", "+" + _fmt_pct(float(d.expBonus)))
+	_kv(g3, "Адена", "+" + _fmt_pct(float(d.adenaBonus)))
+	_kv(g3, "Добыча", "+" + _fmt_pct(float(d.dropBonus)))
+	_kv(g3, "Пассивных умений", str(int(d.passives)))
+	_sect(body, "Прочее")
+	var g4 := GridContainer.new()
+	g4.columns = 2
+	body.add_child(g4)
+	_kv(g4, "Адена", str(int(d.adena)), Color("f5d36e"))
+	_kv(g4, "Очки умений", str(int(d.sp)))
+	_kv(g4, "Клан", str(d.clan) if str(d.clan) != "" else "нет")
+	_kv(g4, "PvP", "включён" if int(d.pvp) == 1 else "выключен")
+	var kar := int(d.karma)
+	_kv(g4, "Убийств игроков (PK)", str(int(d.pk)), Color("ff8a8a") if kar > 0 else Color("e9eef7"))
+	if kar > 0:
+		_kv(g4, "Нужно убить монстров, чтобы очиститься", str(kar), Color("ff8a8a"))
+	vb.add_child(main.mk_btn("Умения", show_skills, 0, 48))
+	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 48))
+
+# --- умения
+func _known_active() -> Dictionary:
+	var k := {}
+	for s in skills:
+		if int(s.ok) == 1 and str(s.get("kind", "")) != "passive":
+			k[int(s.id)] = s
+	return k
+
+func _bar_key() -> String:
+	return str(info.get("name", "x"))
+
+func _bar_load(known: Dictionary) -> Array:
+	var key := _bar_key()
+	var slots: Array = []
+	var raw = main.cfg.get_value("bar", key, [])
+	if raw is Array:
+		slots = raw.duplicate()
+	while slots.size() < BAR_SLOTS:
+		slots.append(0)
+	slots.resize(BAR_SLOTS)
+	var rm: Array = main.cfg.get_value("bar", key + "_rm", [])
+	var changed := false
+	for i in range(BAR_SLOTS):
+		if int(slots[i]) != 0 and not known.has(int(slots[i])):
+			slots[i] = 0
+			changed = true
+	for sid in known:
+		if slots.has(sid) or rm.has(sid):
+			continue
+		var j := slots.find(0)
+		if j == -1:
+			break
+		slots[j] = sid
+		changed = true
+	if changed:
+		main.cfg.set_value("bar", key, slots)
+		main.save_cfg()
+	return slots
+
+func _bar_assign(sid: int, slot: int) -> void:
+	var known := _known_active()
+	var slots := _bar_load(known)
+	for i in range(slots.size()):
+		if int(slots[i]) == sid:
+			slots[i] = 0
+	slots[slot] = sid
+	var key := _bar_key()
+	var rm: Array = main.cfg.get_value("bar", key + "_rm", [])
+	rm.erase(sid)
+	main.cfg.set_value("bar", key, slots)
+	main.cfg.set_value("bar", key + "_rm", rm)
+	main.save_cfg()
+	_rebuild_skills()
+
+func _bar_remove(sid: int) -> void:
+	var known := _known_active()
+	var slots := _bar_load(known)
+	for i in range(slots.size()):
+		if int(slots[i]) == sid:
+			slots[i] = 0
+	var key := _bar_key()
+	var rm: Array = main.cfg.get_value("bar", key + "_rm", [])
+	if not rm.has(sid):
+		rm.append(sid)
+	main.cfg.set_value("bar", key, slots)
+	main.cfg.set_value("bar", key + "_rm", rm)
+	main.save_cfg()
+	_rebuild_skills()
+
+func _skill_by_id(sid: int) -> Dictionary:
+	for s in skills:
+		if int(s.id) == sid:
+			return s
+	return {}
+
+func show_skills() -> void:
+	open_kind = "skills"
+	var vb: VBoxContainer = main.modal("Умения")
+	var known := _known_active()
+	var slots := _bar_load(known)
+	vb.add_child(main.mk_label("Коснитесь умения, чтобы узнать, что оно делает, и поставить его на панель.", 15, C_DIM))
+	var scr := ScrollContainer.new()
+	scr.custom_minimum_size = Vector2(0, 700 if main.portrait else 320)
+	scr.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vb.add_child(scr)
+	var mc := MarginContainer.new()
+	mc.add_theme_constant_override("margin_right", 24)
+	mc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scr.add_child(mc)
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 6)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mc.add_child(body)
+	for pass_i in range(2):
+		var want_passive := pass_i == 1
+		var any := false
+		for s in skills:
+			var is_p := str(s.get("kind", "")) == "passive"
+			if is_p != want_passive:
+				continue
+			if not any:
+				_sect(body, "Пассивные умения" if want_passive else "Активные умения")
+				any = true
+			var sid := int(s.id)
+			var ok := int(s.ok) == 1
+			var b := Button.new()
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.custom_minimum_size = Vector2(0, 58)
+			b.icon = skill_icon(sid)
+			b.expand_icon = false
+			b.add_theme_constant_override("icon_max_width", 44)
+			b.add_theme_font_size_override("font_size", 15)
+			var info := ""
+			if not ok:
+				info = "откроется на %d уровне" % int(s.lvl)
+			elif want_passive:
+				info = "действует всегда"
+			else:
+				info = "%d MP · %d с" % [int(s.mp), int(round(float(s.cd) / 1000.0))]
+				var pos := slots.find(sid)
+				if pos >= 0:
+					info += " · на панели (%d)" % (pos + 1)
+			b.text = "%s\n%s" % [str(s.name), info]
+			b.modulate = Color.WHITE if ok else Color(0.62, 0.64, 0.7)
+			b.pressed.connect(func(): show_skill_card(sid))
+			body.add_child(b)
+	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 48))
+
+func show_skill_card(sid: int) -> void:
+	open_kind = "skillcard"
+	var s := _skill_by_id(sid)
+	if s.is_empty():
+		show_skills()
+		return
+	var vb: VBoxContainer = main.modal(str(s.name))
+	var kind := str(s.get("kind", ""))
+	var ok := int(s.ok) == 1
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 14)
+	vb.add_child(top)
+	var ic := TextureRect.new()
+	ic.texture = skill_icon(sid)
+	ic.custom_minimum_size = Vector2(84, 84)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	top.add_child(ic)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(col)
+	col.add_child(main.mk_label(str(KIND_NAMES.get(kind, "Умение")), 17, Color("e8c872")))
+	col.add_child(main.mk_label("Изучается на %d уровне" % int(s.lvl) + ("" if ok else " (пока недоступно)"), 15, C_DIM))
+	var g := GridContainer.new()
+	g.columns = 2
+	vb.add_child(g)
+	if kind != "passive":
+		_kv(g, "Расход маны", "%d" % int(s.mp))
+		_kv(g, "Перезарядка", "%d с" % int(round(float(s.cd) / 1000.0)))
+		var rg := int(s.get("range", 0))
+		_kv(g, "Дальность", "ближний бой" if rg <= 60 else str(rg))
+		if int(s.get("aoe", 0)) == 1:
+			_kv(g, "Область", "все враги вокруг")
+		if int(s.get("dur", 0)) > 0:
+			var du := int(s.dur) / 1000
+			_kv(g, "Длительность", ("%d мин" % (du / 60)) if du >= 120 else ("%d с" % du))
+	vb.add_child(main.mk_label(str(s.get("desc", "")), 17, Color("e9eef7")))
+	if kind != "passive" and ok:
+		var slots := _bar_load(_known_active())
+		var pos := slots.find(sid)
+		vb.add_child(main.mk_label("Сейчас на панели: ячейка %d" % (pos + 1) if pos >= 0 else "Сейчас не на панели.", 15, C_DIM))
+		vb.add_child(main.mk_btn("На панель", func(): show_slot_picker(sid), 0, 50))
+		if pos >= 0:
+			vb.add_child(main.mk_btn("Убрать с панели", func():
+				_bar_remove(sid)
+				show_skill_card(sid), 0, 46))
+	vb.add_child(main.mk_btn("Назад к умениям", show_skills, 0, 48))
+
+func show_slot_picker(sid: int) -> void:
+	open_kind = "slotpick"
+	var s := _skill_by_id(sid)
+	var vb: VBoxContainer = main.modal("На панель: " + str(s.get("name", "")))
+	vb.add_child(main.mk_label("Выберите ячейку панели. Ячейка 1 самая левая. Если там уже есть умение, оно освободит место.", 15, C_DIM))
+	var slots := _bar_load(_known_active())
+	for i in range(BAR_SLOTS):
+		var cur := int(slots[i])
+		var nm := "пусто"
+		if cur > 0:
+			nm = str(_skill_by_id(cur).get("name", "?"))
+		var idx := i
+		var b: Button = main.mk_btn("Ячейка %d: %s" % [i + 1, nm], func():
+			_bar_assign(sid, idx)
+			show_skill_card(sid), 0, 48)
+		if cur == sid:
+			b.modulate = Color(1.0, 0.9, 0.55)
+		vb.add_child(b)
+	vb.add_child(main.mk_btn("Назад", func(): show_skill_card(sid), 0, 46))
+
+# --- баффы: описание по нажатию
+func show_buff_info(id: int) -> void:
+	open_kind = "buffinfo"
+	var inf: Dictionary = buff_info.get(id, {})
+	var vb: VBoxContainer = main.modal(str(inf.get("n", "Бафф")))
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 14)
+	vb.add_child(top)
+	var ic := TextureRect.new()
+	ic.texture = _itex(str(BUFF_ICON.get(id, "s_1")))
+	ic.custom_minimum_size = Vector2(72, 72)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	top.add_child(ic)
+	var left: float = float(buff_end.get(id, 0.0)) - Time.get_ticks_msec() / 1000.0
+	var lt := "осталось %d мин %d с" % [int(left) / 60, int(left) % 60] if left >= 60.0 else "осталось %d с" % int(maxf(left, 0.0))
+	var ltl: Label = main.mk_label(lt, 17, Color("e8c872"))
+	ltl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ltl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(ltl)
+	vb.add_child(main.mk_label(str(inf.get("d", "Описание недоступно.")), 18, Color("e9eef7")))
+	vb.add_child(main.mk_label("Баффы пропадают, когда вас убивают, если нет Благословения.", 14, C_DIM))
+	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 48))
+
 func layout() -> void:
 	if hud_root == null or btn_atk == null:
 		return
@@ -799,10 +1137,10 @@ func layout() -> void:
 	for mbt in menu_btns:
 		(mbt as Button).custom_minimum_size = Vector2(220, 46) if port else Vector2(158, 40)
 	if port:
-		_put(menu_box, 1.0, 0.0, -258, 64, -12, 660)
+		_put(menu_box, 1.0, 0.0, -258, 64, -12, 780)
 		_put(skill_row, 1.0, 1.0, -m - 8 * 84, -m - 120 - 10 - 76, -m, -m - 120 - 10)
 	else:
-		_put(menu_box, 1.0, 0.0, -352, 64, -12, 64 + 6 * 46 + 34)
+		_put(menu_box, 1.0, 0.0, -352, 64, -12, 64 + 7 * 52 + 34)
 		_put(skill_row, 1.0, 1.0, -m - 120 - 12 - 148 - 10 - 7 * 84, -m - 92, -m - 120 - 12 - 148 - 10, -m)
 	if port:
 		_put(chat_panel, 0.0, 1.0, 10, -m - 120 - 10 - 76 - 10 - 185, sz.x - 10, -m - 120 - 10 - 76 - 10)
@@ -815,6 +1153,8 @@ func layout() -> void:
 	# джойстик: слева над чатом
 	var jb := (-m - 120 - 10 - 76 - 10 - 185 - 6 - 40 - 10) if port else (-196.0 - 6 - 40 - 10)
 	_put(joy, 0.0, 1.0, 16, jb - 176, 16 + 176, jb)
+	buff_row.columns = 3 if port else 8
+	buff_row.position = Vector2(322, 8)
 	_hud_apply(port, sz)
 
 func _menu(key: String) -> void:
@@ -825,6 +1165,8 @@ func _menu(key: String) -> void:
 		"clan": show_clan()
 		"settings": main.show_settings()
 		"hud": start_hud_edit()
+		"char": show_char()
+		"skills": show_skills()
 		"rank":
 			rank_want = true
 			net.send_frame(0x2D)
@@ -1034,8 +1376,15 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 				var nowb := Time.get_ticks_msec() / 1000.0
 				for bb in bd.get("list", []):
 					buff_end[int(bb.id)] = nowb + float(bb.left)
+					buff_info[int(bb.id)] = {"n": str(bb.get("n", "")), "d": str(bb.get("d", ""))}
 				buff_max = int(bd.get("max", 12))
 				_refresh_buffs()
+		0x33:
+			var cd = JSON.parse_string(NetS.read_str(r))
+			if typeof(cd) == TYPE_DICTIONARY:
+				char_info = cd
+				if open_kind == "char":
+					_char_window()
 		0x31:
 			var ecid := r.get_32()
 			_emb_store(ecid, NetS.read_str(r))
@@ -1676,34 +2025,28 @@ func _refresh_buffs() -> void:
 	var nowb := Time.get_ticks_msec() / 1000.0
 	var ids := buff_end.keys()
 	ids.sort()
-	var shown := 0
 	for id in ids:
 		var left: float = buff_end[id] - nowb
 		if left <= 0.0:
 			continue
-		shown += 1
-		var vb := VBoxContainer.new()
-		vb.add_theme_constant_override("separation", -2)
-		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var ic := TextureRect.new()
-		ic.texture = _itex(str(BUFF_ICON.get(id, "s_1")))
-		ic.custom_minimum_size = Vector2(26, 26)
-		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vb.add_child(ic)
-		var tl := Label.new()
-		tl.text = "%dм" % int(ceil(left / 60.0)) if left >= 60.0 else "%dс" % int(left)
-		tl.add_theme_font_size_override("font_size", 11)
-		tl.add_theme_color_override("font_color", Color("ff9a8a") if left < 60.0 else C_TEXT)
-		tl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-		tl.add_theme_constant_override("outline_size", 4)
-		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vb.add_child(tl)
-		buff_row.add_child(vb)
-	if quest_lbl != null:
-		quest_lbl.position.y = 128.0 + (50.0 if shown > 0 else 0.0)
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(44, 56)
+		b.flat = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.icon = _itex(str(BUFF_ICON.get(id, "s_1")))
+		b.expand_icon = false
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.add_theme_constant_override("icon_max_width", 38)
+		b.add_theme_constant_override("h_separation", 0)
+		b.add_theme_font_size_override("font_size", 12)
+		b.add_theme_color_override("font_color", Color("ff9a8a") if left < 60.0 else C_TEXT)
+		b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+		b.add_theme_constant_override("outline_size", 4)
+		b.text = ("%dм" % int(ceil(left / 60.0))) if left >= 60.0 else ("%dс" % int(left))
+		var bid: int = id
+		b.pressed.connect(func(): show_buff_info(bid))
+		buff_row.add_child(b)
 
 func _pvp_press() -> void:
 	var w := NetS.W()
@@ -3486,9 +3829,12 @@ func _rebuild_skills() -> void:
 	for c in skill_row.get_children():
 		c.queue_free()
 	skill_btns = {}
-	for s in skills:
-		if int(s.ok) != 1:
-			continue
+	var known := _known_active()
+	var order: Array = []
+	for sl in _bar_load(known):
+		if int(sl) > 0 and known.has(int(sl)):
+			order.append(known[int(sl)])
+	for s in order:
 		var sid := int(s.id)
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(78, 92)

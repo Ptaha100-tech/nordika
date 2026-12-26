@@ -60,8 +60,8 @@ module.exports = function (World) {
     capMods(m) { for (const k in CAPS) if (m[k] > CAPS[k]) m[k] = CAPS[k]; return m; },
     md(e, k) { return (e.mod && e.mod[k]) || 0; },
     buffList(c) {
-      const now = Date.now(), l = Object.keys(c.buffs || {}).filter(id => c.buffs[id] > now).map(id => ({ id: +id, left: Math.round((c.buffs[id] - now) / 1000) }));
-      if (c.bless > now) l.push({ id: 100, left: Math.round((c.bless - now) / 1000) });
+      const now = Date.now(), l = Object.keys(c.buffs || {}).filter(id => c.buffs[id] > now).map(id => { const B = BUFFS.find(x => x.id === +id) || {}; return { id: +id, left: Math.round((c.buffs[id] - now) / 1000), n: B.name || '', d: B.desc || '' }; });
+      if (c.bless > now) l.push({ id: 100, left: Math.round((c.bless - now) / 1000), n: 'Благословение', d: 'Если вас убьют, баффы не пропадут: исчезнет только это благословение.' });
       return l;
     },
     buffPush(e) { e.sess.send(json(S.BUFFS, { list: this.buffList(e.char), max: SLOTS })); },
