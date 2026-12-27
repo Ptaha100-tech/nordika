@@ -86,10 +86,15 @@ var emb_col := Color("d32f2f")
 var emb_grid: Control = null
 var emb_up: Button = null
 
-var bar_hp: ProgressBar
-var bar_mp: ProgressBar
+var bar_hp: Control
+var bar_mp: Control
 var bar_exp: ProgressBar
 var lbl_me: Label
+var lbl_lv: Label
+var lbl_hpv: Label
+var lbl_mpv: Label
+var hero_face: TextureRect
+var face_tpl := -1
 var tgt_panel: PanelContainer
 var lbl_tgt: Label
 var bar_tgt: ProgressBar
@@ -162,6 +167,69 @@ func _bar(col: Color, h: int) -> ProgressBar:
 	b.add_child(gl)
 	return b
 
+var hud_tex_cache: Dictionary = {}
+func _htex(nm: String) -> Texture2D:
+	if hud_tex_cache.has(nm):
+		return hud_tex_cache[nm]
+	var t: Texture2D = null
+	var path := "res://art/hud/%s.png" % nm
+	if ResourceLoader.exists(path):
+		t = load(path)
+	hud_tex_cache[nm] = t
+	return t
+
+func _hud_text(pos: Vector2, sz: Vector2, fs: int, al: int) -> Label:
+	var l := Label.new()
+	var hh := maxf(sz.y, float(fs) + 8.0)
+	l.position = Vector2(pos.x, pos.y - (hh - sz.y) / 2.0)
+	l.size = Vector2(sz.x, hh)
+	l.custom_minimum_size = Vector2(sz.x, hh)
+	l.horizontal_alignment = al as HorizontalAlignment
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", fs)
+	l.add_theme_color_override("font_color", Color(1, 0.97, 0.88))
+	l.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.02, 0.95))
+	l.add_theme_constant_override("outline_size", 4)
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.clip_text = true
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+# полоска: рисуем заливку обрезанной по доле (концы не сплющиваются)
+func _fillbar(tex: Texture2D, pos: Vector2, sz: Vector2) -> Control:
+	var c := Control.new()
+	c.position = pos
+	c.size = sz
+	c.custom_minimum_size = sz
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.set_meta("frac", 1.0)
+	c.draw.connect(func():
+		var f: float = clampf(float(c.get_meta("frac")), 0.0, 1.0)
+		if tex == null or f <= 0.0:
+			return
+		var tw := float(tex.get_width())
+		var th := float(tex.get_height())
+		c.draw_texture_rect_region(tex, Rect2(0, 0, c.size.x * f, c.size.y), Rect2(0, 0, tw * f, th)))
+	return c
+
+func _set_fill(c: Control, v: float, mx: float) -> void:
+	c.set_meta("frac", v / maxf(1.0, mx))
+	c.queue_redraw()
+
+func _set_face(tpl: int) -> void:
+	if tpl == face_tpl or hero_face == null:
+		return
+	face_tpl = tpl
+	var t: Texture2D = _tex("c_%d_%d" % [tpl / 10, tpl % 10])
+	if t == null:
+		return
+	var at := AtlasTexture.new()
+	at.atlas = t
+	at.region = Rect2(18, 0, 92, 92)
+	hero_face.texture = at
+	hero_face.position = Vector2.ZERO
+	hero_face.size = hero_face.get_parent().size
+
 func _panel(alpha := 0.72) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", main.skin(Color(0.115, 0.155, 0.245, alpha), Color(0.05, 0.075, 0.13, alpha), Color("8f7a43"), 10, 0.07, 8.0))
@@ -189,23 +257,53 @@ func _build_hud() -> void:
 	root.theme = main.theme
 	hud.add_child(root)
 
-	# персонаж (сверху слева)
-	var pm := _panel()
-	pm.position = Vector2(12, 10)
-	pm.custom_minimum_size = Vector2(300, 0)
+	# персонаж (сверху слева): рамка с портретом и полосками
+	var pm := Control.new()
+	pm.position = Vector2(6, 4)
+	pm.custom_minimum_size = Vector2(311.8, 106.1)
+	pm.size = Vector2(311.8, 106.1)
+	pm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(pm)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 4)
-	pm.add_child(vb)
-	lbl_me = Label.new()
-	lbl_me.add_theme_font_size_override("font_size", 17)
-	vb.add_child(lbl_me)
-	bar_hp = _bar(Color("c0392b"), 16)
-	bar_mp = _bar(Color("2e7fd9"), 12)
-	bar_exp = _bar(Color("d9b13e"), 8)
-	vb.add_child(bar_hp)
-	vb.add_child(bar_mp)
-	vb.add_child(bar_exp)
+	var face_clip := Control.new()
+	face_clip.clip_contents = true
+	face_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	face_clip.position = Vector2(18.5, 22.8)
+	face_clip.size = Vector2(66.3, 66.3)
+	pm.add_child(face_clip)
+	var fbg := ColorRect.new()
+	fbg.color = Color(0.13, 0.16, 0.24)
+	fbg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	face_clip.add_child(fbg)
+	hero_face = TextureRect.new()
+	hero_face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hero_face.stretch_mode = TextureRect.STRETCH_SCALE
+	face_clip.add_child(hero_face)
+	var plate := TextureRect.new()
+	plate.texture = _htex("hero_panel")
+	plate.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	plate.stretch_mode = TextureRect.STRETCH_SCALE
+	plate.size = pm.size
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pm.add_child(plate)
+	bar_hp = _fillbar(_htex("fill_hp"), Vector2(102.3, 39.3), Vector2(159.5, 15.3))
+	bar_mp = _fillbar(_htex("fill_mp"), Vector2(102.3, 63.8), Vector2(159.5, 15.0))
+	pm.add_child(bar_hp)
+	pm.add_child(bar_mp)
+	lbl_hpv = _hud_text(Vector2(102.3, 39.3), Vector2(159.5, 15.3), 12, HORIZONTAL_ALIGNMENT_CENTER)
+	lbl_mpv = _hud_text(Vector2(102.3, 63.8), Vector2(159.5, 15.0), 12, HORIZONTAL_ALIGNMENT_CENTER)
+	pm.add_child(lbl_hpv)
+	pm.add_child(lbl_mpv)
+	lbl_lv = _hud_text(Vector2(98.1, 16.8), Vector2(32.3, 11.9), 13, HORIZONTAL_ALIGNMENT_CENTER)
+	lbl_me = _hud_text(Vector2(152.7, 15.1), Vector2(79.6, 12.6), 13, HORIZONTAL_ALIGNMENT_CENTER)
+	lbl_me.add_theme_color_override("font_color", Color("f3dca0"))
+	pm.add_child(lbl_lv)
+	pm.add_child(lbl_me)
+	bar_exp = _bar(Color("d9b13e"), 4)
+	bar_exp.position = Vector2(102.3, 80.4)
+	bar_exp.size = Vector2(159.5, 4)
+	bar_exp.custom_minimum_size = Vector2(159.5, 4)
+	pm.add_child(bar_exp)
 
 	# цель (сверху по центру)
 	tgt_panel = _panel()
@@ -303,8 +401,14 @@ func _build_hud() -> void:
 
 	# кнопки боя (снизу справа)
 	btn_atk = Button.new()
-	btn_atk.text = "Атака"
-	btn_atk.add_theme_font_size_override("font_size", 24)
+	btn_atk.text = ""
+	var at_n := StyleBoxTexture.new()
+	at_n.texture = _htex("attack")
+	var at_p := at_n.duplicate() as StyleBoxTexture
+	at_p.modulate_color = Color(0.62, 0.62, 0.7)
+	for st in ["normal", "hover", "focus", "disabled"]:
+		btn_atk.add_theme_stylebox_override(st, at_n)
+	btn_atk.add_theme_stylebox_override("pressed", at_p)
 	btn_atk.pressed.connect(do_attack)
 	root.add_child(btn_atk)
 	joy = Control.new()
@@ -323,7 +427,7 @@ func _build_hud() -> void:
 	buff_row.columns = 4
 	buff_row.add_theme_constant_override("h_separation", 3)
 	buff_row.add_theme_constant_override("v_separation", 3)
-	buff_row.position = Vector2(322, 8)
+	buff_row.position = Vector2(326, 8)
 	buff_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(buff_row)
 	btn_pvp = Button.new()
@@ -515,16 +619,16 @@ func _hud_cur(id: String) -> Vector3:
 # --- джойстик
 func _joy_draw() -> void:
 	var c := Vector2(88, 88)
-	var gold := Color(0.83, 0.69, 0.35)
-	joy.draw_circle(c, 84, Color(0.05, 0.07, 0.12, 0.42))
-	joy.draw_arc(c, 84, 0, TAU, 56, Color(gold, 0.85), 3.0, true)
-	joy.draw_arc(c, 40, 0, TAU, 40, Color(gold, 0.25), 2.0, true)
-	for a in [0.0, PI / 2.0, PI, PI * 1.5]:
-		var d := Vector2(cos(a), sin(a))
-		joy.draw_line(c + d * 52, c + d * 70, Color(gold, 0.45), 3.0, true)
-	var k := c + joy_vec * 54.0
-	joy.draw_circle(k, 34, Color(gold, 0.5 if joy_finger != -1 else 0.32))
-	joy.draw_arc(k, 34, 0, TAU, 40, Color(1, 0.93, 0.75, 0.9), 2.5, true)
+	var base := _htex("joy_base")
+	var knob := _htex("joy_knob")
+	if base == null or knob == null:
+		joy.draw_circle(c, 84, Color(0.05, 0.07, 0.12, 0.42))
+		joy.draw_circle(c + joy_vec * 54.0, 34, Color(0.83, 0.69, 0.35, 0.5))
+		return
+	var on := joy_finger != -1
+	joy.draw_texture_rect(base, Rect2(c - Vector2(88, 88), Vector2(176, 176)), false, Color(1, 1, 1, 0.97 if on else 0.82))
+	var k := c + joy_vec * 40.0
+	joy.draw_texture_rect(knob, Rect2(k - Vector2(40, 40), Vector2(80, 80)), false, Color(1, 1, 1, 1.0 if on else 0.9))
 
 func _joy_local(pos: Vector2) -> Vector2:
 	return joy.get_global_transform_with_canvas().affine_inverse() * pos
@@ -1154,7 +1258,7 @@ func layout() -> void:
 	var jb := (-m - 120 - 10 - 76 - 10 - 185 - 6 - 40 - 10) if port else (-196.0 - 6 - 40 - 10)
 	_put(joy, 0.0, 1.0, 16, jb - 176, 16 + 176, jb)
 	buff_row.columns = 3 if port else 8
-	buff_row.position = Vector2(322, 8)
+	buff_row.position = Vector2(326, 8)
 	_hud_apply(port, sz)
 
 func _menu(key: String) -> void:
@@ -1633,11 +1737,14 @@ func _float(t: String, p: Vector2, c: Color) -> void:
 func _refresh_me() -> void:
 	if info.is_empty():
 		return
-	lbl_me.text = "%s  ур. %d%s\nЗдоровье %d/%d  Мана %d/%d" % [info.name, info.level, (" · " + str(PROF_NAMES.get(int(info.get("prof", 0)), "")) if int(info.get("prof", 0)) > 0 else ""), info.hp, info.maxhp, info.mp, info.maxmp]
-	bar_hp.max_value = max(1, info.maxhp)
-	bar_hp.value = info.hp
-	bar_mp.max_value = max(1, info.maxmp)
-	bar_mp.value = info.mp
+	lbl_me.text = str(info.name)
+	lbl_lv.text = "Lv.%d" % int(info.level)
+	lbl_hpv.text = "%d / %d" % [int(info.hp), int(info.maxhp)]
+	lbl_mpv.text = "%d / %d" % [int(info.mp), int(info.maxmp)]
+	_set_fill(bar_hp, float(info.hp), float(info.maxhp))
+	_set_fill(bar_mp, float(info.mp), float(info.maxmp))
+	if ents.has(me_id):
+		_set_face(int(ents[me_id].tpl))
 	var span := float(info.exp_n - info.exp_l)
 	bar_exp.max_value = max(1.0, span)
 	bar_exp.value = float(info.exp - info.exp_l)
@@ -3882,17 +3989,43 @@ func _rebuild_skills() -> void:
 		var sid := int(s.id)
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(78, 92)
-		b.add_theme_font_size_override("font_size", 11)
+		var emp := StyleBoxEmpty.new()
+		for st in ["normal", "hover", "focus", "disabled"]:
+			b.add_theme_stylebox_override(st, emp)
+		var pst := StyleBoxFlat.new()
+		pst.bg_color = Color(1, 1, 1, 0.14)
+		pst.set_corner_radius_all(30)
+		pst.content_margin_left = 0
+		b.add_theme_stylebox_override("pressed", pst)
+		var disc := ColorRect.new()
+		disc.color = Color(0.1, 0.12, 0.18)
+		disc.position = Vector2(16, 8)
+		disc.size = Vector2(46, 46)
+		disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(disc)
 		var sic := skill_icon(sid)
 		if sic != null:
-			b.icon = sic
-			b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			b.add_theme_constant_override("icon_max_width", 36)
-			b.add_theme_constant_override("h_separation", 0)
-		b.text = str(s.name)
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.clip_text = true
+			var ic := TextureRect.new()
+			ic.texture = sic
+			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ic.position = Vector2(17, 9)
+			ic.size = Vector2(44, 44)
+			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(ic)
+		var rg := TextureRect.new()
+		rg.texture = _htex("skill_ring")
+		rg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		rg.stretch_mode = TextureRect.STRETCH_SCALE
+		rg.position = Vector2(8, 0)
+		rg.size = Vector2(62, 62)
+		rg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(rg)
+		var cap := _hud_text(Vector2(0, 62), Vector2(78, 30), 10, HORIZONTAL_ALIGNMENT_CENTER)
+		cap.autowrap_mode = TextServer.AUTOWRAP_OFF
+		cap.add_theme_constant_override("outline_size", 3)
+		b.add_child(cap)
+		b.set_meta("cap", cap)
 		b.pressed.connect(func(): net.send_i32(0x15, sid))
 		skill_row.add_child(b)
 		skill_btns[sid] = b
@@ -3905,9 +4038,12 @@ func _tick_skills() -> void:
 			continue
 		var rem: int = int(cds.get(sid, 0)) - now
 		var b: Button = skill_btns[sid]
+		var cap: Label = b.get_meta("cap") if b.has_meta("cap") else null
 		if rem > 0:
-			b.text = "%s\n%.0f с" % [str(s.name), ceil(rem / 1000.0)]
+			if cap != null:
+				cap.text = "%.0f с" % ceil(rem / 1000.0)
 			b.modulate = Color(0.6, 0.6, 0.7)
 		else:
-			b.text = "%s\n%d MP" % [str(s.name), int(s.mp)]
+			if cap != null:
+				cap.text = "%s · %d" % [str(s.name), int(s.mp)]
 			b.modulate = Color.WHITE
