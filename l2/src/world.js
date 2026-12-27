@@ -222,6 +222,7 @@ class World {
     const diff = p.level - m.level, k = diff > 8 ? 0.1 : diff > 5 ? 0.4 : diff > 3 ? 0.75 : 1;
     const gain = Math.floor(m.exp * k * cfg.rates.xp * (share || 1) * this.clanBonus(p) * (1 + this.md(p, 'exp')));
     this.addExp(p, gain);
+    if (p.type === 0) this.clanPoint(p, m.level);
   }
   addExp(p, gain) {
     p.exp += gain; p.sp += Math.floor(gain / 20);

@@ -64,6 +64,7 @@ module.exports = function install(World) {
       const m = this.buffMods(c); e.mod = m;
       for (const it of c.items) { if (!it.eq) continue; const fx = (X.ITEMS[it.t] || {}).fx; if (fx) for (const k in fx) m[k] = (m[k] || 0) + fx[k]; }
       for (const k of X.SKILLS) if (k.kind === 'passive' && this.skillMine(k, c) && e.level >= k.lvl) for (const f in k.fx) m[f] = (m[f] || 0) + k.fx[f];
+      this.groupMods(e, m);
       this.capMods(m);
       st.patk *= 1 + (m.patk || 0); st.pdef *= 1 + (m.pdef || 0); st.matk *= 1 + (m.matk || 0); st.mdef *= 1 + (m.mdef || 0);
       st.maxHp = Math.floor(st.maxHp * (1 + (m.maxHp || 0))); st.maxMp = Math.floor(st.maxMp * (1 + (m.maxMp || 0)));

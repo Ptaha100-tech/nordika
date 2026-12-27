@@ -82,6 +82,10 @@ var party_lbl: Label
 var party: Array = []
 var trade: Dictionary = {}
 var clan: Dictionary = {}
+var clan_tab := 0
+var skill_tab := 0
+var skill_sel := 0
+var bag_tab := 0
 ## значки кланов: номер клана -> картинка 16x12 (или null, если значка нет)
 var emblems: Dictionary = {}
 var emb_asked: Dictionary = {}
@@ -109,7 +113,8 @@ var chat_edit: LineEdit
 var chat_chan: OptionButton
 var dead_box: Control
 var menu_box: Control
-var menu_grid: GridContainer
+var menu_grids: Array = []
+var menu_head: Label
 var menu_btns: Array = []
 var mini: Control
 
@@ -343,22 +348,47 @@ func _build_hud() -> void:
 	_put(tr, 1.0, 0.0, -312, 10, -12, 54)
 	tr.alignment = BoxContainer.ALIGNMENT_END
 
-	menu_box = _panel(0.92)
+	menu_box = _panel(0.94)
 	root.add_child(menu_box)
-	menu_grid = GridContainer.new()
-	menu_grid.add_theme_constant_override("h_separation", 8)
-	menu_grid.add_theme_constant_override("v_separation", 6)
-	menu_box.add_child(menu_grid)
-	var mv := menu_grid
-	for it in [["Персонаж", "char"], ["Умения", "skills"], ["Группа", "party"], ["Обмен", "trade"], ["Клан", "clan"], ["Задания дня", "daily"], ["Рейтинг", "rank"], ["Интерфейс", "hud"], ["Настройки", "settings"], ["Помощь", "help"], ["Диагностика", "diag"], ["К выбору персонажа", "chars"], ["Выйти из игры", "logout"]]:
-		var b := Button.new()
-		b.text = it[0]
-		b.custom_minimum_size = Vector2(220, 46)
-		menu_btns.append(b)
-		var key: String = it[1]
-		b.pressed.connect(func(): _menu(key))
-		mv.add_child(b)
-	_put(menu_box, 1.0, 0.0, -258, 64, -12, 780)
+	var msc := ScrollContainer.new()
+	msc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	menu_box.add_child(msc)
+	var mvb := VBoxContainer.new()
+	mvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mvb.add_theme_constant_override("separation", 6)
+	msc.add_child(mvb)
+	menu_head = Label.new()
+	menu_head.add_theme_font_size_override("font_size", 18)
+	menu_head.add_theme_color_override("font_color", C_GOLD)
+	mvb.add_child(menu_head)
+	for sec in [
+		["ПЕРСОНАЖ", [["Персонаж", "char"], ["Умения", "skills"], ["Сумка", "bag"], ["Карта", "map"]]],
+		["СООБЩЕСТВО", [["Сообщество", "community"], ["Клан", "clan"], ["Группа", "party"], ["Обмен", "trade"]]],
+		["АКТИВНОСТИ", [["Задания дня", "daily"], ["Рейтинг", "rank"]]],
+		["СИСТЕМА", [["Интерфейс", "hud"], ["Настройки", "settings"], ["Помощь", "help"], ["Диагностика", "diag"], ["К выбору героя", "chars"], ["Выйти из игры", "logout"]]]]:
+		var hl := Label.new()
+		hl.text = sec[0]
+		hl.add_theme_font_size_override("font_size", 14)
+		hl.add_theme_color_override("font_color", Color("b99a52"))
+		mvb.add_child(hl)
+		var g := GridContainer.new()
+		g.columns = 2
+		g.add_theme_constant_override("h_separation", 6)
+		g.add_theme_constant_override("v_separation", 6)
+		g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mvb.add_child(g)
+		menu_grids.append(g)
+		for it in sec[1]:
+			var b := Button.new()
+			b.text = it[0]
+			b.custom_minimum_size = Vector2(150, 44)
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.add_theme_font_size_override("font_size", 16)
+			menu_btns.append(b)
+			var key: String = it[1]
+			b.pressed.connect(func(): _menu(key))
+			g.add_child(b)
+	_put(menu_box, 1.0, 0.0, -340, 64, -12, 700)
 	menu_box.visible = false
 	mini = Control.new()
 	mini.clip_contents = true
@@ -928,6 +958,100 @@ func _kv(g: GridContainer, k: String, v: String, col: Color = Color("e9eef7")) -
 	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	g.add_child(b)
 
+## ряд вкладок: текущая подсвечена золотом
+func _tabbar(vb: Control, names: Array, cur: int, cb: Callable) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	vb.add_child(row)
+	for i in range(names.size()):
+		var b := Button.new()
+		b.text = str(names[i])
+		b.custom_minimum_size = Vector2(0, 44)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 16)
+		if i == cur:
+			b.modulate = Color(1.0, 0.86, 0.45)
+		var idx := i
+		b.pressed.connect(func(): cb.call(idx))
+		row.add_child(b)
+
+## маленький вопросик рядом с пунктом: по нажатию — подсказка поверх окна
+func _help_btn(parent: Control, title: String, text: String) -> void:
+	var b := Button.new()
+	b.text = "?"
+	b.custom_minimum_size = Vector2(36, 36)
+	b.add_theme_font_size_override("font_size", 16)
+	b.pressed.connect(func(): _show_hint(title, text))
+	parent.add_child(b)
+
+func _show_hint(title: String, text: String) -> void:
+	var old := hud.get_node_or_null("hint_layer")
+	if old != null:
+		old.queue_free()
+	var dim := ColorRect.new()
+	dim.name = "hint_layer"
+	dim.color = Color(0, 0, 0, 0.45)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.z_index = 100
+	hud.add_child(dim)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.add_child(cc)
+	var p: PanelContainer = main.mk_panel(16)
+	p.custom_minimum_size = Vector2(420, 0)
+	cc.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	p.add_child(v)
+	v.add_child(main.mk_label(title, 22, C_GOLD, true))
+	v.add_child(main.mk_label(text, 17, C_TEXT, true))
+	v.add_child(main.mk_btn("Понятно", func(): dim.queue_free(), 0, 46))
+
+## Сообщество: крупные карточки разделов и сводка бонусов
+func show_community() -> void:
+	open_kind = "community"
+	var vb: VBoxContainer = main.modal("Сообщество")
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 10)
+	vb.add_child(g)
+	var cards := [
+		["Клан", "Состав, умения клана, значок", "clan", "res://art/hud/hud_swords.png"],
+		["Группа", "Играйте вместе: общий опыт", "party", "res://art/hud/hud_quest.png"],
+		["Обмен", "Передать вещи и адену", "trade", "res://art/hud/hud_bag.png"],
+		["Рейтинг", "Лучшие герои и кланы", "rank", ""]]
+	for c in cards:
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(0, 96)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.text = "%s\n%s" % [c[0], c[1]]
+		b.add_theme_font_size_override("font_size", 16)
+		if ResourceLoader.exists(str(c[3])):
+			b.icon = load(str(c[3]))
+			b.expand_icon = true
+			b.add_theme_constant_override("icon_max_width", 56)
+		var key: String = c[2]
+		b.pressed.connect(func(): _menu(key))
+		g.add_child(b)
+	_sect(vb, "Ваши бонусы")
+	var kv := GridContainer.new()
+	kv.columns = 2
+	vb.add_child(kv)
+	if int(clan.get("has", 0)) == 1:
+		_kv(kv, "Клан «%s»" % str(clan.get("name", "")), "опыт +%d%%" % int(clan.get("bonus", 0)), Color("8fe0a0"))
+		var cp = clan.get("cpass", null)
+		if typeof(cp) == TYPE_DICTIONARY:
+			_kv(kv, str(cp.name), str(cp.desc), Color("8fe0a0"))
+		_kv(kv, "Очки клана", str(int(clan.get("pts", 0))))
+	else:
+		_kv(kv, "Клан", "вы не состоите", C_DIM)
+	_kv(kv, "Группа", "%d чел." % party.size() if party.size() > 1 else "нет", C_DIM if party.size() <= 1 else Color("8fe0a0"))
+	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 48))
+
+
 func _sect(vb: Control, t: String) -> void:
 	var l := Label.new()
 	l.text = t
@@ -1101,81 +1225,91 @@ func show_skills() -> void:
 	var vb: VBoxContainer = main.modal("Умения")
 	var known := _known_active()
 	var slots := _bar_load(known)
-	vb.add_child(main.mk_label("Коснитесь умения, чтобы узнать, что оно делает, и поставить его на панель.", 15, C_DIM))
+	_tabbar(vb, ["Активные", "Пассивные"], skill_tab, func(i): skill_tab = i; skill_sel = 0; show_skills())
+	var want_passive := skill_tab == 1
 	var scr := ScrollContainer.new()
-	scr.custom_minimum_size = Vector2(0, 700 if main.portrait else 320)
+	scr.custom_minimum_size = Vector2(0, 250 if main.portrait else 120)
 	scr.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	vb.add_child(scr)
-	var mc := MarginContainer.new()
-	mc.add_theme_constant_override("margin_right", 24)
-	mc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scr.add_child(mc)
-	var body := VBoxContainer.new()
-	body.add_theme_constant_override("separation", 6)
-	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mc.add_child(body)
-	for pass_i in range(2):
-		var want_passive := pass_i == 1
-		var any := false
-		for s in skills:
-			var is_p := str(s.get("kind", "")) == "passive"
-			if is_p != want_passive:
-				continue
-			if not any:
-				_sect(body, "Пассивные умения" if want_passive else "Активные умения")
-				any = true
-			var sid := int(s.id)
-			var ok := int(s.ok) == 1
-			var b := Button.new()
-			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			b.custom_minimum_size = Vector2(0, 58)
-			b.icon = skill_icon(sid)
-			b.expand_icon = false
-			b.add_theme_constant_override("icon_max_width", 44)
-			b.add_theme_font_size_override("font_size", 15)
-			var info := ""
-			if not ok:
-				info = "откроется на %d уровне" % int(s.lvl)
-			elif want_passive:
-				info = "действует всегда"
-			else:
-				info = "%d MP · %d с" % [int(s.mp), int(round(float(s.cd) / 1000.0))]
-				var pos := slots.find(sid)
-				if pos >= 0:
-					info += " · на панели (%d)" % (pos + 1)
-			b.text = "%s\n%s" % [str(s.name), info]
-			b.modulate = Color.WHITE if ok else Color(0.62, 0.64, 0.7)
-			b.pressed.connect(func(): show_skill_card(sid))
-			body.add_child(b)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	scr.add_child(grid)
+	var first := 0
+	for s in skills:
+		var is_p := str(s.get("kind", "")) == "passive"
+		if is_p != want_passive:
+			continue
+		var sid := int(s.id)
+		if first == 0:
+			first = sid
+		var ok := int(s.ok) == 1
+		var b := Button.new()
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(0, 56)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.clip_text = true
+		b.icon = skill_icon(sid)
+		b.expand_icon = false
+		b.add_theme_constant_override("icon_max_width", 40)
+		b.add_theme_font_size_override("font_size", 15)
+		var sub := ("откроется с %d ур." % int(s.lvl)) if not ok else ("всегда" if want_passive else ("%d MP" % int(s.mp)))
+		if not want_passive and ok and slots.find(sid) >= 0:
+			sub += " · на панели"
+		b.text = "%s\n%s" % [str(s.name), sub]
+		b.modulate = Color(1.0, 0.9, 0.55) if sid == skill_sel else (Color.WHITE if ok else Color(0.62, 0.64, 0.7))
+		b.pressed.connect(func(): skill_sel = sid; show_skills())
+		grid.add_child(b)
+	if skill_sel == 0 or _skill_by_id(skill_sel).is_empty() or (str(_skill_by_id(skill_sel).get("kind", "")) == "passive") != want_passive:
+		skill_sel = first
+	if skill_sel != 0:
+		_skill_detail(vb, skill_sel)
 	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 48))
 
 func show_skill_card(sid: int) -> void:
-	open_kind = "skillcard"
 	var s := _skill_by_id(sid)
-	if s.is_empty():
-		show_skills()
-		return
-	var vb: VBoxContainer = main.modal(str(s.name))
+	if not s.is_empty():
+		skill_tab = 1 if str(s.get("kind", "")) == "passive" else 0
+		skill_sel = sid
+	show_skills()
+
+## карточка выбранного умения внутри окна: что делает, расход, кнопка «На панель»
+func _skill_detail(vb: VBoxContainer, sid: int) -> void:
+	var s := _skill_by_id(sid)
 	var kind := str(s.get("kind", ""))
 	var ok := int(s.ok) == 1
+	var pnl := PanelContainer.new()
+	var sbx := StyleBoxFlat.new()
+	sbx.bg_color = Color(0.07, 0.09, 0.14, 0.95)
+	sbx.set_corner_radius_all(8)
+	sbx.set_border_width_all(1)
+	sbx.border_color = Color("6b5a34")
+	sbx.set_content_margin_all(10)
+	pnl.add_theme_stylebox_override("panel", sbx)
+	vb.add_child(pnl)
+	var dv := VBoxContainer.new()
+	dv.add_theme_constant_override("separation", 6)
+	pnl.add_child(dv)
 	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 14)
-	vb.add_child(top)
+	top.add_theme_constant_override("separation", 12)
+	dv.add_child(top)
 	var ic := TextureRect.new()
 	ic.texture = skill_icon(sid)
-	ic.custom_minimum_size = Vector2(84, 84)
+	ic.custom_minimum_size = Vector2(64, 64)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	top.add_child(ic)
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(col)
-	col.add_child(main.mk_label(str(KIND_NAMES.get(kind, "Умение")), 17, Color("e8c872")))
-	col.add_child(main.mk_label("Изучается на %d уровне" % int(s.lvl) + ("" if ok else " (пока недоступно)"), 15, C_DIM))
-	var g := GridContainer.new()
-	g.columns = 2
-	vb.add_child(g)
+	col.add_child(main.mk_label(str(s.name), 20, C_GOLD))
+	col.add_child(main.mk_label("%s · с %d уровня%s" % [str(KIND_NAMES.get(kind, "Умение")), int(s.lvl), "" if ok else " (пока недоступно)"], 14, C_DIM))
 	if kind != "passive":
+		var g := GridContainer.new()
+		g.columns = 2
+		dv.add_child(g)
 		_kv(g, "Расход маны", "%d" % int(s.mp))
 		_kv(g, "Перезарядка", "%d с" % int(round(float(s.cd) / 1000.0)))
 		var rg := int(s.get("range", 0))
@@ -1185,17 +1319,21 @@ func show_skill_card(sid: int) -> void:
 		if int(s.get("dur", 0)) > 0:
 			var du := int(s.dur) / 1000
 			_kv(g, "Длительность", ("%d мин" % (du / 60)) if du >= 120 else ("%d с" % du))
-	vb.add_child(main.mk_label(str(s.get("desc", "")), 17, Color("e9eef7")))
+	dv.add_child(main.mk_label(str(s.get("desc", "")), 16, Color("e9eef7"), true))
 	if kind != "passive" and ok:
 		var slots := _bar_load(_known_active())
 		var pos := slots.find(sid)
-		vb.add_child(main.mk_label("Сейчас на панели: ячейка %d" % (pos + 1) if pos >= 0 else "Сейчас не на панели.", 15, C_DIM))
-		vb.add_child(main.mk_btn("На панель", func(): show_slot_picker(sid), 0, 50))
+		var brow := HBoxContainer.new()
+		brow.add_theme_constant_override("separation", 8)
+		dv.add_child(brow)
+		var b1: Button = main.mk_btn("На панель" if pos < 0 else "Переставить (ячейка %d)" % (pos + 1), func(): show_slot_picker(sid), 0, 48)
+		b1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		brow.add_child(b1)
 		if pos >= 0:
-			vb.add_child(main.mk_btn("Убрать с панели", func():
+			var b2: Button = main.mk_btn("Убрать", func():
 				_bar_remove(sid)
-				show_skill_card(sid), 0, 46))
-	vb.add_child(main.mk_btn("Назад к умениям", show_skills, 0, 48))
+				show_skills(), 0, 48)
+			brow.add_child(b2)
 
 func show_slot_picker(sid: int) -> void:
 	open_kind = "slotpick"
@@ -1211,11 +1349,11 @@ func show_slot_picker(sid: int) -> void:
 		var idx := i
 		var b: Button = main.mk_btn("Ячейка %d: %s" % [i + 1, nm], func():
 			_bar_assign(sid, idx)
-			show_skill_card(sid), 0, 48)
+			show_skills(), 0, 48)
 		if cur == sid:
 			b.modulate = Color(1.0, 0.9, 0.55)
 		vb.add_child(b)
-	vb.add_child(main.mk_btn("Назад", func(): show_skill_card(sid), 0, 46))
+	vb.add_child(main.mk_btn("Назад", show_skills, 0, 46))
 
 # --- баффы: описание по нажатию
 func show_buff_info(id: int) -> void:
@@ -1253,14 +1391,15 @@ func layout() -> void:
 	_put(btn_stop, 1.0, 1.0, -m - 120 - 6 - 74, -m - 74 - 6 - 58, -m - 120 - 6, -m - 74 - 6)
 	_put(btn_bag, 1.0, 1.0, -m - 120 - 12 - 148, -m - 74 - 6 - 58, -m - 120 - 12 - 74, -m - 74 - 6)
 	# меню: в портрете один столбец, в горизонтальном два (чтобы не налезало на умения и зелья)
-	menu_grid.columns = 1 if port else 2
+	for mg in menu_grids:
+		(mg as GridContainer).columns = 2 if port else 3
 	for mbt in menu_btns:
-		(mbt as Button).custom_minimum_size = Vector2(220, 46) if port else Vector2(158, 40)
+		(mbt as Button).custom_minimum_size = Vector2(150, 46) if port else Vector2(150, 40)
 	if port:
-		_put(menu_box, 1.0, 0.0, -258, 64, -12, 780)
+		_put(menu_box, 1.0, 0.0, -340, 64, -12, minf(sz.y - 150.0, 760.0))
 		_put(skill_row, 1.0, 1.0, -m - 8 * 84, -m - 120 - 18 - 76, -m, -m - 120 - 18)
 	else:
-		_put(menu_box, 1.0, 0.0, -352, 64, -12, 64 + 7 * 52 + 34)
+		_put(menu_box, 1.0, 0.0, -500, 64, -12, minf(sz.y - 40.0, 420.0))
 		_put(skill_row, 1.0, 1.0, -m - 120 - 12 - 148 - 10 - 7 * 84, -m - 92, -m - 120 - 12 - 148 - 10, -m)
 	if port:
 		_put(chat_panel, 0.0, 1.0, 10, -m - 120 - 10 - 76 - 10 - 185, sz.x - 10, -m - 120 - 10 - 76 - 10)
@@ -1280,6 +1419,9 @@ func layout() -> void:
 func _menu(key: String) -> void:
 	menu_box.visible = false
 	match key:
+		"bag": show_inventory()
+		"map": show_world_map()
+		"community": show_community()
 		"party": show_party()
 		"trade": show_trade()
 		"clan": show_clan()
@@ -1837,6 +1979,8 @@ func _refresh_me() -> void:
 		return
 	lbl_me.text = str(info.name)
 	lbl_lv.text = "Lv.%d" % int(info.level)
+	if menu_head != null:
+		menu_head.text = "%s · ур. %d" % [str(info.name), int(info.level)]
 	lbl_hpv.text = "%d / %d" % [int(info.hp), int(info.maxhp)]
 	lbl_mpv.text = "%d / %d" % [int(info.mp), int(info.maxmp)]
 	_set_fill(bar_hp, float(info.hp), float(info.maxhp))
@@ -3340,7 +3484,8 @@ func show_inventory() -> void:
 		jc.custom_minimum_size = Vector2(58, 58)
 		jrow.add_child(jc)
 	vb.add_child(main.mk_label("Атака %d / %d · Защита %d / %d  (физ. / маг.)" % [int(info.get("patk", 0)), int(info.get("matk", 0)), int(info.get("pdef", 0)), int(info.get("mdef", 0))], 14, C_DIM, true))
-	# сетка вещей
+	# вкладки и сетка вещей
+	_tabbar(vb, ["Всё", "Экипировка", "Расходники", "Прочее"], bag_tab, func(i): bag_tab = i; show_inventory())
 	var sc := ScrollContainer.new()
 	sc.custom_minimum_size = Vector2(0, 250 if main.portrait else 118)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -3353,7 +3498,11 @@ func show_inventory() -> void:
 	sc.add_child(grid)
 	var items: Array = []
 	for it in inv.items:
-		if int(it.e) == 0:
+		if int(it.e) != 0:
+			continue
+		var dfx: Dictionary = defs.get(str(int(it.t)), {})
+		var cat := 0 if dfx.has("slot") else (1 if (dfx.has("use") or dfx.has("scroll")) else 2)
+		if bag_tab == 0 or bag_tab == cat + 1:
 			items.append(it)
 	items.sort_custom(func(a, b):
 		var da: Dictionary = defs.get(str(int(a.t)), {})
@@ -3370,7 +3519,7 @@ func show_inventory() -> void:
 			show_inventory()))
 	if items.is_empty():
 		grid.columns = 1
-		grid.add_child(main.mk_label("В сумке пусто. Вещи с монстров появятся здесь.", 15, C_DIM, true))
+		grid.add_child(main.mk_label("Здесь пока пусто.", 15, C_DIM, true))
 	_bag_detail(vb)
 	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 48))
 	_restore_scroll(keep)
@@ -3992,9 +4141,11 @@ func show_clan() -> void:
 	var lead := int(clan.get("leader", 0)) == 1
 	var vb: VBoxContainer = main.modal("Клан «%s»" % str(clan.get("name", "")))
 	var mems: Array = clan.get("members", [])
-	vb.add_child(main.mk_label("Уровень клана %d, бонус к опыту +%d%%. Игроков: %d из %d." % [int(clan.get("lvl", 1)), int(clan.get("bonus", 3)), mems.size(), int(clan.get("cap", 20))], 15, C_DIM, true))
 	var my_cid := int(clan.get("id", 0))
 	_want_emblem(my_cid)
+	var hrow := HBoxContainer.new()
+	hrow.add_theme_constant_override("separation", 8)
+	vb.add_child(hrow)
 	var my_tex = emblems.get(my_cid, null)
 	if my_tex != null:
 		var tr := TextureRect.new()
@@ -4002,42 +4153,65 @@ func show_clan() -> void:
 		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.custom_minimum_size = Vector2(64, 48)
-		vb.add_child(tr)
-	var ck = clan.get("castle", null)
-	if typeof(ck) == TYPE_DICTIONARY:
-		vb.add_child(main.mk_label("Ваш клан владеет замком «%s»: +15%% к опыту. Налог в казне: %d адены." % [str(ck.name), int(ck.tax)], 15, C_GOLD, true))
-		if lead and int(ck.tax) > 0:
-			var cid := int(ck.id)
-			vb.add_child(main.mk_btn("Забрать налог замка", func():
-				var cw := NetS.W()
-				cw.put_u8(1)
-				cw.put_32(cid)
-				net.send_frame(0x2A, cw.data_array), 0, 48))
-	var list := _list_box(vb, 250 if main.portrait else 200)
-	for m in mems:
-		var nm := str(m.name)
-		var sub := "ур. %d · %s" % [int(m.lvl), "в игре" if int(m.on) == 1 else "не в сети"]
-		var title := nm + ("  (предводитель)" if int(m.lead) == 1 else "")
-		if lead and int(m.lead) == 0:
-			_row(list, title, sub, "Исключить", func(): _clan_send(5, nm), C_TEXT)
-		else:
-			_row(list, title, sub, "", func(): pass, C_GOLD if int(m.lead) == 1 else C_TEXT)
-	if lead:
-		var ie := _name_input(vb, "Имя игрока для приглашения")
-		vb.add_child(main.mk_btn("Пригласить в клан", func():
-			if ie.text.strip_edges() != "":
-				_clan_send(1, ie.text.strip_edges())
-				ie.text = "", 0, 48))
-	var ce := _name_input(vb, "Сообщение клану")
-	vb.add_child(main.mk_btn("Написать клану", func():
-		if ce.text.strip_edges() != "":
-			_clan_send(6, ce.text.strip_edges())
-			ce.text = "", 0, 48))
-	vb.add_child(main.mk_btn("Выйти из клана", func(): _clan_send(4); _close_modal(), 0, 48))
-	if lead:
-		vb.add_child(main.mk_btn("Значок клана", show_emblem_editor, 0, 48))
-		vb.add_child(main.mk_btn("Распустить клан", func(): _clan_send(8); _close_modal(), 0, 48))
+		tr.custom_minimum_size = Vector2(48, 36)
+		hrow.add_child(tr)
+	var hl: Label = main.mk_label("Ур. %d · %d из %d · опыт +%d%% · очки %d" % [int(clan.get("lvl", 1)), mems.size(), int(clan.get("cap", 20)), int(clan.get("bonus", 0)), int(clan.get("pts", 0))], 16, C_GOLD)
+	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hrow.add_child(hl)
+	_help_btn(hrow, "О клане", "Уровень клана растёт с числом игроков: каждые 5 членов дают новый уровень (до 4-го). Чем выше уровень, тем больше бонус к опыту и выше потолок клановых умений.\n\nОчки клана приносят убийства монстров всеми членами клана. На очки предводитель учит клановые умения, их бонусы получают все члены клана.")
+	_tabbar(vb, ["Состав", "Умения", "Управление"], clan_tab, func(i): clan_tab = i; show_clan())
+	if clan_tab == 0:
+		var list := _list_box(vb, 330 if main.portrait else 190)
+		for m in mems:
+			var nm := str(m.name)
+			var sub := "ур. %d · %s" % [int(m.lvl), "в игре" if int(m.on) == 1 else "не в сети"]
+			var title := nm + ("  (предводитель)" if int(m.lead) == 1 else "")
+			if lead and int(m.lead) == 0:
+				_row(list, title, sub, "Исключить", func(): _clan_send(5, nm), C_TEXT)
+			else:
+				_row(list, title, sub, "", func(): pass, C_GOLD if int(m.lead) == 1 else C_TEXT)
+	elif clan_tab == 1:
+		var cp = clan.get("cpass", null)
+		if typeof(cp) == TYPE_DICTIONARY:
+			vb.add_child(main.mk_label("Замок: %s — %s" % [str(cp.name), str(cp.desc)], 15, Color("8fe0a0"), true))
+		var list2 := _list_box(vb, 330 if main.portrait else 190)
+		for k in clan.get("skills", []):
+			var sid := int(k.id)
+			var lv := int(k.lv)
+			var mx := int(k.max)
+			var sub2 := "ур. %d из %d · %s" % [lv, mx, str(k.desc)]
+			if lead and int(k.cost) > 0:
+				_row(list2, str(k.name), sub2, "Выучить: %d" % int(k.cost), func(): _clan_send(9, str(sid)), C_TEXT)
+			else:
+				_row(list2, str(k.name), sub2, "", func(): pass, C_TEXT)
+		if not lead:
+			vb.add_child(main.mk_label("Учит умения предводитель клана.", 14, C_DIM, true))
+	else:
+		var ck = clan.get("castle", null)
+		if typeof(ck) == TYPE_DICTIONARY:
+			vb.add_child(main.mk_label("Замок «%s». Налог в казне: %d адены." % [str(ck.name), int(ck.tax)], 15, C_TEXT, true))
+			if lead and int(ck.tax) > 0:
+				var cid := int(ck.id)
+				vb.add_child(main.mk_btn("Забрать налог замка", func():
+					var cw := NetS.W()
+					cw.put_u8(1)
+					cw.put_32(cid)
+					net.send_frame(0x2A, cw.data_array), 0, 46))
+		if lead:
+			var ie := _name_input(vb, "Имя игрока для приглашения")
+			vb.add_child(main.mk_btn("Пригласить в клан", func():
+				if ie.text.strip_edges() != "":
+					_clan_send(1, ie.text.strip_edges())
+					ie.text = "", 0, 46))
+		var ce := _name_input(vb, "Сообщение клану")
+		vb.add_child(main.mk_btn("Написать клану", func():
+			if ce.text.strip_edges() != "":
+				_clan_send(6, ce.text.strip_edges())
+				ce.text = "", 0, 46))
+		if lead:
+			vb.add_child(main.mk_btn("Значок клана", show_emblem_editor, 0, 46))
+			vb.add_child(main.mk_btn("Распустить клан", func(): _clan_send(8); _close_modal(), 0, 46))
+		vb.add_child(main.mk_btn("Выйти из клана", func(): _clan_send(4); _close_modal(), 0, 46))
 	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 48))
 
 func _trade_send(act: int, body: String = "") -> void:

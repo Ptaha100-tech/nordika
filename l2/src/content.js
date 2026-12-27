@@ -327,6 +327,22 @@ const CASTLES = [
   { id: 1, name: 'Замок Рассвета', x: sc(21500), y: sc(16500), r: 260, hour: 19, lvl: 20 },
   { id: 2, name: 'Крепость Пепла', x: sc(38000), y: sc(26500), r: 260, hour: 20, lvl: 40 }
 ];
+// клановые умения: предводитель учит их за очки клана (очки приносят убийства монстров членами клана). Уровень умения ограничен уровнем клана + 1
+const CLAN_SKILLS = [
+  { id: 1, name: 'Стойкость клана', fx: { maxHp: 0.02 }, desc: 'Здоровье +2% за каждый уровень.' },
+  { id: 2, name: 'Боевой дух', fx: { patk: 0.02, matk: 0.02 }, desc: 'Физическая и магическая атака +2% за каждый уровень.' },
+  { id: 3, name: 'Железная стена', fx: { pdef: 0.02, mdef: 0.02 }, desc: 'Физическая и магическая защита +2% за каждый уровень.' },
+  { id: 4, name: 'Быстрая рука', fx: { atkSpd: 0.02 }, desc: 'Скорость атаки +2% за каждый уровень.' },
+  { id: 5, name: 'Мудрость предков', fx: { exp: 0.03 }, desc: 'Получаемый опыт +3% за каждый уровень.' },
+  { id: 6, name: 'Золотая жила', fx: { adena: 0.04 }, desc: 'Адена с монстров +4% за каждый уровень.' },
+  { id: 7, name: 'Охотничья удача', fx: { drop: 0.03 }, desc: 'Шанс добычи с монстров +3% за каждый уровень.' }
+];
+const CLAN_SK_MAX = 5, CLAN_SK_COST = [0, 200, 500, 1000, 2000, 4000];
+// пассивки замков: действуют на всех членов клана-владельца, пока замок за ними
+const CASTLE_PASS = {
+  1: { name: 'Благословение Рассвета', fx: { pdef: 0.04, mdef: 0.04, exp: 0.04 }, desc: 'Защита +4%, опыт +4%.' },
+  2: { name: 'Ярость Пепла', fx: { patk: 0.04, matk: 0.04, maxHp: 0.05 }, desc: 'Атака +4%, здоровье +5%.' }
+};
 const STOCK_START = [100, 101, 102, 3, 6, 11, 20, 30, 240, 300, 301, 302];
 const N = (tpl, name, kind, town, role, extra) => Object.assign({ tpl, name, kind, town }, doorOf(town, role || kind), extra || {});
 const NPCS = [
@@ -436,4 +452,4 @@ const ENCH = { max: 10, safe: 3, drop: 1, chance: { 4: 0.9, 5: 0.8, 6: 0.7, 7: 0
   need: lvl => 1 + Math.floor(lvl / 20) };
 const POT_CD = { hp: 8000, mp: 10000 };   // перезарядка зелий здоровья и маны (отдельно друг от друга)
 const AOE_MAX = 6;                          // сколько целей задевает умение по площади
-module.exports = { roadPoint, WORLD_W, WORLD_H, ROADS, SPOTS, REGIONS, MOB_LVLS, mobAt, SC, sc, POT_CD, AOE_MAX, ENCH, CASTLES, DUNGEON, DUNGEONS, dungeonAt, inDungeon, SLOTS, SLOT_MAX, GRADES, BOSS_JEW, ITEMS, SELL_K, DROPS, RATE_ADENA, RATE_DROP, SKILLS, PROFS, PROF_LVL, PROF_PRICE, TOWNS, TOWN_R, LAYOUT, RACE_NPCS, giverOf, startTown, TP_PRICE, NPCS, QUESTS };
+module.exports = { roadPoint, WORLD_W, WORLD_H, ROADS, SPOTS, REGIONS, MOB_LVLS, mobAt, SC, sc, POT_CD, AOE_MAX, ENCH, CASTLES, CLAN_SKILLS, CLAN_SK_MAX, CLAN_SK_COST, CASTLE_PASS, DUNGEON, DUNGEONS, dungeonAt, inDungeon, SLOTS, SLOT_MAX, GRADES, BOSS_JEW, ITEMS, SELL_K, DROPS, RATE_ADENA, RATE_DROP, SKILLS, PROFS, PROF_LVL, PROF_PRICE, TOWNS, TOWN_R, LAYOUT, RACE_NPCS, giverOf, startTown, TP_PRICE, NPCS, QUESTS };

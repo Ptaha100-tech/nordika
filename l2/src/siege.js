@@ -59,6 +59,7 @@ module.exports = function (World) {
           const old = this.castleOwner(c.id); st.owner = win; st.since = Date.now(); st.tax = 0;
           msg = 'Осада завершена: ' + c.name + ' переходит к клану «' + store.raw().clans[win].name + '»!';
           if (old) this.clanPush(old); this.clanPush(store.raw().clans[win]);
+          for (const cl of [old, store.raw().clans[win]]) if (cl) for (const sx of this.clanOnline(cl)) { this.recalc(sx.ent); sx.send(this.userInfo(sx.ent)); this.tell(sx.ent, this.statusPacket(sx.ent)); }
         }
       }
       this.siege = null; store.save(); this.broadcast(msg); this.siegePush(); return true;

@@ -1,6 +1,7 @@
 'use strict';
 /* Кланы: создание, приглашения, чат клана, бонус к опыту от размера клана. Добавляется к World. */
 const { Writer, S } = require('./proto');
+const X = require('./content');
 const store = require('./store');
 const CREATE_LVL = 8, CREATE_PRICE = 5000, MAX_MEMBERS = 20, INVITE_MS = 30000;
 const json = (op, o) => new Writer(op).str(JSON.stringify(o)).done();
@@ -18,6 +19,30 @@ const clanLevel = n => Math.min(4, 1 + Math.floor(n / 5));
 
 module.exports = function (World) {
   Object.assign(World.prototype, {
+    /** добавляет к модификаторам героя клановые умения и пассивку замка */
+    groupMods(e, m) {
+      const cl = this.clanOf(e); if (!cl) return;
+      for (const k of X.CLAN_SKILLS) { const lv = (cl.sk && cl.sk[k.id]) || 0; if (lv) for (const f in k.fx) m[f] = (m[f] || 0) + k.fx[f] * lv; }
+      const cs = this.castleOfClan(cl.id), cp = cs && X.CASTLE_PASS[cs.id];
+      if (cp) for (const f in cp.fx) m[f] = (m[f] || 0) + cp.fx[f];
+    },
+    clanPoint(p, mobLevel) {
+      const cl = this.clanOf(p); if (!cl) return;
+      cl.pts = (cl.pts || 0) + Math.max(1, Math.ceil(mobLevel / 5));
+      if (!(this.clanSaveAt > Date.now())) { this.clanSaveAt = Date.now() + 20000; require('./store').save(); }
+    },
+    clanLearn(sess, id) {
+      const e = sess.ent, cl = this.clanOf(e); if (!cl) return;
+      if (cl.leader !== e.char.id) return this.sysmsg(sess, 'Учить клановые умения может только предводитель.');
+      const k = X.CLAN_SKILLS.find(x => x.id === id); if (!k) return;
+      cl.sk = cl.sk || {}; const cur = cl.sk[id] || 0, max = Math.min(X.CLAN_SK_MAX, clanLevel(cl.members.length) + 1);
+      if (cur >= max) return this.sysmsg(sess, cur >= X.CLAN_SK_MAX ? 'Умение уже на высшем уровне.' : 'Выше пока нельзя: растите клан (каждые 5 членов открывают следующий уровень).');
+      const cost = X.CLAN_SK_COST[cur + 1];
+      if ((cl.pts || 0) < cost) return this.sysmsg(sess, 'Не хватает очков клана: нужно ' + cost + ', есть ' + (cl.pts || 0) + '.');
+      cl.pts -= cost; cl.sk[id] = cur + 1; store.save();
+      for (const s of this.clanOnline(cl)) { this.recalc(s.ent); s.send(this.userInfo(s.ent)); this.tell(s.ent, this.statusPacket(s.ent)); this.sysmsg(s, 'Клан выучил «' + k.name + '» — ' + (cur + 1) + ' ур.'); }
+      this.clanPush(cl);
+    },
     clanOf(e) { const id = e && e.char && e.char.clanId; return id ? store.raw().clans[id] || null : null; },
     clanBonus(e) { const cl = this.clanOf(e); return cl ? 1 + 0.03 * clanLevel(cl.members.length) + (this.castleOfClan(cl.id) ? 0.15 : 0) : 1; },
     clanOnline(cl) { return cl.members.map(id => { const ch = store.charById(id); const s = ch && this.byName.get(ch.name.toLowerCase()); return s || null; }).filter(Boolean); },
@@ -25,7 +50,7 @@ module.exports = function (World) {
       if (!cl) return json(S.CLAN, { has: 0 });
       const mem = cl.members.map(id => store.charById(id)).filter(Boolean).map(ch => ({ id: ch.id, name: ch.name, lvl: ch.level, on: this.byName.has(ch.name.toLowerCase()) ? 1 : 0, lead: ch.id === cl.leader ? 1 : 0 }));
       mem.sort((a, b) => b.lead - a.lead || b.on - a.on || b.lvl - a.lvl);
-      return json(S.CLAN, { has: 1, id: cl.id, emb: cl.emblem ? 1 : 0, name: cl.name, lvl: clanLevel(cl.members.length), bonus: Math.round(3 * clanLevel(cl.members.length)), me: forChar, leader: cl.leader === forChar ? 1 : 0, cap: MAX_MEMBERS, price: CREATE_PRICE, members: mem, castle: (() => { const k = this.castleOfClan(cl.id); return k ? { id: k.id, name: k.name, tax: Math.floor(this.castleState(k.id).tax || 0) } : null; })() });
+      return json(S.CLAN, { has: 1, id: cl.id, emb: cl.emblem ? 1 : 0, name: cl.name, lvl: clanLevel(cl.members.length), bonus: Math.round(3 * clanLevel(cl.members.length)), me: forChar, leader: cl.leader === forChar ? 1 : 0, cap: MAX_MEMBERS, price: CREATE_PRICE, members: mem, pts: cl.pts || 0, skills: X.CLAN_SKILLS.map(k => { const lv = (cl.sk && cl.sk[k.id]) || 0, mx = Math.min(X.CLAN_SK_MAX, clanLevel(cl.members.length) + 1); return { id: k.id, name: k.name, desc: k.desc, lv, max: mx, cost: lv < mx ? X.CLAN_SK_COST[lv + 1] : 0 }; }), cpass: (() => { const k = this.castleOfClan(cl.id), p = k && X.CASTLE_PASS[k.id]; return p ? { name: p.name, desc: p.desc } : null; })(), castle: (() => { const k = this.castleOfClan(cl.id); return k ? { id: k.id, name: k.name, tax: Math.floor(this.castleState(k.id).tax || 0) } : null; })() });
     },
     emblemPacket(clanId) { const cl = store.raw().clans[clanId]; return new Writer(S.EMBLEM).i32(clanId | 0).str(cl && cl.emblem || '').done(); },
     emblemSend(sess, clanId) { clanId |= 0; if (clanId > 0 && store.raw().clans[clanId]) sess.send(this.emblemPacket(clanId)); },
@@ -101,6 +126,7 @@ module.exports = function (World) {
         for (const s of this.clanOnline(cl)) s.send(pk); return;
       }
       if (act === 7) return sess.send(this.clanPacket(cl, c.id));
+      if (act === 9) return this.clanLearn(sess, parseInt(text, 10) || 0);
       if (act === 8) { // распустить
         if (cl.leader !== c.id) return this.sysmsg(sess, 'Распустить клан может только предводитель.');
         const on = this.clanOnline(cl);
