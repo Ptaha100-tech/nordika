@@ -30,6 +30,11 @@ var token := ""
 var login_name := ""
 var chars: Array = []
 var skip_autologin := false
+var session_pwd := ""
+var reconnect_char := 0
+var reconnect_n := 0
+var kicked := false
+var reconnecting := false
 var status_lbl: Label
 var chars_box: VBoxContainer
 var create_msg: Label
@@ -705,6 +710,8 @@ func do_login(lg: String, pwd: String, register: bool, err: Label) -> void:
 			err.text = str(j.get("error", "Не удалось войти"))
 		return
 	token = str(j.token)
+	session_pwd = pwd
+	kicked = false
 	if is_instance_valid(err):
 		err.text = "Подключение к игровому миру…"
 	var e: int = net.open_url(ws_url())
@@ -721,13 +728,51 @@ func _on_ws_open() -> void:
 
 func _on_ws_closed(reason: String) -> void:
 	L("Соединение закрыто: " + reason)
+	if reconnecting and (st == "connecting" or st == "enter"):
+		# попытка переподключения не удалась — пробуем ещё
+		_reconnect()
+		return
+	if st == "world" and not kicked and session_pwd != "" and reconnect_char != 0 and reconnect_n < 8:
+		_reconnect()
+		return
 	if st == "world" or st == "chars" or st == "connecting" or st == "enter":
 		skip_autologin = true
 		show_login(reason if reason != "" else "Связь с сервером потеряна")
 
 # ================================================================ пакеты
+## связь оборвалась (телефон засыпал, сеть моргнула): тихо входим заново тем же героем
+func _reconnect() -> void:
+	reconnect_n += 1
+	if reconnect_n > 8:
+		reconnecting = false
+		skip_autologin = true
+		show_login("Связь с сервером потеряна")
+		return
+	reconnecting = true
+	L("Переподключение, попытка %d" % reconnect_n)
+	if is_instance_valid(world):
+		world.show_banner("Связь прервана. Переподключение… (%d)" % reconnect_n)
+	await get_tree().create_timer(minf(1.0 + reconnect_n, 6.0)).timeout
+	if not reconnecting:
+		return
+	st = "connecting"
+	var j: Dictionary = await http(HTTPClient.METHOD_POST, "/api/login", {"login": login_name, "password": session_pwd})
+	if not j.get("ok", false) or not j.has("token"):
+		if str(j.get("error", "")).begins_with("Нет связи"):
+			_reconnect()
+		else:
+			reconnecting = false
+			skip_autologin = true
+			show_login(str(j.get("error", "Войдите заново")))
+		return
+	token = str(j.token)
+	if net.open_url(ws_url()) != OK:
+		_reconnect()
+
 func _on_packet(op: int, r: StreamPeerBuffer) -> void:
 	if op == 0x1F:
+		kicked = true
+		reconnecting = false
 		var why := NetS.read_str(r)
 		L("Сервер отключил: " + why)
 		skip_autologin = true
@@ -752,6 +797,16 @@ func _on_packet(op: int, r: StreamPeerBuffer) -> void:
 				c.level = r.get_32()
 				c.exp = r.get_64()
 				chars.append(c)
+			if reconnecting and (st == "connecting" or st == "chars"):
+				for c in chars:
+					if int(c.id) == reconnect_char:
+						selected_char = reconnect_char
+						st = "enter"
+						net.send_i32(0x05, selected_char)
+						return
+				reconnecting = false
+				show_chars()
+				return
 			if st == "connecting" or st == "chars":
 				show_chars()
 		0x03:
@@ -942,6 +997,9 @@ func enter_world() -> void:
 	world.setup(self, net)
 	st = "world"
 	net.send_frame(0x06)
+	reconnect_char = selected_char
+	reconnect_n = 0
+	reconnecting = false
 	L("В мире")
 
 func leave_to_chars() -> void:

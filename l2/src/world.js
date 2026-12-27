@@ -185,6 +185,7 @@ class World {
   }
   strike(att, def, o) {
     o = o || {};
+    if (def.ret) { const pk0 = new Writer(S.ATTACK).i32(att.id).i32(def.id).i32(0).u8(1).done(); for (const s of new Set([...this.watchers(att), ...this.watchers(def)])) s.send(pk0); return { dmg: 0, flag: 1 }; }   // зверь возвращается домой
     let base = att.atk;
     if (att.type === 0) {
       const buff = Date.now() < att.buffUntil && !o.magic ? att.buffMul : 1;
@@ -262,6 +263,12 @@ class World {
     if (now >= e.atkAt) { e.atkAt = now + 500000 / e.st.atkSpd; this.strike(e, t); if (!t.dead) t.target = e.id; }
   }
   stepMob(e, now) {
+    // возвращение домой: зверя нельзя снова зацепить, пока он не дойдёт (иначе он дёргался на границе и здоровье сбрасывалось каждый тик)
+    if (e.ret) {
+      e.target = 0;
+      if (!e.moving || now > e.retUntil) { e.ret = false; if (e.moving) { e.x = e.homeX; e.y = e.homeY; e.dx = e.x; e.dy = e.y; e.moving = false; this.tell(e, this.stopPacket(e)); } }
+      return;
+    }
     let t = e.target ? this.ents.get(e.target) : null;
     if (t && (t.dead || t.type !== 0)) { t = null; e.target = 0; }
     if (!t && e.aggro) {
@@ -271,7 +278,7 @@ class World {
       }
     }
     if (t) {
-      if (Math.hypot(e.x - e.homeX, e.y - e.homeY) > LEASH) { e.target = 0; e.hp = e.maxHp; this.tell(e, this.statusPacket(e)); this.startMove(e, e.homeX, e.homeY); return; }
+      if (Math.hypot(e.x - e.homeX, e.y - e.homeY) > LEASH || D.inSafe(t)) { e.target = 0; e.hp = e.maxHp; e.ret = true; e.retUntil = now + 30000; this.tell(e, this.statusPacket(e)); this.startMove(e, e.homeX, e.homeY); return; }
       const d = dist(e, t);
       if (d > 40) { if (!e.moving || Math.hypot(e.dx - t.x, e.dy - t.y) > 40) this.startMove(e, t.x - (t.x - e.x) / d * 30, t.y - (t.y - e.y) / d * 30); }
       else {
@@ -285,7 +292,7 @@ class World {
   }
   respawn(e) {
     if (e.boss) this.broadcast('Рейд-босс «' + e.name + '» (ур. ' + e.level + ') появился в мире!');
-    e.dead = false; e.hp = e.maxHp; e.x = e.homeX; e.y = e.homeY; e.dx = e.x; e.dy = e.y; e.moving = false; e.target = 0;
+    e.dead = false; e.hp = e.maxHp; e.x = e.homeX; e.y = e.homeY; e.dx = e.x; e.dy = e.y; e.moving = false; e.target = 0; e.ret = false;
     for (const s of this.players.values()) if (dist(s.ent, e) <= VIEW) { s.known.add(e.id); s.send(this.spawnPacket(e)); }
   }
   regen(now) {

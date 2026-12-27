@@ -29,6 +29,10 @@ var cam: Camera2D
 var hud: CanvasLayer
 var floats: Array = []
 var fxs: Array = []
+var fx: Node2D
+var shake := 0.0
+var last_cast := {"t": 0, "col": Color(1, 1, 1)}
+var aura_t := 0.0
 var siege: Array = []
 var siege_lbl: Label
 var marker := Vector2.ZERO
@@ -122,6 +126,8 @@ func setup(m: Control, n: Node) -> void:
 	cam.limit_bottom = int(WORLD_H) + 300
 	add_child(cam)
 	cam.make_current()
+	fx = preload("res://fx.gd").new()
+	add_child(fx)
 	cam.position = VILLAGE
 	_build_hud()
 	atmos = AtmosS.new()
@@ -1315,6 +1321,19 @@ func _chat_submit(text: String) -> void:
 	NetS.put_str(w, text)
 	net.send_frame(0x13, w.data_array)
 
+## крупная плашка посередине сверху (например, «Переподключение…»)
+var banner: Label
+func show_banner(text: String) -> void:
+	if banner == null or not is_instance_valid(banner):
+		banner = main.mk_label(text, 18, Color("ffd45e"), true)
+		banner.position = Vector2(20, 130)
+		banner.size = Vector2(main.get_viewport_rect().size.x - 40, 40)
+		banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		banner.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
+		banner.add_theme_constant_override("outline_size", 5)
+		hud.add_child(banner)
+	banner.text = text
+
 func chat_add(ch: int, who: String, text: String) -> void:
 	var col := "#e9e4d4"
 	var tag := ""
@@ -1371,7 +1390,12 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 			var id := r.get_32()
 			if ents.has(id):
 				var e: Dictionary = ents[id]
+				var old_hp := int(e.get("hp", 0))
 				e.hp = r.get_32(); e.maxhp = r.get_32()
+				if int(e.hp) - old_hp > maxi(12, int(float(e.maxhp) * 0.05)) and old_hp > 0 and not e.dead and Time.get_ticks_msec() - int(e.get("heal_t", 0)) > 900:
+					e["heal_t"] = Time.get_ticks_msec()
+					fx.heal(Vector2(e.x, e.y - 20))
+					_float("+%d" % (int(e.hp) - old_hp), Vector2(e.x, e.y - 44), Color("6cf09a"), 1.1)
 				if id == me_id:
 					info.hp = e.hp; info.maxhp = e.maxhp
 					info.mp = r.get_32(); info.maxmp = r.get_32()
@@ -1384,6 +1408,12 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 				ents[id].hp = 0
 				ents[id].moving = false
 				fxs.append({"k": "puff", "a": Vector2(ents[id].x, ents[id].y - 10), "b": Vector2.ZERO, "t": 0.0, "d": 0.7, "c": Color("c9c2b0")})
+				var big_d: bool = int(ents[id].type) == 1 and int(ents[id].tpl) >= 23
+				fx.death(Vector2(ents[id].x, ents[id].y - 14), big_d, Color("ff9a7a") if int(ents[id].type) == 1 else Color("9fb4ff"))
+				if big_d:
+					shake = maxf(shake, 9.0)
+				elif id == me_id:
+					shake = maxf(shake, 6.0)
 				if id == me_id:
 					main.sfx.play("me_die")
 				else:
@@ -1409,6 +1439,10 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 			info.level = r.get_32()
 			if old_lv > 0 and int(info.level) > old_lv:
 				main.sfx.play("levelup")
+				if ents.has(me_id):
+					fx.levelup(Vector2(ents[me_id].x, ents[me_id].y))
+					shake = maxf(shake, 5.0)
+					_float("УРОВЕНЬ %d!" % int(info.level), Vector2(ents[me_id].x, ents[me_id].y - 80), Color("ffe27a"), 1.7)
 			info.exp = r.get_64(); info.exp_l = r.get_64(); info.exp_n = r.get_64()
 			info.sp = r.get_32()
 			var got := r.get_32()
@@ -1553,6 +1587,17 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 				main.sfx.play("potion")
 			else:
 				cds[sid] = Time.get_ticks_msec() + scd
+				var scol := _skill_col(sid)
+				last_cast = {"t": Time.get_ticks_msec(), "col": scol, "sid": sid}
+				if ents.has(me_id):
+					var mpc := Vector2(ents[me_id].x, ents[me_id].y)
+					if _skill_aoe(sid):
+						fx.aoe(mpc, 150.0, scol)
+						shake = maxf(shake, 3.0)
+					elif sid in [2, 24, 33, 21, 32, 40]:
+						fx.buff(mpc, scol)
+					else:
+						fx.cast(mpc, scol)
 				main.sfx.play("whirl" if (sid == 4 or sid == 7) else "skill", -3.0)
 				if (sid == 4 or sid == 7) and ents.has(me_id):
 					var mp0 := Vector2(ents[me_id].x, ents[me_id].y)
@@ -1565,7 +1610,10 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 		0x1B:
 			var id := r.get_32()
 			if ents.has(id):
+				if Vector2(ents[id].x, ents[id].y).distance_to(me_pos_or(id)) < 5000.0 or id == me_id:
+					fx.teleport(Vector2(ents[id].x, ents[id].y))
 				ents[id].x = r.get_float(); ents[id].y = r.get_float(); ents[id].moving = false
+				fx.teleport(Vector2(ents[id].x, ents[id].y), Color(0.8, 0.9, 1.0))
 				if id == me_id:
 					cam.position = Vector2(ents[id].x, ents[id].y)
 					cam.reset_smoothing()
@@ -1698,7 +1746,12 @@ func _attack(r: StreamPeerBuffer) -> void:
 			col = Color("ffcf4a")
 		elif whom == me_id:
 			col = Color("ff6b6b")
-		_float(txt, p, col)
+		var fsz := 1.0
+		if flag == 2:
+			fsz = 1.55
+		elif flag != 1 and dmg >= 100:
+			fsz = 1.2
+		_float(txt, p, col, fsz)
 	if ents.has(who):
 		var mage_att: bool = int(ents[who].type) == 0 and int(ents[who].tpl) % 10 == 1
 		_snd("magic" if mage_att else "swing", Vector2(ents[who].x, ents[who].y), -4.0)
@@ -1727,19 +1780,57 @@ func _attack(r: StreamPeerBuffer) -> void:
 		var caster_mage: bool = int(ents[who].type) == 0 and int(ents[who].tpl) % 10 == 1
 		if caster_mage:
 			fxs.append({"k": "bolt", "a": a, "b": b, "t": 0.0, "d": 0.22, "c": Color("8fd0ff") if flag != 2 else Color("ffd24a")})
+			for k in range(6):
+				fx.add({"pos": a.lerp(b, float(k) / 6.0), "vel": Vector2.ZERO, "life": 0.3, "s0": 22.0, "s1": 4.0, "col": Color(0.55, 0.8, 1.0, 0.7), "tex": "glow", "rot": 0.0, "delay": 0.22 * float(k) / 6.0})
 		elif int(ents[who].type) == 0:
 			fxs.append({"k": "slash", "a": a, "b": b, "t": 0.0, "d": 0.26, "c": Color("f4f6fa") if flag != 2 else Color("ffd24a")})
 		else:
 			fxs.append({"k": "claw", "a": a, "b": b, "t": 0.0, "d": 0.28, "c": Color("ff8a7a")})
 		if flag == 2:
 			fxs.append({"k": "burst", "a": b, "b": b, "t": -0.05, "d": 0.4, "c": Color("ffd24a")})
+		var hcol := Color("ffe9b0")
+		if who == me_id and Time.get_ticks_msec() - int(last_cast.t) < 600:
+			hcol = last_cast.col
+		elif caster_mage:
+			hcol = Color("8fd0ff")
+		elif int(ents[who].type) == 1:
+			hcol = Color("ff8a7a")
+		fx.hit(b, hcol, flag == 2, (b - a).normalized())
+		if whom == me_id:
+			shake = maxf(shake, 2.5 if flag != 2 else 5.0)
+		elif who == me_id and flag == 2:
+			shake = maxf(shake, 3.0)
 
 func _dust_col(pp: Vector2) -> Color:
 	var z := _zone_at(pp)
 	return [Color(0.62, 0.55, 0.42), Color(0.62, 0.62, 0.66), Color(0.92, 0.95, 1.0), Color(0.45, 0.36, 0.34)][clampi(z, 0, 3)]
 
-func _float(t: String, p: Vector2, c: Color) -> void:
-	floats.append({"t": t, "p": p, "c": c, "a": 0.0})
+func _float(t: String, p: Vector2, c: Color, sz := 1.0) -> void:
+	floats.append({"t": t, "p": p + Vector2(randf_range(-12.0, 12.0), 0.0), "c": c, "a": 0.0, "sz": sz, "vx": randf_range(-14.0, 14.0)})
+
+func me_pos_or(id: int) -> Vector2:
+	if ents.has(me_id):
+		return Vector2(ents[me_id].x, ents[me_id].y)
+	return Vector2(ents[id].x, ents[id].y)
+
+## цвет эффекта по номеру умения: огонь, лёд, молния, свет, ветер, сталь
+func _skill_col(sid: int) -> Color:
+	if sid in [13, 9, 20, 27, 34]:
+		return Color("ff7a3a")
+	if sid in [12, 16, 18]:
+		return Color("7fd4ff")
+	if sid in [15, 17, 28]:
+		return Color("e8e060")
+	if sid in [31, 23, 35, 14, 29, 36, 30, 41, 40]:
+		return Color("fff0a0")
+	if sid == 11:
+		return Color("a8f0c0")
+	if sid in [2, 24, 33, 21, 32]:
+		return Color("ffd45e")
+	return Color("ffe9b0")
+
+func _skill_aoe(sid: int) -> bool:
+	return sid in [4, 7, 16, 19, 34]
 
 func _refresh_me() -> void:
 	if info.is_empty():
@@ -1831,6 +1922,18 @@ func do_attack() -> void:
 # ---------------------------------------------------------------- кадр
 func _process(delta: float) -> void:
 	_joy_tick(delta)
+	if shake > 0.05:
+		cam.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * shake
+		shake = maxf(0.0, shake - delta * 22.0)
+	elif cam.offset != Vector2.ZERO:
+		cam.offset = Vector2.ZERO
+	aura_t += delta
+	if aura_t > 0.14 and ents.has(me_id):
+		aura_t = 0.0
+		var mpa := Vector2(ents[me_id].x, ents[me_id].y)
+		for ea in ents.values():
+			if int(ea.type) == 1 and int(ea.tpl) >= 23 and not ea.dead and Vector2(ea.x, ea.y).distance_to(mpa) < 900.0:
+				fx.boss_aura(Vector2(ea.x, ea.y), Color(1.0, 0.45, 0.25, 0.8))
 	buff_acc += delta
 	if buff_acc >= 1.0:
 		buff_acc = 0.0
@@ -1875,8 +1978,9 @@ func _process(delta: float) -> void:
 	var i := floats.size() - 1
 	while i >= 0:
 		floats[i].a += delta
-		floats[i].p.y -= 34.0 * delta
-		if floats[i].a > 1.1:
+		floats[i].p.y -= (60.0 if floats[i].a < 0.25 else 30.0) * delta
+		floats[i].p.x += float(floats[i].get("vx", 0.0)) * delta
+		if floats[i].a > 1.1 + 0.3 * (float(floats[i].get("sz", 1.0)) - 1.0):
 			floats.remove_at(i)
 		i -= 1
 	var fi := fxs.size() - 1
@@ -2043,9 +2147,14 @@ func _draw_labels(ci: CanvasItem) -> void:
 		ci.draw_string(font, tn + Vector2(1, 1), str(t.name), HORIZONTAL_ALIGNMENT_CENTER, 260, 22, Color(0, 0, 0, 0.85))
 		ci.draw_string(font, tn, str(t.name), HORIZONTAL_ALIGNMENT_CENTER, 260, 22, Color(0.98, 0.88, 0.55, 0.95))
 	for f in floats:
-		var al := clampf(1.0 - f.a / 1.1, 0.0, 1.0)
-		ci.draw_string(font, f.p + Vector2(-60, 0) + Vector2(1, 1), f.t, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, Color(0, 0, 0, al))
-		ci.draw_string(font, f.p + Vector2(-60, 0), f.t, HORIZONTAL_ALIGNMENT_CENTER, 120, 20, Color(f.c.r, f.c.g, f.c.b, al))
+		var life := 1.1 + 0.3 * (float(f.sz) - 1.0)
+		var al := clampf(1.0 - f.a / life, 0.0, 1.0)
+		al = minf(1.0, al * 2.2)
+		var pop := 1.0 + 0.6 * maxf(0.0, 1.0 - f.a / 0.14)
+		var fs := int(round(20.0 * float(f.sz) * pop))
+		var wdt := 220.0
+		ci.draw_string_outline(font, f.p + Vector2(-wdt * 0.5, 0), f.t, HORIZONTAL_ALIGNMENT_CENTER, wdt, fs, 5, Color(0, 0, 0, al * 0.9))
+		ci.draw_string(font, f.p + Vector2(-wdt * 0.5, 0), f.t, HORIZONTAL_ALIGNMENT_CENTER, wdt, fs, Color(f.c.r, f.c.g, f.c.b, al))
 	if hint_tpl != -1 and ents.has(me_id):
 		var mp := Vector2(ents[me_id].x, ents[me_id].y)
 		var best_d := 1e9

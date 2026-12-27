@@ -172,9 +172,9 @@ function start() {
     load.ticks++; load.sum += ms; if (ms > load.max) load.max = ms; if (ms > cfg.tickMs * 0.8) load.slow++;
   }, cfg.tickMs).unref();
   setInterval(() => { load.ticks = 0; load.sum = 0; load.max = 0; load.slow = 0; load.since = Date.now(); }, 300000).unref();
-  setInterval(() => { const n = Date.now(); for (const s of [...sessions.values()]) if (n - s.last > 60000) kick(s, 'Нет связи'); }, 10000).unref();
+  setInterval(() => { const n = Date.now(); for (const s of [...sessions.values()]) if (n - s.last > 240000) kick(s, 'Нет связи'); }, 10000).unref();
   // соединения, которые не прислали вход, не должны висеть
-  setInterval(() => { const n = Date.now(); for (const s of [...allSess]) if (s.state === 'new' && n - s.born > 15000) s.close(); else if (s.state !== 'new' && n - s.last > 180000) s.close(); }, 5000).unref();
+  setInterval(() => { const n = Date.now(); for (const s of [...allSess]) if (s.state === 'new' && n - s.born > 15000) s.close(); else if (s.state !== 'new' && n - s.last > 300000) s.close(); }, 5000).unref();
   setInterval(() => { try { world.partyTick(); world.tradeTick(); } catch (e) { console.error('группа:', e); } }, 1500).unref();
 }
 const stats = () => ({ conns: allSess.size, ips: perIp.size, flags, tickAvg: load.ticks ? load.sum / load.ticks : 0, tickMax: load.max, slow: load.slow, ticks: load.ticks, mem: Math.round(process.memoryUsage().rss / 1048576), up: Math.round(process.uptime()), mobs: world.mobCount ? world.mobCount() : 0 });
