@@ -355,6 +355,7 @@ func _build_hud() -> void:
 	_put(menu_box, 1.0, 0.0, -258, 64, -12, 780)
 	menu_box.visible = false
 	mini = Control.new()
+	mini.clip_contents = true
 	mini.mouse_filter = Control.MOUSE_FILTER_STOP
 	mini.draw.connect(func():
 		_map_draw(mini, false)
@@ -1661,8 +1662,7 @@ func _audio_tick(delta: float) -> void:
 		step_t -= delta
 		if step_t <= 0.0:
 			step_t = 0.34
-			var z: Vector2 = _zone_w(float(me.x))
-			var zi := int(z.x) + (1 if z.y > 0.5 else 0)
+			var zi := _zone_at(Vector2(me.x, me.y))
 			var nm := "step_soft"
 			if _near_town(Vector2(me.x, me.y), 260.0) or zi == 3:
 				nm = "step_hard"
@@ -1675,8 +1675,7 @@ func _audio_tick(delta: float) -> void:
 		if map_pin.x >= 0.0 and Vector2(me.x, me.y).distance_to(map_pin) < 220.0:
 			map_pin = Vector2(-1, -1)
 			chat_add(9, "", "Вы пришли на место, метка убрана.")
-		var z2: Vector2 = _zone_w(float(me.x))
-		main.sfx.set_music("zone%d" % clampi(int(z2.x) + (1 if z2.y > 0.5 else 0), 0, 3))
+		main.sfx.set_music("zone%d" % clampi(_zone_at(Vector2(me.x, me.y)), 0, 3))
 
 func _exit_tree() -> void:
 	if main != null and main.sfx != null:
@@ -1735,9 +1734,8 @@ func _attack(r: StreamPeerBuffer) -> void:
 		if flag == 2:
 			fxs.append({"k": "burst", "a": b, "b": b, "t": -0.05, "d": 0.4, "c": Color("ffd24a")})
 
-func _dust_col(x: float) -> Color:
-	var zw := _zone_w(x)
-	var z := int(zw.x) + (1 if zw.y > 0.5 else 0)
+func _dust_col(pp: Vector2) -> Color:
+	var z := _zone_at(pp)
 	return [Color(0.62, 0.55, 0.42), Color(0.62, 0.62, 0.66), Color(0.92, 0.95, 1.0), Color(0.45, 0.36, 0.34)][clampi(z, 0, 3)]
 
 func _float(t: String, p: Vector2, c: Color) -> void:
@@ -1849,7 +1847,7 @@ func _process(delta: float) -> void:
 			var wph: float = e.get("walk", 0.0)
 			var nph := wph + delta * 11.0
 			if fmod(nph, PI) < fmod(wph, PI) and fxs.size() < 70:
-				fxs.append({"k": "dust", "a": Vector2(e.x, e.y + 8.0), "b": Vector2(e.x, e.y), "t": 0.0, "d": 0.4, "c": _dust_col(float(e.x))})
+				fxs.append({"k": "dust", "a": Vector2(e.x, e.y + 8.0), "b": Vector2(e.x, e.y), "t": 0.0, "d": 0.4, "c": _dust_col(Vector2(e.x, e.y))})
 			e["walk"] = fmod(nph, TAU * 4.0)
 		if e.moving and not e.dead:
 			var to := Vector2(e.tx - e.x, e.ty - e.y)
@@ -1916,6 +1914,7 @@ func _draw() -> void:
 	# земля
 	draw_rect(Rect2(-400, -400, WORLD_W + 800, WORLD_H + 800), Color("141c18"))
 	_draw_ground(lo, hi)
+	_draw_roads(lo, hi)
 	_draw_dungeon(lo, hi)
 	draw_rect(Rect2(0, 0, WORLD_W, WORLD_H), Color("3b4f43"), false, 6.0)
 	# площади селений (под существами)
@@ -2217,10 +2216,7 @@ func _draw_castle_zones(font: Font) -> void:
 		draw_multiline_string(font, cp + Vector2(-140, -r - 40), label, HORIZONTAL_ALIGNMENT_CENTER, 280, 18, 2, Color(0, 0, 0, 0.85))
 		draw_multiline_string(font, cp + Vector2(-141, -r - 41), label, HORIZONTAL_ALIGNMENT_CENTER, 280, 18, 2, Color("ffb89a") if on else Color("f0dc9a"))
 
-const ZONE_X1 := 3450.0
-const ZONE_X2 := 6450.0
-const ZONE_X3 := 9450.0
-const BLEND := 380.0
+const BLEND := 520.0
 
 func _wtex(nm: String) -> Texture2D:
 	var key := "w/" + nm
@@ -2232,27 +2228,34 @@ func _wtex(nm: String) -> Texture2D:
 		t = load(path)
 	tex_cache[key] = t
 	return t
+## ландшафт: центры типов земли (WD.REGIONS); границы чуть волнистые. Возвращает (тип рядом, тип по ту сторону границы, на сколько дальше граница)
+func _zone_info(p: Vector2) -> Vector3:
+	var q := p + Vector2(sin(p.y * 0.00045) * 900.0 + sin(p.y * 0.0017) * 250.0, sin(p.x * 0.0004) * 900.0 + sin(p.x * 0.0019) * 250.0)
+	var d1 := 1.0e12
+	var z1 := 0
+	for r in WD.REGIONS:
+		var d := q.distance_squared_to(Vector2(r.x, r.y))
+		if d < d1:
+			d1 = d
+			z1 = int(r.z)
+	var d2 := 1.0e12
+	var z2 := z1
+	for r in WD.REGIONS:
+		if int(r.z) == z1:
+			continue
+		var d := q.distance_squared_to(Vector2(r.x, r.y))
+		if d < d2:
+			d2 = d
+			z2 = int(r.z)
+	return Vector3(z1, z2, sqrt(d2) - sqrt(d1))
 
-func _zone_w(x: float) -> Vector2:
-	## (номер нижней зоны 0..2, вес верхней зоны 0..1)
-	if x < ZONE_X1 - BLEND:
-		return Vector2(0, 0)
-	if x < ZONE_X1 + BLEND:
-		return Vector2(0, smoothstep(ZONE_X1 - BLEND, ZONE_X1 + BLEND, x))
-	if x < ZONE_X2 - BLEND:
-		return Vector2(1, 0)
-	if x < ZONE_X2 + BLEND:
-		return Vector2(1, smoothstep(ZONE_X2 - BLEND, ZONE_X2 + BLEND, x))
-	if x < ZONE_X3 - BLEND:
-		return Vector2(2, 0)
-	if x < ZONE_X3 + BLEND:
-		return Vector2(2, smoothstep(ZONE_X3 - BLEND, ZONE_X3 + BLEND, x))
-	return Vector2(3, 0)
+func _zone_at(p: Vector2) -> int:
+	return int(_zone_info(p).x)
 
 func _ground_tex(z: int) -> Texture2D:
 	return _wtex(["g_grass", "g_rock", "g_snow", "g_ash"][clampi(z, 0, 3)])
 
-const DUN := Rect2(6100.0, 40.0, 1400.0, 420.0)
+const DUN: Rect2 = WD.DUNGEON
 
 ## подземелье «Забытая Обитель»: каменный пол и кирпичные стены вокруг закрытой комнаты
 func _draw_dungeon(lo: Vector2, hi: Vector2) -> void:
@@ -2288,26 +2291,40 @@ func _draw_ground(lo: Vector2, hi: Vector2) -> void:
 		for tx in range(tx0, tx1 + 1):
 			var x := tx * T
 			var y := ty * T
-			var zl := _zone_w(x)
-			var zr := _zone_w(x + T - 1.0)
-			var tex := _ground_tex(int(zl.x))
+			var zi := _zone_info(Vector2(x + T * 0.5, y + T * 0.5))
+			var tex := _ground_tex(int(zi.x))
 			if tex == null:
 				draw_rect(Rect2(x, y, T, T), Color("1c2a22"))
 				continue
-			if int(zl.x) == int(zr.x) and zl.y == 0.0 and zr.y == 0.0:
+			if zi.z > T * 0.75 + BLEND:
 				draw_texture_rect(tex, Rect2(x, y, T, T), false)
 				continue
 			var st := 64.0
-			var sx := 0.0
-			while sx < T:
-				var cx := x + sx + st * 0.5
-				var zc := _zone_w(cx)
-				var ta := _ground_tex(int(zc.x))
-				draw_texture_rect_region(ta, Rect2(x + sx, y, st, T), Rect2(sx, 0, st, T))
-				if zc.y > 0.0:
-					var tb := _ground_tex(int(zc.x) + 1)
-					draw_texture_rect_region(tb, Rect2(x + sx, y, st, T), Rect2(sx, 0, st, T), Color(1, 1, 1, zc.y))
-				sx += st
+			var sy := 0.0
+			while sy < T:
+				var sx := 0.0
+				while sx < T:
+					var c := _zone_info(Vector2(x + sx + st * 0.5, y + sy + st * 0.5))
+					draw_texture_rect_region(_ground_tex(int(c.x)), Rect2(x + sx, y + sy, st, st), Rect2(sx, sy, st, st))
+					var t := 0.5 * (1.0 - c.z / BLEND)
+					if t > 0.02 and int(c.y) != int(c.x):
+						draw_texture_rect_region(_ground_tex(int(c.y)), Rect2(x + sx, y + sy, st, st), Rect2(sx, sy, st, st), Color(1, 1, 1, minf(t, 0.5)))
+					sx += st
+				sy += st
+
+## дороги между городами: тёмная кайма и светлая тропа посередине
+func _draw_roads(lo: Vector2, hi: Vector2) -> void:
+	for pts in WD.ROADS:
+		var mn := Vector2(1.0e9, 1.0e9)
+		var mx := Vector2(-1.0e9, -1.0e9)
+		for q in pts:
+			mn = mn.min(q)
+			mx = mx.max(q)
+		if mx.x < lo.x - 100.0 or mn.x > hi.x + 100.0 or mx.y < lo.y - 100.0 or mn.y > hi.y + 100.0:
+			continue
+		draw_polyline(pts, Color(0.2, 0.15, 0.1, 0.42), 104.0, true)
+		draw_polyline(pts, Color(0.55, 0.45, 0.31, 0.5), 76.0, true)
+		draw_polyline(pts, Color(0.66, 0.56, 0.4, 0.28), 36.0, true)
 
 ## Новые картинки сделаны вдвое крупнее прежних (чётче на экранах телефонов), поэтому их рисуем с поправкой
 func _dk(nm: String) -> float:
@@ -2330,9 +2347,7 @@ func _collect_decor(list: Array, lo: Vector2, hi: Vector2) -> void:
 			var p := Vector2(cx * cs + float((h >> 8) & 0x7F) / 127.0 * cs, cy * cs + float((h >> 16) & 0x7F) / 127.0 * cs)
 			if p.x < 0 or p.y < 0 or p.x > WORLD_W or p.y > WORLD_H or _near_town(p, VILLAGE_R + 90.0):
 				continue
-			var z := int(_zone_w(p.x).x)
-			if _zone_w(p.x).y > 0.5:
-				z += 1
+			var z := _zone_at(p)
 			var pick := (h >> 24) & 7
 			var nm := ""
 			match z:
@@ -3366,7 +3381,7 @@ func show_tp() -> void:
 	for d in npc_data.get("dests", []):
 		var tid := int(d.id)
 		var title := "%s — %s" % [str(d.name), "бесплатно" if int(d.get("price", price)) == 0 else "%d адены" % int(d.get("price", price))]
-		var sub := "Нужен уровень %d" % int(d.lvl)
+		var sub := ("Место охоты, ур. %s. Нужен уровень %d" % [str(d.get("lv", "")), int(d.lvl)]) if int(d.get("spot", 0)) == 1 else "Селение, ур. %s. Нужен уровень %d" % [str(d.get("lv", "")), int(d.lvl)]
 		_row(list, title, sub, "Телепорт", func():
 			var w := NetS.W()
 			w.put_32(nid)
@@ -3408,15 +3423,47 @@ func show_quest() -> void:
 			net.send_frame(0x24, w.data_array), C_GOLD if st == 2 else C_TEXT)
 	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
 
+const ZONE_COL := [Color(0.19, 0.31, 0.17), Color(0.33, 0.30, 0.25), Color(0.66, 0.72, 0.78), Color(0.29, 0.19, 0.18)]
+
 func _map_draw(c: Control, big: bool) -> void:
 	var sz := c.size
 	if sz.x < 10.0:
 		return
 	var f := minf(sz.x / WORLD_W, sz.y / WORLD_H)
 	var off := Vector2((sz.x - WORLD_W * f) * 0.5, (sz.y - WORLD_H * f) * 0.5)
-	c.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.05, 0.07, 0.1, 0.82))
-	c.draw_rect(Rect2(off, Vector2(WORLD_W, WORLD_H) * f), Color(0.11, 0.16, 0.13, 0.95))
+	if not big and ents.has(me_id):
+		# малая карта: окно вокруг героя, 12 000 шагов в ширину
+		f = sz.x / 12000.0
+		off = sz * 0.5 - Vector2(ents[me_id].x, ents[me_id].y) * f
+	c.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.05, 0.07, 0.1, 0.9))
+	var cell := 1800.0 if big else 1200.0
+	var cx0 := 0
+	var cx1 := int(WORLD_W / cell)
+	var cy0 := 0
+	var cy1 := int(WORLD_H / cell)
+	if not big:
+		cx0 = maxi(0, int(floorf(-off.x / f / cell)))
+		cx1 = mini(cx1, int(ceilf((sz.x - off.x) / f / cell)))
+		cy0 = maxi(0, int(floorf(-off.y / f / cell)))
+		cy1 = mini(cy1, int(ceilf((sz.y - off.y) / f / cell)))
+	for gy in range(cy0, cy1 + 1):
+		for gx in range(cx0, cx1 + 1):
+			var wp := Vector2(gx * cell, gy * cell)
+			if wp.x >= WORLD_W or wp.y >= WORLD_H:
+				continue
+			var zc: Color = ZONE_COL[_zone_at(wp + Vector2(cell, cell) * 0.5)]
+			c.draw_rect(Rect2(off + wp * f, Vector2(minf(cell, WORLD_W - wp.x), minf(cell, WORLD_H - wp.y)) * f + Vector2(0.6, 0.6)), Color(zc, 0.95))
 	c.draw_rect(Rect2(off, Vector2(WORLD_W, WORLD_H) * f), Color(0.55, 0.45, 0.25, 0.7), false, 1.0)
+	for pts in WD.ROADS:
+		var pl := PackedVector2Array()
+		for q in pts:
+			pl.append(off + (q as Vector2) * f)
+		c.draw_polyline(pl, Color(0.85, 0.75, 0.5, 0.75), 1.5 if big else 2.0)
+	for sp in WD.SPOTS:
+		var spp: Vector2 = off + (sp.p as Vector2) * f
+		c.draw_circle(spp, 4.0 if big else 3.0, Color(0.95, 0.45, 0.35))
+		if big:
+			c.draw_string(ThemeDB.fallback_font, spp + Vector2(-60, 14), str(sp.name), HORIZONTAL_ALIGNMENT_CENTER, 120, 10, Color(1, 0.7, 0.6))
 	var font := ThemeDB.fallback_font
 	for t in TOWNS:
 		var p: Vector2 = off + (t.p as Vector2) * f
@@ -3504,7 +3551,7 @@ func show_world_map() -> void:
 	open_kind = "map"
 	var vb: VBoxContainer = main.modal("Карта мира")
 	var mc := Control.new()
-	mc.custom_minimum_size = Vector2(0, 210 if main.portrait else 230)
+	mc.custom_minimum_size = Vector2(0, 330 if main.portrait else 260)
 	mc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mc.draw.connect(func(): _map_draw(mc, true))
 	vb.add_child(mc)
@@ -3519,21 +3566,26 @@ func show_world_map() -> void:
 	var list := _list_box(vb, 250 if main.portrait else 190)
 	var fair: Array = []
 	var other: Array = []
-	for a in MOB_AREAS:
+	var mep := Vector2(float(ents[me_id].x), float(ents[me_id].y)) if ents.has(me_id) else Vector2.ZERO
+	var areas: Array = MOB_AREAS.duplicate()
+	areas.sort_custom(func(p: Array, q: Array) -> bool:
+		return mep.distance_squared_to(Vector2(float(p[3]), float(p[4]))) < mep.distance_squared_to(Vector2(float(q[3]), float(q[4]))))
+	for a in areas:
 		var d := int(a[2]) - my_l
 		if d >= -5 and d <= 3:
-			fair.append(a)
-		else:
+			if fair.size() < 14:
+				fair.append(a)
+		elif other.size() < 8:
 			other.append(a)
 	if map_pin.x >= 0.0:
 		_row(list, "Метка: " + map_pin_name, "Идите по пунктирной линии. Метка пропадёт, когда дойдёте.", "Убрать", func():
 			map_pin = Vector2(-1, -1)
 			show_world_map(), C_GOLD)
 	if not fair.is_empty():
-		list.add_child(main.mk_label("Подходят вам сейчас", 15, C_GOLD, false))
+		list.add_child(main.mk_label("Подходят вам сейчас (ближайшие)", 15, C_GOLD, false))
 	for grp in [fair, other]:
 		if grp == other and not other.is_empty():
-			list.add_child(main.mk_label("Остальные", 15, C_DIM, false))
+			list.add_child(main.mk_label("Остальные рядом", 15, C_DIM, false))
 		for a in grp:
 			var d2 := int(a[2]) - my_l
 			var nm := str(a[1])

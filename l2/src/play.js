@@ -155,7 +155,7 @@ module.exports = function install(World) {
       } else if (n.npc.kind === 'buff') {
         this.buffOpen(sess, n);
       } else if (n.npc.kind === 'tp') {
-        sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'tp', price: X.TP_PRICE, dests: this.tpDests(e.char, n.npc.town).map(t => ({ id: t.id, name: t.name, lvl: t.lvl, price: this.tpPrice(n.npc.town, t) })) }));
+        sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'tp', price: X.TP_PRICE, dests: this.tpDests(e.char, n.npc.town).map(t => ({ id: t.id, name: t.name, lvl: t.lvl, lv: t.lv, spot: t.spot ? 1 : 0, price: this.tpPrice(n.npc.town, t, e.level) })) }));
       } else sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'quest', quests: this.questOffers(e.char, e.level, X.giverOf(n.npc)) }));
     },
     chooseProf(sess, npcId, profId) {
@@ -184,17 +184,32 @@ module.exports = function install(World) {
       }
     },
     /** куда можно переправиться из города: общие города и свой стартовый (чужие стартовые закрыты) */
-    tpDests(c, here) { return X.TOWNS.filter(t => t.id !== here && (!t.closed || t.start === c.race)); },
-    /** из стартового города в Деревню Рассвета путь бесплатный, чтобы новичок мог выйти к остальному миру */
-    tpPrice(here, to) { const h = X.TOWNS.find(t => t.id === here); return h && h.closed && to.id === 1 ? 0 : X.TP_PRICE; },
+    /** куда можно перенестись из города: все открытые города и места охоты не дальше 24 000 шагов */
+    tpDests(c, here) {
+      const h = X.TOWNS.find(t => t.id === here);
+      const towns = X.TOWNS.filter(t => t.id !== here && (!t.closed || t.start === c.race));
+      const spots = X.SPOTS.filter(sp => !h || Math.hypot(sp.x - h.x, sp.y - h.y) <= 24000).map(sp => Object.assign({ spot: 1 }, sp));
+      const d = t => (h ? Math.hypot(t.x - h.x, t.y - h.y) : 0);
+      return towns.sort((a, b) => d(a) - d(b)).concat(spots.sort((a, b) => d(a) - d(b)));
+    },
+    /** цена зависит от расстояния и уровня (новичкам дешевле); из стартового города ближайший общий город — бесплатно */
+    tpPrice(here, to, level) {
+      const h = X.TOWNS.find(t => t.id === here); if (!h) return X.TP_PRICE;
+      if (h.closed && !to.spot) {
+        const open = X.TOWNS.filter(t => !t.closed).sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0];
+        if (open && open.id === to.id) return 0;
+      }
+      const k = Math.min(1, 0.35 + (level || 80) / 50);
+      return Math.max(50, Math.round((80 + Math.hypot(to.x - h.x, to.y - h.y) / 22) * k / 10) * 10);
+    },
     teleport(sess, npcId, townId) {
       const e = sess.ent; if (!e || e.dead) return;
       const n = this.nearNpc(sess, npcId, 'tp'); if (!n) return;
       const c = e.char, t = this.tpDests(c, n.npc.town).find(x => x.id === townId); if (!t) return;
       if (e.level < t.lvl) return this.sysmsg(sess, 'Для этого селения нужен уровень ' + t.lvl + '.');
-      const price = this.tpPrice(n.npc.town, t); if (c.adena < price) return this.sysmsg(sess, 'Телепорт стоит ' + price + ' адены.');
+      const price = this.tpPrice(n.npc.town, t, e.level); if (c.adena < price) return this.sysmsg(sess, 'Телепорт стоит ' + price + ' адены.');
       c.adena -= price;
-      this.teleportTo(e, t.x + (Math.random() * 60 - 30), t.y + 110 + Math.random() * 30);
+      this.teleportTo(e, t.x + (Math.random() * 60 - 30), t.y + (t.spot ? 60 : 110) + Math.random() * 30);
       this.sendInv(sess); this.sysmsg(sess, 'Вы перенеслись: ' + t.name + '.'); store.save();
     },
     /** мгновенный перенос игрока в точку: сбрасывает цель и обновляет окружение у него и у соседей */

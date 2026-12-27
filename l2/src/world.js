@@ -33,6 +33,8 @@ class World {
   }
   makePlayer(sess, c) {
     this.initChar(c);
+    // карта стала единым материком (версия 2): герои со старыми координатами возвращаются в стартовый город своей расы
+    if (c.wv !== 2) { c.wv = 2; const st0 = X.startTown(c.race || 0); c.x = st0.x + (Math.random() * 100 - 50); c.y = st0.y + 120; }
     const st = D.statsOf(c.race, c.cls, c.level);
     return { id: nextId++, type: 0, tpl: c.race * 10 + c.cls, name: c.name, level: c.level, x: c.x, y: c.y, hx: 0, maxHp: st.maxHp, hp: Math.min(c.hp || st.maxHp, st.maxHp),
       maxMp: st.maxMp, mp: Math.min(c.mp || st.maxMp, st.maxMp), speed: st.speed, st, dead: false, dx: c.x, dy: c.y, moving: false, target: 0, atkAt: 0, auto: false, combatUntil: 0, char: c, sess, exp: c.exp, sp: c.sp || 0, cds: {}, buffUntil: 0, buffMul: 1, queued: null };

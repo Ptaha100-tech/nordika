@@ -123,9 +123,10 @@ func _process(delta: float) -> void:
 		enabled = q >= 1
 		_sync_visible()
 	var c: Vector2 = world.cam.get_screen_center_position() if world.cam != null else Vector2.ZERO
-	var zw: Vector2 = world._zone_w(c.x)
-	var z0 := clampi(int(zw.x), 0, 3)
-	var z1 := clampi(z0 + 1, 0, 3)
+	var zi: Vector3 = world._zone_info(c)
+	var z0 := clampi(int(zi.x), 0, 3)
+	var z1 := clampi(int(zi.y), 0, 3)
+	var zw := Vector2(z0, clampf(0.5 * (1.0 - zi.z / 520.0), 0.0, 0.5))
 	var ph := fmod(Time.get_unix_time_from_system(), CYCLE) / CYCLE
 	var dt := _day_tint(ph) if daynight else Color(1, 1, 1)
 	night = clampf(1.0 - (dt.r + dt.g + dt.b) / 3.0 * 1.25, 0.0, 1.0) if daynight else 0.0
@@ -136,7 +137,7 @@ func _process(delta: float) -> void:
 	labels.queue_redraw()
 	if not enabled:
 		return
-	var zone := z0 + (1 if zw.y > 0.5 else 0)
+	var zone := z0
 	if zone != ptype:
 		ptype = zone
 		_reset_particles(c)

@@ -12,7 +12,7 @@ function mk(name, x, y, lvl) {
   const e = { id: id++, type: 0, name, level: lvl, exp: 0, sp: 0, dead: false, char, sess, hp: 100, maxHp: 100, mp: 1, x, y, party: null, hx: 0 };
   sess.ent = e; w.players.set(e.id, sess); w.ents.set(e.id, e); return e;
 }
-const A = mk('A', 6000, 6000, 30), B = mk('B', 6050, 6000, 30), T = mk('T', 2000, 2000, 30), T2 = mk('T2', 2020, 2000, 30), L = mk('L', 6050, 6050, 5);
+const A = mk('A', 6000, 6000, 30), B = mk('B', 6050, 6000, 30), T = mk('T', require('../src/content').TOWNS[0].x, require('../src/content').TOWNS[0].y, 30), T2 = mk('T2', require('../src/content').TOWNS[0].x + 20, require('../src/content').TOWNS[0].y, 30), L = mk('L', 6050, 6050, 5);
 ok(!w.pvpOk(A, B), 'без кнопки бить нельзя');
 w.pvpToggle(A.sess, 1); ok(A.pvp && w.pvpOk(A, B) && !w.pvpOk(B, A), 'с кнопкой можно бить, обратное — нет');
 T.pvp = true; ok(!w.pvpOk(T, T2), 'в городе нельзя даже с кнопкой');

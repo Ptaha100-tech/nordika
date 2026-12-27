@@ -2,6 +2,7 @@
 /* Сквозная проверка: запускает сервер и проходит весь путь клиента: регистрация, вход, персонаж, мир, бой, чат, WebSocket. */
 const { spawn } = require('child_process'), net = require('net'), http = require('http'), crypto = require('crypto'), fs = require('fs'), os = require('os'), path = require('path');
 const { Writer, Reader, Framer, C, S } = require('../src/proto');
+const X = require('../src/content');
 const WSL = require('../src/ws');
 
 const HP = 38080, GP = 37777, data = fs.mkdtempSync(path.join(os.tmpdir(), 'l2e2e-')), upd = path.join(data, 'upd');
@@ -107,7 +108,7 @@ const login_ = login;
   ok(a.json[S.INV].items.find(i => i.t === 1).e === 0, 'оружие снимается');
   a.send(new Writer(C.USE_ITEM).i32(swd.u).done()); await sleep(200); ok(a.json[S.INV].items.find(i => i.t === 1).e === 1, 'оружие надевается');
   /* бой: идём к ближайшему волку и убиваем */
-  const wolf = [...a.ents.values()].filter(e => e.type === 1 && e.tpl === 1).sort((p, q) => Math.hypot(p.x - 2000, p.y - 2000) - Math.hypot(q.x - 2000, q.y - 2000))[0];
+  const wolf = [...a.ents.values()].filter(e => e.type === 1 && e.tpl === 1).sort((p, q) => Math.hypot(p.x - X.TOWNS[0].x, p.y - X.TOWNS[0].y) - Math.hypot(q.x - X.TOWNS[0].x, q.y - X.TOWNS[0].y))[0];
   ok(!!wolf, 'волк найден');
   a.send(new Writer(C.MOVE).f32(wolf.x).f32(wolf.y).done());
   a.send(new Writer(C.ATTACK).i32(wolf.id).done());
@@ -116,7 +117,7 @@ const login_ = login;
   await sleep(300);
   const inv1 = a.json[S.INV]; ok(inv1.adena >= 6 && inv1.items.some(i => i.t === 200), 'добыча с волка: ' + inv1.adena + ' адены, шкура');
   ok(a.json[S.QUESTS].list[0].n === 1, 'прогресс задания учтён');
-  a.send(new Writer(C.MOVE).f32(2030).f32(1990).done()); await sleep(16000);
+  a.send(new Writer(C.MOVE).f32(X.TOWNS[0].x + 30).f32(X.TOWNS[0].y - 10).done()); await sleep(16000);
   const skin = inv1.items.find(i => i.t === 200); a.send(new Writer(C.SELL).i32(skin.u).i32(skin.n).done()); await sleep(250);
   ok(a.json[S.INV].adena > inv1.adena && !a.json[S.INV].items.some(i => i.t === 200), 'шкура продана торговцу');
   const mst = npcs.find(e => e.name.includes('Горвин'));
@@ -125,7 +126,7 @@ const login_ = login;
   const tp = [...a.ents.values()].find(e => e.name.includes('Проводник'));
   a.send(new Writer(C.MOVE).f32(tp.x + 20).f32(tp.y - 20).done()); await sleep(3500);
   a.send(new Writer(C.NPC).i32(tp.id).done()); await sleep(250); ok(a.json[S.NPC].kind === 'tp' && a.json[S.NPC].dests[0].id === 2, 'проводник предлагает Грозовой Перевал');
-  a.clear(); a.send(new Writer(C.TELEPORT).i32(tp.id).i32(2).done()); await sleep(250); ok(/нужен уровень 15/.test(a.sys || ''), 'до 15 уровня в Перевал не пускают');
+  a.clear(); a.send(new Writer(C.TELEPORT).i32(tp.id).i32(2).done()); await sleep(250); ok(/нужен уровень 12/.test(a.sys || ''), 'до 15 уровня в Перевал не пускают');
   a.send(new Writer(C.MOVE).f32(shop.x + 20).f32(shop.y + 20).done()); await sleep(3500);   // обратно к торговцу
   const pot0 = (a.json[S.INV].items.find(i => i.t === 100) || { n: 0 }).n;
   const ad0 = a.json[S.INV].adena;

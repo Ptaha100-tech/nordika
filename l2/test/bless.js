@@ -11,11 +11,11 @@ function mk(name, x, y, lvl) {
   const char = { id: id, name, race: 0, cls: 0, adena: 0, items: [], nextUid: 1, level: lvl, quests: {}, hp: 1, mp: 1, exp: 0, sp: 0 };
   const e = w.makePlayer(sess, char); e.id = 1000 + id++; sess.ent = e; e.x = x; e.y = y; e.level = lvl; w.players.set(e.id, sess); w.ents.set(e.id, e); w.recalc(e); e.hp = e.maxHp; e.mp = e.maxMp; return e;
 }
-const A = mk('A', 7300, 250, 60), B = mk('B', 7320, 260, 60), C = mk('C', 7340, 240, 60);
+const A = mk('A', X.DUNGEON.x1 + 1300, 250, 60), B = mk('B', X.DUNGEON.x1 + 1320, 260, 60), C = mk('C', X.DUNGEON.x1 + 1340, 240, 60);
 const priest = [...w.ents.values()].find(n => n.type === 2 && n.npc.tpl === 21);
 const gateOut = [...w.ents.values()].find(n => n.type === 2 && n.npc.kind === 'gate' && !n.npc.dun), gateIn = [...w.ents.values()].find(n => n.type === 2 && n.npc.kind === 'gate' && n.npc.dun);
 ok(priest && gateOut && gateIn, 'в городе жрица и хранитель врат, в подземелье врата выхода');
-ok(X.inDungeon({ x: 7000, y: 250 }) && !X.inDungeon({ x: 8000, y: 2000 }) && !D.inSafe({ x: 7000, y: 250 }), 'подземелье — отдельная комната вне городов');
+ok(X.inDungeon({ x: X.DUNGEON.x1 + 1000, y: 250 }) && !X.inDungeon(X.DUNGEON.exit) && !D.inSafe({ x: X.DUNGEON.x1 + 1000, y: 250 }), 'подземелье — отдельная комната вне городов');
 const boss = [...w.ents.values()].find(m => m.type === 1 && m.tpl === 29), kn = [...w.ents.values()].filter(m => m.type === 1 && X.inDungeon(m)).length;
 ok(boss && boss.boss && X.inDungeon(boss) && kn >= 19, 'Хранитель и ' + (kn - 1) + ' его стражей внутри');
 // цепочка
@@ -54,8 +54,8 @@ w.gateAction(E.sess, gateOut.id, 1); ok(!X.inDungeon(E), 'ниже 40 уровн
 E.level = 40; w.gateAction(E.sess, gateOut.id, 1); ok(X.inDungeon(E), 'с 40 уровня вход в подземелье работает');
 E.inside = true; w.gateAction(E.sess, gateIn.id, 2); ok(!X.inDungeon(E) && D.inSafe(E), 'выход возвращает в Ледяную Гавань');
 // стены
-const F = mk('F', 6200, 250, 50); F.speed = 100; F.dx = 5000; F.dy = 250; F.moving = true; for (let i = 0; i < 40; i++) w.step(0.1);
-ok(X.inDungeon(F) && F.x < 7500, 'за стены подземелья выйти нельзя');
+const F = mk('F', X.DUNGEON.x1 + 200, 250, 50); F.speed = 100; F.dx = X.DUNGEON.x1 - 1000; F.dy = 250; F.moving = true; for (let i = 0; i < 40; i++) w.step(0.1);
+ok(X.inDungeon(F) && F.x > X.DUNGEON.x1, 'за стены подземелья выйти нельзя');
 const G = mk('G', 6050, 250, 50); G.speed = 100; G.dx = 7000; G.dy = 250; G.moving = true; for (let i = 0; i < 40; i++) w.step(0.1);
 ok(!X.inDungeon(G), 'и войти снаружи без врат нельзя');
 console.log(fails ? '\nПровалено: ' + fails : '\nВсе проверки пройдены'); process.exit(fails ? 1 : 0);

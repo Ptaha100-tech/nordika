@@ -53,48 +53,54 @@ const MOBS = [
   { id: 28, name: 'Ледяной Колосс', level: 50, aggro: 480, spd: 114, boss: 1, hpMul: 17, atkMul: 1.8, expMul: 10 }
 ];
 const TOWNS = require('./content').TOWNS;
-// карта: север — общие города и подземелье, юг — стартовые города рас
-const WORLD = { w: 12500, h: 8400, spawn: { x: 2000, y: 2000 }, safeR: require('./content').TOWN_R, towns: TOWNS };
+// карта: один большой материк (см. content.js): города, дороги, места охоты, подземелье в северо-восточном «кармане»
+const C0 = require('./content');
+const WORLD = { w: C0.WORLD_W, h: C0.WORLD_H, spawn: { x: TOWNS[0].x, y: TOWNS[0].y }, safeR: C0.TOWN_R, towns: TOWNS };
 const inSafe = p => TOWNS.some(t => Math.hypot(p.x - t.x, p.y - t.y) < t.r);
 const nearestTown = p => TOWNS.reduce((a, t) => (Math.hypot(p.x - t.x, p.y - t.y) < Math.hypot(p.x - a.x, p.y - a.y) ? t : a), TOWNS[0]);
 const SPAWNS = [];
 (function () {
   let s = 12345; const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
-  const C = require('./content'), DG = C.DUNGEON;
-  const SH = C.TOWN_R - 220;   // кольца монстров сдвинуты наружу: город стал больше
-  const bad = (x, y) => x < 40 || y < 40 || x > WORLD.w - 40 || y > WORLD.h - 40
+  const C = C0, DG = C.DUNGEON;
+  const bad = (x, y) => x < 60 || y < 60 || x > WORLD.w - 60 || y > WORLD.h - 60
     || (x > DG.x1 - 150 && x < DG.x2 + 150 && y < DG.y2 + 150)
+    || TOWNS.some(t => Math.hypot(x - t.x, y - t.y) < t.r + 260)
     || C.CASTLES.some(c => Math.hypot(x - c.x, y - c.y) < c.r + 220);
-  /** кольцами вокруг города: [монстр, радиус от, радиус до, сколько]; ok(x, y, угол) отсекает лишнее */
-  const area = (cx, cy, rings, ok) => {
-    for (const [mob, r0, r1, n] of rings) for (let made = 0, tries = 0; made < n && tries++ < n * 15;) {
-      const a = rnd() * Math.PI * 2, r = r0 + SH + rnd() * (r1 - r0);
-      const x = Math.round(cx + Math.cos(a) * r), y = Math.round(cy + Math.sin(a) * r);
-      if (bad(x, y) || (ok && !ok(x, y, a))) continue;
-      SPAWNS.push({ mob, x, y }); made++;
+  const put = (mob, x, y, g) => { x = Math.round(x); y = Math.round(y); if (bad(x, y)) return false; SPAWNS.push(g ? { mob, x, y, g } : { mob, x, y }); return true; };
+  /** кольца вокруг центра: уровень растёт с удалением от города, тип зверя берётся по уровню */
+  const ringsAround = (cx, cy, lo, hi, n, rMin, rMax, g, mobs) => {
+    const types = mobs || (() => { const l = []; for (const m of C.MOB_LVLS) if (m[1] >= lo - 3 && m[1] <= hi + 1) l.push(m[0]); return l.length ? l : [C.mobAt(lo)[0]]; })();
+    for (let i = 0, tries = 0; i < n && tries++ < n * 20;) {
+      const k = rnd(), r = rMin + k * (rMax - rMin), a = rnd() * Math.PI * 2;
+      const mob = types[Math.min(types.length - 1, Math.floor(k * types.length))];
+      if (put(mob, cx + Math.cos(a) * r, cy + Math.sin(a) * r, g)) i++;
     }
   };
-  const T = id => TOWNS.find(t => t.id === id);
-  // первая область: кольца вокруг Деревни Рассвета
-  area(T(1).x, T(1).y, [[1, 450, 900, 15], [2, 800, 1200, 15], [3, 1100, 1500, 13], [4, 1400, 1750, 11], [5, 1700, 1950, 9]]);
-  // вторая область: вокруг Грозового Перевала, без западного сектора (там граница с первой областью)
-  area(T(2).x, T(2).y, [[6, 380, 700, 12], [7, 650, 900, 12], [8, 850, 1050, 10], [9, 950, 1150, 8], [10, 1000, 1250, 8]], (x, y, a) => Math.cos(a) > -0.37 && x < 6300);
-  // третья область: вокруг Ледяной Гавани
-  area(T(3).x, T(3).y, [[11, 380, 700, 12], [12, 650, 900, 12], [13, 850, 1050, 10], [14, 950, 1150, 8], [15, 1000, 1250, 8], [16, 1150, 1400, 6]], x => x < 9490);
-  // четвёртая область: вокруг Пепельного Предела
-  area(T(4).x, T(4).y, [[17, 380, 700, 12], [18, 650, 900, 12], [19, 850, 1050, 10], [20, 950, 1150, 8], [21, 1000, 1250, 8], [22, 1150, 1400, 6]], x => x > 9600);
-  // у каждого стартового города рас свои земли для первых уровней: те же звери, что у Деревни Рассвета
-  for (const id of [5, 6, 7, 8]) area(T(id).x, T(id).y, [[1, 450, 850, 14], [2, 800, 1150, 14], [3, 1050, 1450, 12], [4, 1350, 1700, 10], [5, 1600, 1900, 8]]);
+  for (const t of TOWNS) {
+    const [lo, hi] = t.band, start = t.start !== undefined;
+    // у стартовых городов первые пять видов зверей (кольцами), у остальных — звери по уровню города
+    ringsAround(t.x, t.y, lo, hi, start ? 70 : 90, 620, start ? 2900 : 3100, 't' + t.id, start ? [1, 2, 3, 4, 5] : null);
+  }
+  for (const sp of C0.SPOTS) {
+    ringsAround(sp.x, sp.y, sp.band[0], sp.band[1], 40, 120, 900, 's' + sp.id);
+    if (sp.boss) SPAWNS.push({ mob: sp.boss, x: sp.x, y: sp.y - 40, g: 's' + sp.id });
+  }
+  // вдоль дорог: звери идут от уровня одного города к уровню другого
+  const T = id => TOWNS.find(t => t.id === id), mid = t => (t.band[0] + t.band[1]) / 2;
+  for (const [a, b] of C0.ROADS) {
+    const A = T(a), B = T(b), len = Math.hypot(B.x - A.x, B.y - A.y);
+    for (let d = 1800; d < len - 1800; d += 430) {
+      const f = d / len, L = mid(A) * (1 - f) + mid(B) * f, q = C0.roadPoint(a, b, f), j = (rnd() - 0.5) * 520, k = (rnd() - 0.5) * 520;
+      put(C.mobAt(L)[0], q.x + j, q.y + k);
+    }
+  }
 })();
-// места рейд-боссов: далеко от городов, у границы своей области
-SPAWNS.push({ mob: 23, x: 600, y: 2700 }, { mob: 27, x: 5400, y: 650 }, { mob: 24, x: 5700, y: 3200 },
-  { mob: 28, x: 7300, y: 3250 }, { mob: 25, x: 8800, y: 900 }, { mob: 26, x: 11800, y: 3050 });
 // подземелье: рыцари и палачи по залам, Хранитель в дальнем конце
 (function () {
-  const Dn = require('./content').DUNGEON;
-  for (let i = 0; i < 10; i++) SPAWNS.push({ mob: 12, x: 6620 + (i % 5) * 65, y: 90 + Math.floor(i / 5) * 170 + (i % 2) * 60 });
-  for (let i = 0; i < 8; i++) SPAWNS.push({ mob: 14, x: 6900 + (i % 4) * 60, y: 100 + Math.floor(i / 4) * 200 + (i % 2) * 40 });
-  SPAWNS.push({ mob: 29, x: 7400, y: 250 });
+  const Dn = C0.DUNGEON;
+  for (let i = 0; i < 10; i++) SPAWNS.push({ mob: 12, x: Dn.x1 + 520 + (i % 5) * 65, y: 90 + Math.floor(i / 5) * 170 + (i % 2) * 60 });
+  for (let i = 0; i < 8; i++) SPAWNS.push({ mob: 14, x: Dn.x1 + 800 + (i % 4) * 60, y: 100 + Math.floor(i / 4) * 200 + (i % 2) * 40 });
+  SPAWNS.push({ mob: 29, x: Dn.x1 + 1300, y: 250 });
 })();
 module.exports = { RACES, CLASSES, MOBS, WORLD, SPAWNS, MAX_LEVEL, expFor, statsOf, inSafe, nearestTown };
 const B = require('./balance');
