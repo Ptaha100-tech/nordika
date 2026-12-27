@@ -13,7 +13,7 @@ function mk(name, x, y, lvl) {
 }
 const A = mk('A', X.DUNGEON.x1 + 1300, 250, 60), B = mk('B', X.DUNGEON.x1 + 1320, 260, 60), C = mk('C', X.DUNGEON.x1 + 1340, 240, 60);
 const priest = [...w.ents.values()].find(n => n.type === 2 && n.npc.tpl === 21);
-const gateOut = [...w.ents.values()].find(n => n.type === 2 && n.npc.kind === 'gate' && !n.npc.dun), gateIn = [...w.ents.values()].find(n => n.type === 2 && n.npc.kind === 'gate' && n.npc.dun);
+const gateOut = [...w.ents.values()].find(n => n.type === 2 && n.npc.kind === 'gate' && n.npc.dg === 4 && !n.npc.dun), gateIn = [...w.ents.values()].find(n => n.type === 2 && n.npc.kind === 'gate' && n.npc.dg === 4 && n.npc.dun);
 ok(priest && gateOut && gateIn, 'в городе жрица и хранитель врат, в подземелье врата выхода');
 ok(X.inDungeon({ x: X.DUNGEON.x1 + 1000, y: 250 }) && !X.inDungeon(X.DUNGEON.exit) && !D.inSafe({ x: X.DUNGEON.x1 + 1000, y: 250 }), 'подземелье — отдельная комната вне городов');
 const boss = [...w.ents.values()].find(m => m.type === 1 && m.tpl === 29), kn = [...w.ents.values()].filter(m => m.type === 1 && X.inDungeon(m)).length;

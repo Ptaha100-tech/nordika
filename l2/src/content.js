@@ -304,9 +304,24 @@ const LAYOUT = {}; for (const t of TOWNS) LAYOUT[t.id] = layoutTown(t);
 const ROLE_HOUSE = { shop: 1, quest: 3, tp: 5, buff: 6, master: 7, gate: 2, quest2: 4 };
 const doorOf = (town, role) => { const h = LAYOUT[town].inner[ROLE_HOUSE[role]]; return { x: h.x, y: h.y + 52 }; };
 const TP_PRICE = 400;
-// подземелье «Забытая Обитель»: закрытая комната на севере карты, вход и выход только через врата
-const DUNGEON = { name: 'Забытая Обитель', lvl: 40, x1: 52000, y1: 40, x2: 53400, y2: 460, enter: { x: 52115, y: 250 }, exit: { x: TOWNS.find(t => t.id === 3).x, y: TOWNS.find(t => t.id === 3).y + 115 } };
-const inDungeon = p => p.x > DUNGEON.x1 && p.x < DUNGEON.x2 && p.y > DUNGEON.y1 && p.y < DUNGEON.y2;
+// подземелья: закрытые комнаты в северной полосе карты, вход и выход только через врата. Чем дальше — тем сложнее
+const _tw = id => TOWNS.find(t => t.id === id);
+const DUN_DEFS = [
+  { id: 1, name: 'Нора Падальщиков', tier: 1, lvl: 8, town: 2, mobs: [2, 3, 4], boss: 23 },
+  { id: 2, name: 'Болотные Склепы', tier: 2, lvl: 20, town: 10, mobs: [5, 6, 7], boss: 27 },
+  { id: 3, name: 'Ледяные Чертоги', tier: 3, lvl: 30, town: 14, mobs: [10, 11, 12], boss: 24 },
+  { id: 4, name: 'Забытая Обитель', tier: 4, lvl: 40, town: 3, mobs: [12, 14], boss: 29, x1: 52000 },
+  { id: 5, name: 'Каменные Рудники', tier: 5, lvl: 50, town: 12, mobs: [13, 15, 16], boss: 28 },
+  { id: 6, name: 'Выжженные Катакомбы', tier: 6, lvl: 60, town: 15, mobs: [17, 18, 19], boss: 25 },
+  { id: 7, name: 'Бездна Пепла', tier: 7, lvl: 72, town: 4, mobs: [20, 21, 22], boss: 26 }
+];
+const DUNGEONS = DUN_DEFS.map((d, i) => {
+  const x1 = d.x1 || 4000 + (i < 3 ? i : i - 1) * 8000, t = _tw(d.town);
+  return Object.assign({}, d, { x1, y1: 40, x2: x1 + 1400, y2: 460, enter: { x: x1 + 115, y: 250 }, exit: { x: t.x, y: t.y + 115 } });
+});
+const DUNGEON = DUNGEONS.find(d => d.id === 4);
+const dungeonAt = p => DUNGEONS.find(d => p.x > d.x1 && p.x < d.x2 && p.y > d.y1 && p.y < d.y2) || null;
+const inDungeon = p => !!dungeonAt(p);
 // замки: осада каждый день в указанный час (по времени сервера), претендовать могут кланы от lvl
 const CASTLES = [
   { id: 1, name: 'Замок Рассвета', x: sc(21500), y: sc(16500), r: 260, hour: 19, lvl: 20 },
@@ -321,10 +336,12 @@ const NPCS = [
   N(5, 'Старейшина Грим', 'quest', 2), N(6, 'Проводник Лидия', 'tp', 2), N(8, 'Наставница Ингрид', 'master', 2), N(18, 'Баффер Мирна', 'buff', 2),
   N(9, 'Торговец Олаф', 'shop', 3, 'shop', { stock: [105, 106, 103, 104, 70, 74, 43, 52, 62, 230, 231, 240, 241, 306, 307, 308] }),
   N(10, 'Ярл Свен', 'quest', 3), N(11, 'Проводник Бьорн', 'tp', 3), N(12, 'Наставник Эйрик', 'master', 3), N(19, 'Баффер Торвальд', 'buff', 3),
-  N(21, 'Жрица Эйлин', 'quest', 3, 'quest2'), N(22, 'Хранитель врат Орвин', 'gate', 3, 'gate', { dun: 0 }),
+  N(21, 'Жрица Эйлин', 'quest', 3, 'quest2'),
   N(13, 'Торговка Эльвира', 'shop', 4, 'shop', { stock: [78, 82, 79, 83, 54, 64, 46, 107, 108, 230, 231, 240, 241, 309, 310, 311] }),
   N(14, 'Хранитель Рагнар', 'quest', 4), N(15, 'Проводница Сигрид', 'tp', 4), N(16, 'Наставник Хельмут', 'master', 4), N(20, 'Баффер Каэль', 'buff', 4),
-  { tpl: 23, name: 'Врата выхода', kind: 'gate', x: DUNGEON.x1 + 150, y: 215, dun: 1 }
+  // врата подземелий: снаружи (в городе у дома) и изнутри (у входа)
+  ...DUNGEONS.map(d => N(d.id === 4 ? 22 : 400 + d.id, 'Хранитель врат ' + d.name, 'gate', d.town, 'gate', { dun: 0, dg: d.id })),
+  ...DUNGEONS.map(d => ({ tpl: d.id === 4 ? 23 : 410 + d.id, name: 'Врата выхода', kind: 'gate', x: d.x1 + 150, y: 215, dun: 1, dg: d.id }))
 ];
 // жители стартовых городов рас: tpl 30+, у каждого города десяток (30, 40, 50, 60); старосты выдают те же задания, что и Староста Ивар (qg)
 const RACE_NPCS = {
@@ -419,4 +436,4 @@ const ENCH = { max: 10, safe: 3, drop: 1, chance: { 4: 0.9, 5: 0.8, 6: 0.7, 7: 0
   need: lvl => 1 + Math.floor(lvl / 20) };
 const POT_CD = { hp: 8000, mp: 10000 };   // перезарядка зелий здоровья и маны (отдельно друг от друга)
 const AOE_MAX = 6;                          // сколько целей задевает умение по площади
-module.exports = { roadPoint, WORLD_W, WORLD_H, ROADS, SPOTS, REGIONS, MOB_LVLS, mobAt, SC, sc, POT_CD, AOE_MAX, ENCH, CASTLES, DUNGEON, inDungeon, SLOTS, SLOT_MAX, GRADES, BOSS_JEW, ITEMS, SELL_K, DROPS, RATE_ADENA, RATE_DROP, SKILLS, PROFS, PROF_LVL, PROF_PRICE, TOWNS, TOWN_R, LAYOUT, RACE_NPCS, giverOf, startTown, TP_PRICE, NPCS, QUESTS };
+module.exports = { roadPoint, WORLD_W, WORLD_H, ROADS, SPOTS, REGIONS, MOB_LVLS, mobAt, SC, sc, POT_CD, AOE_MAX, ENCH, CASTLES, DUNGEON, DUNGEONS, dungeonAt, inDungeon, SLOTS, SLOT_MAX, GRADES, BOSS_JEW, ITEMS, SELL_K, DROPS, RATE_ADENA, RATE_DROP, SKILLS, PROFS, PROF_LVL, PROF_PRICE, TOWNS, TOWN_R, LAYOUT, RACE_NPCS, giverOf, startTown, TP_PRICE, NPCS, QUESTS };

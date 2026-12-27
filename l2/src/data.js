@@ -63,7 +63,7 @@ const SPAWNS = [];
   let s = 12345; const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
   const C = C0, DG = C.DUNGEON;
   const bad = (x, y) => x < 60 || y < 60 || x > WORLD.w - 60 || y > WORLD.h - 60
-    || (x > DG.x1 - 150 && x < DG.x2 + 150 && y < DG.y2 + 150)
+    || (y < 620 && C.DUNGEONS.some(d => x > d.x1 - 150 && x < d.x2 + 150))
     || TOWNS.some(t => Math.hypot(x - t.x, y - t.y) < t.r + 260)
     || C.CASTLES.some(c => Math.hypot(x - c.x, y - c.y) < c.r + 220);
   const put = (mob, x, y, g) => { x = Math.round(x); y = Math.round(y); if (bad(x, y)) return false; SPAWNS.push(g ? { mob, x, y, g } : { mob, x, y }); return true; };
@@ -95,12 +95,13 @@ const SPAWNS = [];
     }
   }
 })();
-// подземелье: рыцари и палачи по залам, Хранитель в дальнем конце
+// подземелья: стража по залам, Хранитель в дальнем конце (чем выше ступень, тем больше стражей)
 (function () {
-  const Dn = C0.DUNGEON;
-  for (let i = 0; i < 10; i++) SPAWNS.push({ mob: 12, x: Dn.x1 + 520 + (i % 5) * 65, y: 90 + Math.floor(i / 5) * 170 + (i % 2) * 60 });
-  for (let i = 0; i < 8; i++) SPAWNS.push({ mob: 14, x: Dn.x1 + 800 + (i % 4) * 60, y: 100 + Math.floor(i / 4) * 200 + (i % 2) * 40 });
-  SPAWNS.push({ mob: 29, x: Dn.x1 + 1300, y: 250 });
+  for (const d of C0.DUNGEONS) {
+    const n = 8 + d.tier * 2;
+    for (let i = 0; i < n; i++) SPAWNS.push({ mob: d.mobs[i % d.mobs.length], x: d.x1 + 380 + (i % 8) * 95 + (i >> 1) * 4, y: 80 + Math.floor(i / 8) * 130 + (i % 2) * 40, g: 'd' + d.id });
+    SPAWNS.push({ mob: d.boss, x: d.x1 + 1300, y: 250, g: 'd' + d.id });
+  }
 })();
 module.exports = { RACES, CLASSES, MOBS, WORLD, SPAWNS, MAX_LEVEL, expFor, statsOf, inSafe, nearestTown };
 const B = require('./balance');

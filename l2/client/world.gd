@@ -2091,7 +2091,7 @@ func _draw_labels(ci: CanvasItem) -> void:
 			var is_tp: bool = e.tpl == 3 or e.tpl == 6 or e.tpl == 11 or e.tpl == 15
 			var is_master: bool = e.tpl == 7 or e.tpl == 8 or e.tpl == 12 or e.tpl == 16
 			var is_buff: bool = e.tpl >= 17 and e.tpl <= 20
-			var is_gate: bool = e.tpl == 22 or e.tpl == 23
+			var is_gate: bool = str(WD.NPC_KIND.get(int(e.tpl), "")) == "gate"
 			var mark := "$" if is_shop else ("»" if (is_tp or is_gate) else ("+" if is_master else ("*" if is_buff else "!")))
 			var bob := sin(Time.get_ticks_msec() / 250.0) * 3.0
 			ci.draw_string(font, p + Vector2(-20, -34 + bob), mark, HORIZONTAL_ALIGNMENT_CENTER, 40, 24, Color("ffd24a"))
@@ -2364,10 +2364,13 @@ func _zone_at(p: Vector2) -> int:
 func _ground_tex(z: int) -> Texture2D:
 	return _wtex(["g_grass", "g_rock", "g_snow", "g_ash"][clampi(z, 0, 3)])
 
-const DUN: Rect2 = WD.DUNGEON
 
 ## подземелье «Забытая Обитель»: каменный пол и кирпичные стены вокруг закрытой комнаты
 func _draw_dungeon(lo: Vector2, hi: Vector2) -> void:
+	for dr in WD.DUNGEONS:
+		_draw_one_dungeon(dr, lo, hi)
+
+func _draw_one_dungeon(DUN: Rect2, lo: Vector2, hi: Vector2) -> void:
 	var wall := DUN.grow(56.0)
 	if wall.position.x > hi.x or wall.end.x < lo.x or wall.position.y > hi.y or wall.end.y < lo.y:
 		return

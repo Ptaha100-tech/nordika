@@ -151,7 +151,7 @@ module.exports = function install(World) {
         const c = e.char, opts = X.PROFS.filter(x => x.cls === c.cls);
         sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'master', lvl: X.PROF_LVL, price: X.PROF_PRICE, cur: c.prof || 0, curName: (X.PROFS.find(x => x.id === c.prof) || {}).name || '', can: !c.prof && e.level >= X.PROF_LVL ? 1 : 0, opts: opts.map(x => ({ id: x.id, name: x.name, desc: x.desc })) }));
       } else if (n.npc.kind === 'gate') {
-        sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'gate', dun: n.npc.dun ? 1 : 0, dname: X.DUNGEON.name, lvl: X.DUNGEON.lvl }));
+        { const dg = X.DUNGEONS.find(d => d.id === n.npc.dg) || X.DUNGEON; sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'gate', dun: n.npc.dun ? 1 : 0, dname: dg.name, lvl: dg.lvl, tier: dg.tier })); }
       } else if (n.npc.kind === 'buff') {
         this.buffOpen(sess, n);
       } else if (n.npc.kind === 'tp') {
@@ -174,12 +174,19 @@ module.exports = function install(World) {
     gateAction(sess, npcId, act) {
       const e = sess.ent; if (!e || e.dead) return;
       const n = this.nearNpc(sess, npcId, 'gate'); if (!n) return;
+      const dg = X.DUNGEONS.find(d => d.id === n.npc.dg) || X.DUNGEON;
       if (act === 1 && !n.npc.dun) {
-        if (e.level < X.DUNGEON.lvl) return this.sysmsg(sess, 'В обитель пускают с ' + X.DUNGEON.lvl + ' уровня.');
-        this.teleportTo(e, X.DUNGEON.enter.x + Math.random() * 40, X.DUNGEON.enter.y + Math.random() * 40 - 20);
-        this.sysmsg(sess, 'Вы вошли в Забытую Обитель. Назад ведут врата у входа.');
+        if (e.level < dg.lvl) return this.sysmsg(sess, 'В «' + dg.name + '» пускают с ' + dg.lvl + ' уровня.');
+        // вместе с вами проходит группа: те, кто стоит рядом и подходит по уровню
+        const crew = [e];
+        if (e.party && e.party.leader === e) for (const m of e.party.members) if (m !== e && !m.dead && m.level >= dg.lvl && Math.hypot(m.x - e.x, m.y - e.y) < 700) crew.push(m);
+        for (const m of crew) {
+          this.teleportTo(m, dg.enter.x + Math.random() * 40, dg.enter.y + Math.random() * 40 - 20);
+          this.sysmsg(m.sess, 'Вы вошли в «' + dg.name + '». Назад ведут врата у входа.');
+        }
+        if (crew.length > 1) this.sysmsg(sess, 'Группа вошла вместе с вами: ' + crew.length + ' чел.');
       } else if (act === 2 && n.npc.dun) {
-        this.teleportTo(e, X.DUNGEON.exit.x + Math.random() * 60 - 30, X.DUNGEON.exit.y + Math.random() * 20);
+        this.teleportTo(e, dg.exit.x + Math.random() * 60 - 30, dg.exit.y + Math.random() * 20);
         this.sysmsg(sess, 'Вы вышли из подземелья.');
       }
     },
