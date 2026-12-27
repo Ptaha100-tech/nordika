@@ -2572,7 +2572,20 @@ func _sprite_anim(t: Texture2D, p: Vector2, size: float, face: float, e: Diction
 	var rot := 0.0
 	var off := Vector2.ZERO
 	var tint := Color.WHITE
-	if e.moving:
+	# готовые кадры движения (ходьба и удар); если их нет — прежнее «качание» картинки
+	var at: Texture2D = _atex(str(e.get("_an", "")))
+	var fr := -1
+	var sw0: float = float(e.get("swing", 0.0))
+	if at != null:
+		if sw0 > 0.0:
+			fr = 6 + clampi(int((1.0 - sw0 / 0.25) * 5.0), 0, 4)
+		elif e.moving:
+			fr = int(fmod(float(e.get("walk", 0.0)), TAU) / TAU * 6.0) % 6
+	if fr >= 0:
+		var sdir: Vector2 = e.get("swdir", Vector2(face, 0.0))
+		if sw0 > 0.0:
+			off += sdir * 4.0 * sin((1.0 - sw0 / 0.25) * PI)
+	elif e.moving:
 		var ph: float = e.get("walk", 0.0)
 		off.y = -absf(sin(ph)) * 4.5
 		rot = sin(ph) * 0.07 * face
@@ -2583,7 +2596,7 @@ func _sprite_anim(t: Texture2D, p: Vector2, size: float, face: float, e: Diction
 		sy = 1.0 + 0.018 * br
 		sx = 1.0 - 0.01 * br
 	var sw: float = float(e.get("swing", 0.0))
-	if sw > 0.0:
+	if sw > 0.0 and fr < 0:
 		var u := 1.0 - sw / 0.25
 		var k := sin(u * PI)
 		var dir: Vector2 = e.get("swdir", Vector2(face, 0.0))
@@ -2603,8 +2616,26 @@ func _sprite_anim(t: Texture2D, p: Vector2, size: float, face: float, e: Diction
 		sy *= 0.6 + 0.4 * ak
 		tint.a = ak
 	draw_set_transform(p + off, rot, Vector2(face * sx, sy))
-	draw_texture_rect(t, Rect2(Vector2(-size * 0.5, -size * 0.8), Vector2(size, size)), false, tint)
+	if fr >= 0:
+		var fw := float(at.get_width()) / 4.0
+		var fh := float(at.get_height()) / 3.0
+		draw_texture_rect_region(at, Rect2(Vector2(-size * 0.5, -size * 0.8), Vector2(size, size)), Rect2(float(fr % 4) * fw, float(fr / 4) * fh, fw, fh), tint)
+	else:
+		draw_texture_rect(t, Rect2(Vector2(-size * 0.5, -size * 0.8), Vector2(size, size)), false, tint)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _atex(nm: String) -> Texture2D:
+	if nm == "":
+		return null
+	var key := "a_" + nm
+	if tex_cache.has(key):
+		return tex_cache[key]
+	var t: Texture2D = null
+	var path := "res://art/anim/a_%s.png" % nm
+	if ResourceLoader.exists(path):
+		t = load(path)
+	tex_cache[key] = t
+	return t
 
 func _draw_npc(e: Dictionary, p: Vector2, font: Font) -> void:
 	var nkind: String = str(WD.NPC_KIND.get(int(e.tpl), "elder"))
@@ -2655,6 +2686,7 @@ func _draw_ent(e: Dictionary, p: Vector2, font: Font, q: int, my_lvl: int) -> vo
 	else:
 		body = Color("c98a4a")
 	var st: Texture2D = _tex("m_%d" % int(e.tpl)) if mob else _tex("c_%d_%d" % [int(e.tpl) / 10, int(e.tpl) % 10])
+	e["_an"] = ("m_%d" % int(e.tpl)) if mob else ("c_%d_%d" % [int(e.tpl) / 10, int(e.tpl) % 10])
 	if e.moving and absf(float(e.tx) - float(e.x)) > 1.0:
 		e["face"] = 1.0 if float(e.tx) > float(e.x) else -1.0
 	var face: float = e.get("face", 1.0)
