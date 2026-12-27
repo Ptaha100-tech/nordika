@@ -3436,7 +3436,7 @@ func _map_draw(c: Control, big: bool) -> void:
 		f = sz.x / 12000.0
 		off = sz * 0.5 - Vector2(ents[me_id].x, ents[me_id].y) * f
 	c.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.05, 0.07, 0.1, 0.9))
-	var cell := 1800.0 if big else 1200.0
+	var cell := 1200.0 if big else 600.0
 	var cx0 := 0
 	var cx1 := int(WORLD_W / cell)
 	var cy0 := 0
