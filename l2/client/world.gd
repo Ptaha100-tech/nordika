@@ -356,7 +356,18 @@ func _build_hud() -> void:
 	menu_box.visible = false
 	mini = Control.new()
 	mini.mouse_filter = Control.MOUSE_FILTER_STOP
-	mini.draw.connect(func(): _map_draw(mini, false))
+	mini.draw.connect(func():
+		_map_draw(mini, false)
+		var g := Color(0.83, 0.69, 0.35)
+		var r := Rect2(Vector2.ZERO, mini.size)
+		mini.draw_rect(r, Color(g, 0.9), false, 2.0)
+		mini.draw_rect(r.grow(-4), Color(g, 0.25), false, 1.0)
+		var t := 14.0
+		for cn in [r.position, Vector2(r.end.x, r.position.y), Vector2(r.position.x, r.end.y), r.end]:
+			var sx := 1.0 if cn.x < r.size.x * 0.5 else -1.0
+			var sy := 1.0 if cn.y < r.size.y * 0.5 else -1.0
+			mini.draw_line(cn, cn + Vector2(t * sx, 0), Color(1, 0.88, 0.5), 3.0)
+			mini.draw_line(cn, cn + Vector2(0, t * sy), Color(1, 0.88, 0.5), 3.0))
 	mini.gui_input.connect(func(ev: InputEvent):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			show_world_map())
@@ -415,12 +426,10 @@ func _build_hud() -> void:
 	joy.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	joy.draw.connect(_joy_draw)
 	root.add_child(joy)
-	btn_stop = Button.new()
-	btn_stop.text = "Стоп"
+	btn_stop = _ring_btn(_htex("hud_stop"), "Стоп", 74, 58, 50)
 	btn_stop.pressed.connect(func(): net.send_frame(0x18))
 	root.add_child(btn_stop)
-	btn_bag = Button.new()
-	btn_bag.text = "Сумка"
+	btn_bag = _ring_btn(_htex("hud_bag"), "Сумка", 74, 58, 50)
 	btn_bag.pressed.connect(show_inventory)
 	root.add_child(btn_bag)
 	buff_row = GridContainer.new()
@@ -1234,15 +1243,15 @@ func layout() -> void:
 	_put(btn_atk, 1.0, 1.0, -m - 120, -m - 120, -m, -m)
 	_put(btn_hp, 1.0, 1.0, -m - 120 - 6 - 74, -m - 74, -m - 120 - 6, -m)
 	_put(btn_mp, 1.0, 1.0, -m - 120 - 12 - 148, -m - 74, -m - 120 - 12 - 74, -m)
-	_put(btn_stop, 1.0, 1.0, -m - 120 - 6 - 74, -m - 74 - 6 - 40, -m - 120 - 6, -m - 74 - 6)
-	_put(btn_bag, 1.0, 1.0, -m - 120 - 12 - 148, -m - 74 - 6 - 40, -m - 120 - 12 - 74, -m - 74 - 6)
+	_put(btn_stop, 1.0, 1.0, -m - 120 - 6 - 74, -m - 74 - 6 - 58, -m - 120 - 6, -m - 74 - 6)
+	_put(btn_bag, 1.0, 1.0, -m - 120 - 12 - 148, -m - 74 - 6 - 58, -m - 120 - 12 - 74, -m - 74 - 6)
 	# меню: в портрете один столбец, в горизонтальном два (чтобы не налезало на умения и зелья)
 	menu_grid.columns = 1 if port else 2
 	for mbt in menu_btns:
 		(mbt as Button).custom_minimum_size = Vector2(220, 46) if port else Vector2(158, 40)
 	if port:
 		_put(menu_box, 1.0, 0.0, -258, 64, -12, 780)
-		_put(skill_row, 1.0, 1.0, -m - 8 * 84, -m - 120 - 10 - 76, -m, -m - 120 - 10)
+		_put(skill_row, 1.0, 1.0, -m - 8 * 84, -m - 120 - 18 - 76, -m, -m - 120 - 18)
 	else:
 		_put(menu_box, 1.0, 0.0, -352, 64, -12, 64 + 7 * 52 + 34)
 		_put(skill_row, 1.0, 1.0, -m - 120 - 12 - 148 - 10 - 7 * 84, -m - 92, -m - 120 - 12 - 148 - 10, -m)
@@ -2684,15 +2693,48 @@ func _after_inv() -> void:
 	elif open_kind == "shop":
 		show_shop()
 
-func _pot_button(kind: String) -> Button:
+## круглая кнопка в золотом кольце: значок внутри, подпись снизу
+func _ring_btn(icon: Texture2D, cap_text: String, w: float, h: float, ring: float) -> Button:
 	var b := Button.new()
-	b.add_theme_font_size_override("font_size", 13)
-	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-	b.expand_icon = true
-	b.add_theme_constant_override("icon_max_width", 38)
-	b.add_theme_constant_override("h_separation", 0)
+	b.custom_minimum_size = Vector2(w, h)
 	b.focus_mode = Control.FOCUS_NONE
+	var emp := StyleBoxEmpty.new()
+	for st in ["normal", "hover", "focus", "disabled", "pressed"]:
+		b.add_theme_stylebox_override(st, emp)
+	var d := ring * 0.74
+	var x0 := (w - ring) / 2.0
+	var disc := ColorRect.new()
+	disc.color = Color(0.1, 0.12, 0.18)
+	disc.position = Vector2((w - d) / 2.0, (ring - d) / 2.0)
+	disc.size = Vector2(d, d)
+	disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(disc)
+	var ic := TextureRect.new()
+	ic.texture = icon
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var di := d * 0.96
+	ic.position = Vector2((w - di) / 2.0, (ring - di) / 2.0)
+	ic.size = Vector2(di, di)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(ic)
+	var rg := TextureRect.new()
+	rg.texture = _htex("skill_ring")
+	rg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rg.stretch_mode = TextureRect.STRETCH_SCALE
+	rg.position = Vector2(x0, 0)
+	rg.size = Vector2(ring, ring)
+	rg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(rg)
+	var cap := _hud_text(Vector2(0, ring - 4), Vector2(w, h - ring + 4), 11, HORIZONTAL_ALIGNMENT_CENTER)
+	cap.text = cap_text
+	b.add_child(cap)
+	b.set_meta("ic", ic)
+	b.set_meta("cap", cap)
+	return b
+
+func _pot_button(kind: String) -> Button:
+	var b := _ring_btn(null, "", 74, 74, 58)
 	b.pressed.connect(func(): use_potion(kind))
 	return b
 
@@ -2738,15 +2780,17 @@ func _tick_potions() -> void:
 		var it: Dictionary = _pick_potion(kind)
 		var total := _pot_total(kind)
 		var rem := int(pot_cd.get(kind, 0)) - now
-		b.icon = item_icon(int(it.t)) if not it.is_empty() else _itex("i_hp1" if kind == "hp" else "i_mp1")
+		var ico: Texture2D = item_icon(int(it.t)) if not it.is_empty() else _itex("i_hp1" if kind == "hp" else "i_mp1")
+		(b.get_meta("ic") as TextureRect).texture = ico
+		var cap: Label = b.get_meta("cap")
 		if total == 0:
-			b.text = "нет"
+			cap.text = "нет"
 			b.modulate = Color(0.5, 0.5, 0.55)
 		elif rem > 0:
-			b.text = "%d с" % int(ceil(rem / 1000.0))
+			cap.text = "%d с" % int(ceil(rem / 1000.0))
 			b.modulate = Color(0.6, 0.6, 0.7)
 		else:
-			b.text = "×%d" % total
+			cap.text = "×%d" % total
 			b.modulate = Color.WHITE
 
 func _scroll_of(node: Node) -> ScrollContainer:
