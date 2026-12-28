@@ -100,7 +100,7 @@ const SPAWNS = [];
   for (const d of C0.DUNGEONS) {
     const n = 8 + d.tier * 2;
     for (let i = 0; i < n; i++) SPAWNS.push({ mob: d.mobs[i % d.mobs.length], x: d.x1 + 380 + (i % 8) * 95 + (i >> 1) * 4, y: 80 + Math.floor(i / 8) * 130 + (i % 2) * 40, g: 'd' + d.id });
-    SPAWNS.push({ mob: d.boss, x: d.x1 + 1300, y: 250, g: 'd' + d.id });
+    SPAWNS.push({ mob: d.boss, x: d.x1 + 1300, y: 250, g: 'd' + d.id, name: d.bossName });
   }
 })();
 module.exports = { RACES, CLASSES, MOBS, WORLD, SPAWNS, MAX_LEVEL, expFor, statsOf, inSafe, nearestTown };

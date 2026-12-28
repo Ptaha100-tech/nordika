@@ -26,7 +26,7 @@ class World {
   }
   spawnMob(sp) {
     const m = D.MOBS.find(x => x.id === sp.mob);
-    const e = { id: nextId++, type: 1, tpl: m.id, name: m.name, level: m.level, x: sp.x, y: sp.y, homeX: sp.x, homeY: sp.y, hx: 0, maxHp: m.hp, hp: m.hp,
+    const e = { id: nextId++, type: 1, tpl: m.id, name: sp.name || m.name, level: m.level, x: sp.x, y: sp.y, homeX: sp.x, homeY: sp.y, hx: 0, maxHp: m.hp, hp: m.hp,
       maxMp: 0, mp: 0, speed: m.spd, atk: m.atk, def: m.def, exp: m.exp, aggro: m.aggro, dead: false, dx: sp.x, dy: sp.y, moving: false, target: 0, atkAt: 0, respawnAt: 0 };
     if (m.boss) { e.boss = 1; if (m.dun) e.respawnMs = 5 * 60000; }
     this.ents.set(e.id, e); return e;

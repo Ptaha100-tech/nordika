@@ -307,13 +307,13 @@ const TP_PRICE = 400;
 // подземелья: закрытые комнаты в северной полосе карты, вход и выход только через врата. Чем дальше — тем сложнее
 const _tw = id => TOWNS.find(t => t.id === id);
 const DUN_DEFS = [
-  { id: 1, name: 'Нора Падальщиков', tier: 1, lvl: 8, town: 2, mobs: [2, 3, 4], boss: 23 },
-  { id: 2, name: 'Болотные Склепы', tier: 2, lvl: 20, town: 10, mobs: [5, 6, 7], boss: 27 },
-  { id: 3, name: 'Ледяные Чертоги', tier: 3, lvl: 30, town: 14, mobs: [10, 11, 12], boss: 24 },
-  { id: 4, name: 'Забытая Обитель', tier: 4, lvl: 40, town: 3, mobs: [12, 14], boss: 29, x1: 52000 },
-  { id: 5, name: 'Каменные Рудники', tier: 5, lvl: 50, town: 12, mobs: [13, 15, 16], boss: 28 },
-  { id: 6, name: 'Выжженные Катакомбы', tier: 6, lvl: 60, town: 15, mobs: [17, 18, 19], boss: 25 },
-  { id: 7, name: 'Бездна Пепла', tier: 7, lvl: 72, town: 4, mobs: [20, 21, 22], boss: 26 }
+  { id: 1, name: 'Нора Падальщиков', tier: 1, lvl: 8, town: 2, mobs: [2, 3, 4], boss: 23, bossName: 'Костолом Старой Норы' },
+  { id: 2, name: 'Болотные Склепы', tier: 2, lvl: 20, town: 10, mobs: [5, 6, 7], boss: 27, bossName: 'Лич Болотных Склепов' },
+  { id: 3, name: 'Ледяные Чертоги', tier: 3, lvl: 30, town: 14, mobs: [10, 11, 12], boss: 24, bossName: 'Хозяин Ледяных Чертогов' },
+  { id: 4, name: 'Забытая Обитель', tier: 4, lvl: 40, town: 3, mobs: [12, 14], boss: 29, x1: 52000, bossName: 'Аббат Забытой Обители' },
+  { id: 5, name: 'Каменные Рудники', tier: 5, lvl: 50, town: 12, mobs: [13, 15, 16], boss: 28, bossName: 'Каменный Владыка Рудников' },
+  { id: 6, name: 'Выжженные Катакомбы', tier: 6, lvl: 60, town: 15, mobs: [17, 18, 19], boss: 25, bossName: 'Пепельный Полководец' },
+  { id: 7, name: 'Бездна Пепла', tier: 7, lvl: 72, town: 4, mobs: [20, 21, 22], boss: 26, bossName: 'Демон Бездны' }
 ];
 const DUNGEONS = DUN_DEFS.map((d, i) => {
   const x1 = d.x1 || 4000 + (i < 3 ? i : i - 1) * 8000, t = _tw(d.town);

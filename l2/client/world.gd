@@ -64,6 +64,7 @@ var buff_row: GridContainer
 var buff_end := {}
 var buff_max := 12
 var buff_acc := 0.0
+const MENU_ICON := {"char": 0, "skills": 1, "bag": 2, "map": 3, "community": 4, "clan": 5, "party": 6, "trade": 7, "rank": 8, "daily": 9, "hud": 10, "settings": 11}
 const BUFF_ICON := {1: "s_3", 2: "s_21", 3: "s_14", 4: "s_26", 5: "s_11", 6: "s_16", 7: "s_24", 8: "s_32", 9: "s_25", 10: "s_22", 11: "s_13", 12: "s_30",
 	13: "s_35", 14: "s_34", 15: "s_31", 16: "s_19", 17: "s_29", 18: "s_36", 19: "s_27", 20: "s_18", 21: "s_23", 22: "s_2", 23: "s_28", 24: "s_1", 100: "s_40"}
 const SET_ICON := {1: "s_3", 2: "s_13", 3: "s_11", 4: "s_21"}
@@ -386,6 +387,11 @@ func _build_hud() -> void:
 			b.add_theme_font_size_override("font_size", 16)
 			menu_btns.append(b)
 			var key: String = it[1]
+			if MENU_ICON.has(key):
+				b.icon = _itex("mn_%d" % int(MENU_ICON[key]))
+				b.expand_icon = true
+				b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				b.add_theme_constant_override("icon_max_width", 34)
 			b.pressed.connect(func(): _menu(key))
 			g.add_child(b)
 	_put(menu_box, 1.0, 0.0, -340, 64, -12, 700)
@@ -1018,10 +1024,10 @@ func show_community() -> void:
 	g.add_theme_constant_override("v_separation", 10)
 	vb.add_child(g)
 	var cards := [
-		["Клан", "Состав, умения клана, значок", "clan", "res://art/hud/hud_swords.png"],
-		["Группа", "Играйте вместе: общий опыт", "party", "res://art/hud/hud_quest.png"],
-		["Обмен", "Передать вещи и адену", "trade", "res://art/hud/hud_bag.png"],
-		["Рейтинг", "Лучшие герои и кланы", "rank", ""]]
+		["Клан", "Состав, умения клана, значок", "clan", "res://art/icons/mn_5.png"],
+		["Группа", "Играйте вместе: общий опыт", "party", "res://art/icons/mn_6.png"],
+		["Обмен", "Передать вещи и адену", "trade", "res://art/icons/mn_7.png"],
+		["Рейтинг", "Лучшие герои и кланы", "rank", "res://art/icons/mn_8.png"]]
 	for c in cards:
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(0, 96)
@@ -1364,7 +1370,7 @@ func show_buff_info(id: int) -> void:
 	top.add_theme_constant_override("separation", 14)
 	vb.add_child(top)
 	var ic := TextureRect.new()
-	ic.texture = _itex(str(BUFF_ICON.get(id, "s_1")))
+	ic.texture = _buff_icon(id)
 	ic.custom_minimum_size = Vector2(72, 72)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -1537,6 +1543,7 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 				if int(e.hp) - old_hp > maxi(12, int(float(e.maxhp) * 0.05)) and old_hp > 0 and not e.dead and Time.get_ticks_msec() - int(e.get("heal_t", 0)) > 900:
 					e["heal_t"] = Time.get_ticks_msec()
 					fx.heal(Vector2(e.x, e.y - 20))
+					fx.sheet(Vector2(e.x, e.y + 6), "holy", 130.0, 0.7, -30.0)
 					_float("+%d" % (int(e.hp) - old_hp), Vector2(e.x, e.y - 44), Color("6cf09a"), 1.1)
 				if id == me_id:
 					info.hp = e.hp; info.maxhp = e.maxhp
@@ -1583,6 +1590,7 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 				main.sfx.play("levelup")
 				if ents.has(me_id):
 					fx.levelup(Vector2(ents[me_id].x, ents[me_id].y))
+					fx.sheet(Vector2(ents[me_id].x, ents[me_id].y + 10), "holy", 220.0, 1.0, -50.0)
 					shake = maxf(shake, 5.0)
 					_float("УРОВЕНЬ %d!" % int(info.level), Vector2(ents[me_id].x, ents[me_id].y - 80), Color("ffe27a"), 1.7)
 			info.exp = r.get_64(); info.exp_l = r.get_64(); info.exp_n = r.get_64()
@@ -1733,6 +1741,9 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 				last_cast = {"t": Time.get_ticks_msec(), "col": scol, "sid": sid}
 				if ents.has(me_id):
 					var mpc := Vector2(ents[me_id].x, ents[me_id].y)
+					var sfn: String = fx.skill_sheet(sid)
+					if sfn == "aura" or sfn == "holy":
+						fx.sheet(mpc + Vector2(0, 8), sfn, 170.0, 0.7, -10.0)
 					if _skill_aoe(sid):
 						fx.aoe(mpc, 150.0, scol)
 						shake = maxf(shake, 3.0)
@@ -1938,6 +1949,12 @@ func _attack(r: StreamPeerBuffer) -> void:
 		elif int(ents[who].type) == 1:
 			hcol = Color("ff8a7a")
 		fx.hit(b, hcol, flag == 2, (b - a).normalized())
+		if who == me_id and Time.get_ticks_msec() - int(last_cast.t) < 700:
+			var hsn: String = fx.skill_sheet(int(last_cast.sid))
+			if hsn != "" and hsn != "aura" and hsn != "holy":
+				fx.sheet(b + Vector2(0, 6), hsn, 150.0 if hsn != "slash" else 120.0, 0.5, -26.0)
+		elif flag == 2:
+			fx.sheet(b, "slash", 96.0, 0.35, -10.0)
 		if whom == me_id:
 			shake = maxf(shake, 2.5 if flag != 2 else 5.0)
 		elif who == me_id and flag == 2:
@@ -2510,16 +2527,27 @@ func _ground_tex(z: int) -> Texture2D:
 
 
 ## подземелье «Забытая Обитель»: каменный пол и кирпичные стены вокруг закрытой комнаты
-func _draw_dungeon(lo: Vector2, hi: Vector2) -> void:
-	for dr in WD.DUNGEONS:
-		_draw_one_dungeon(dr, lo, hi)
+## в каком подземелье точка (1..7), или 0 — вне подземелий
+func _dun_idx(p: Vector2) -> int:
+	for di in range(WD.DUNGEONS.size()):
+		if WD.DUNGEONS[di].grow(56.0).has_point(p):
+			return di + 1
+	return 0
 
-func _draw_one_dungeon(DUN: Rect2, lo: Vector2, hi: Vector2) -> void:
+func _draw_dungeon(lo: Vector2, hi: Vector2) -> void:
+	for di in range(WD.DUNGEONS.size()):
+		_draw_one_dungeon(WD.DUNGEONS[di], lo, hi, di + 1)
+
+func _draw_one_dungeon(DUN: Rect2, lo: Vector2, hi: Vector2, did: int = 0) -> void:
 	var wall := DUN.grow(56.0)
 	if wall.position.x > hi.x or wall.end.x < lo.x or wall.position.y > hi.y or wall.end.y < lo.y:
 		return
-	var tw: Texture2D = _wtex("g_wall")
-	var tf: Texture2D = _wtex("g_dun")
+	var tw: Texture2D = _wtex("dg_w%d" % did)
+	var tf: Texture2D = _wtex("dg_f%d" % did)
+	if tw == null:
+		tw = _wtex("g_wall")
+	if tf == null:
+		tf = _wtex("g_dun")
 	if tw == null or tf == null:
 		return
 	draw_texture_rect(tw, wall, true)
@@ -2536,6 +2564,36 @@ func _draw_one_dungeon(DUN: Rect2, lo: Vector2, hi: Vector2) -> void:
 		while x < DUN.end.x:
 			draw_texture_rect(tt, Rect2(Vector2(x - sz.x * 0.5, DUN.position.y - sz.y * 0.35), sz), false)
 			x += 280.0
+	_draw_dungeon_props(DUN, did, lo.x - 100.0, hi.x + 100.0)
+
+const DUN_PROPS := {1: [0, 3, 8, 0], 2: [1, 4, 3, 7], 3: [10, 1, 7, 10], 4: [4, 6, 1, 3], 5: [9, 8, 2, 7], 6: [0, 2, 5, 4], 7: [11, 5, 6, 2]}
+
+## украшения подземелья: расставлены по краям комнат, всегда одинаково (без случайности)
+func _draw_dungeon_props(DUN: Rect2, did: int, cam_x0: float, cam_x1: float) -> void:
+	var lst: Array = DUN_PROPS.get(did, [])
+	if lst.is_empty():
+		return
+	var n := 0
+	var x := DUN.position.x + 190.0
+	while x < DUN.end.x - 120.0:
+		if x > cam_x0 and x < cam_x1:
+			var pid := int(lst[(n * 3 + did) % lst.size()])
+			var pt: Texture2D = _wtex("dp_%d" % pid)
+			if pt != null:
+				var top := (n % 2 == 0)
+				var sz := Vector2(78.0, 78.0)
+				if pid == 5:
+					sz = Vector2(70.0, 70.0)
+				var pos := Vector2(x, DUN.position.y + 8.0) if (top or pid == 5) else Vector2(x, DUN.end.y - 4.0 - sz.y)
+				if pid == 5:
+					pos = Vector2(x, DUN.position.y + 4.0)
+				draw_texture_rect(pt, Rect2(pos - Vector2(sz.x * 0.5, 0.0) + Vector2(0, 0), sz), false)
+				if pid == 2 or pid == 6:
+					var fl := 0.55 + 0.25 * sin(Time.get_ticks_msec() / 130.0 + x)
+					draw_circle(pos + Vector2(0, sz.y * 0.3), 46.0, Color(1.0, 0.55, 0.15, 0.10 * fl))
+					draw_circle(pos + Vector2(0, sz.y * 0.3), 24.0, Color(1.0, 0.7, 0.25, 0.12 * fl))
+		n += 1
+		x += 230.0
 
 func _draw_ground(lo: Vector2, hi: Vector2) -> void:
 	var T := 256.0
@@ -2601,7 +2659,7 @@ func _collect_decor(list: Array, lo: Vector2, hi: Vector2) -> void:
 			if (h & 0xFF) > 46:
 				continue
 			var p := Vector2(cx * cs + float((h >> 8) & 0x7F) / 127.0 * cs, cy * cs + float((h >> 16) & 0x7F) / 127.0 * cs)
-			if p.x < 0 or p.y < 0 or p.x > WORLD_W or p.y > WORLD_H or _near_town(p, VILLAGE_R + 90.0):
+			if p.x < 0 or p.y < 0 or p.x > WORLD_W or p.y > WORLD_H or _near_town(p, VILLAGE_R + 90.0) or _dun_idx(p) > 0:
 				continue
 			var z := _zone_at(p)
 			var pick := (h >> 24) & 7
@@ -2811,7 +2869,10 @@ func _draw_npc(e: Dictionary, p: Vector2, font: Font) -> void:
 		var ntint := Color.WHITE
 		if fallback and int(e.tpl) >= 30:
 			ntint = [Color(0.85, 1.0, 0.85), Color(0.8, 0.72, 1.0), Color(1.0, 0.92, 0.78), Color(0.78, 1.0, 0.7)][clampi((int(e.tpl) - 30) / 10, 0, 3)]
-		draw_texture_rect(nt, Rect2(Vector2(-36.0, -57.6), Vector2(72.0, 72.0)), false, ntint)
+		if nkind == "gate":
+			draw_texture_rect(nt, Rect2(Vector2(-56.0, -96.0), Vector2(112.0, 112.0)), false, ntint)
+		else:
+			draw_texture_rect(nt, Rect2(Vector2(-36.0, -57.6), Vector2(72.0, 72.0)), false, ntint)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:
 		draw_circle(p, 15.0, col)
@@ -2832,8 +2893,13 @@ func _draw_ent(e: Dictionary, p: Vector2, font: Font, q: int, my_lvl: int) -> vo
 		body = Color("5f8fe0")
 	else:
 		body = Color("c98a4a")
-	var st: Texture2D = _tex("m_%d" % int(e.tpl)) if mob else _tex("c_%d_%d" % [int(e.tpl) / 10, int(e.tpl) % 10])
-	e["_an"] = ("m_%d" % int(e.tpl)) if mob else ("c_%d_%d" % [int(e.tpl) / 10, int(e.tpl) % 10])
+	var aname := ("m_%d" % int(e.tpl)) if mob else ("c_%d_%d" % [int(e.tpl) / 10, int(e.tpl) % 10])
+	if mob and int(e.tpl) >= 23:
+		var di := _dun_idx(Vector2(e.x, e.y))
+		if di > 0:
+			aname = "m_d%d" % di
+	var st: Texture2D = _tex(aname)
+	e["_an"] = aname
 	if e.moving and absf(float(e.tx) - float(e.x)) > 1.0:
 		e["face"] = 1.0 if float(e.tx) > float(e.x) else -1.0
 	var face: float = e.get("face", 1.0)
@@ -2895,6 +2961,12 @@ func _npc_click(id: int) -> void:
 	w.put_float(n.x + 30.0)
 	w.put_float(n.y + 50.0)
 	net.send_frame(0x10, w.data_array)
+
+func _buff_icon(id: int) -> Texture2D:
+	var t := _itex("b_%d" % id)
+	if t == null:
+		t = _itex(str(BUFF_ICON.get(id, "s_1")))
+	return t
 
 func _itex(nm: String) -> Texture2D:
 	var key := "i/" + nm
@@ -3659,7 +3731,7 @@ func show_buffer() -> void:
 		var sub := str(b.desc)
 		if buff_end.has(bid) and buff_end[bid] > nowb:
 			sub += "  •  действует"
-		_next_icon = _itex(str(BUFF_ICON.get(bid, "s_1")))
+		_next_icon = _buff_icon(bid)
 		_row(list, str(b.name), sub, "Взять" if bp == 0 else "%d" % bp, func():
 			_buff_send(1, bid), C_TEXT)
 	vb.add_child(main.mk_btn("Снять все баффы", func(): _buff_send(3, 0), 0, 46))
@@ -4175,13 +4247,15 @@ func show_clan() -> void:
 	elif clan_tab == 1:
 		var cp = clan.get("cpass", null)
 		if typeof(cp) == TYPE_DICTIONARY:
-			vb.add_child(main.mk_label("Замок: %s — %s" % [str(cp.name), str(cp.desc)], 15, Color("8fe0a0"), true))
+			_next_icon = _itex("cp_2" if str(cp.name).begins_with("Ярость") else "cp_1")
+			_row(vb, "Замок: " + str(cp.name), str(cp.desc), "", func(): pass, Color("8fe0a0"))
 		var list2 := _list_box(vb, 330 if main.portrait else 190)
 		for k in clan.get("skills", []):
 			var sid := int(k.id)
 			var lv := int(k.lv)
 			var mx := int(k.max)
 			var sub2 := "ур. %d из %d · %s" % [lv, mx, str(k.desc)]
+			_next_icon = _itex("cs_%d" % sid)
 			if lead and int(k.cost) > 0:
 				_row(list2, str(k.name), sub2, "Выучить: %d" % int(k.cost), func(): _clan_send(9, str(sid)), C_TEXT)
 			else:

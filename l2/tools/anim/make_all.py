@@ -12,6 +12,9 @@ KIND['m_3'] = 'archer'
 for m in (9, 22, 27, 29): KIND['m_%d' % m] = 'caster'
 for m in (4, 12, 14, 16, 20, 24, 25): KIND['m_%d' % m] = 'human'
 for m in (5, 7, 10, 11, 18, 19, 23, 26): KIND['m_%d' % m] = 'brute'
+for m in ('m_d1','m_d3','m_d5','m_d7'): KIND[m] = 'brute'
+for m in ('m_d2',): KIND[m] = 'caster'
+for m in ('m_d4','m_d6'): KIND[m] = 'human'
 WALK, ATT = 6, 5
 def frames(name, kind):
     p = A + name + '.png'

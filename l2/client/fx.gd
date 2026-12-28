@@ -41,6 +41,45 @@ func _make(n: int, kind: int) -> Texture2D:
 			img.set_pixel(x, y, Color(1, 1, 1, clampf(a, 0.0, 1.0)))
 	return ImageTexture.create_from_image(img)
 
+var sheets: Dictionary = {}
+
+## лист с кадрами готового эффекта (4 кадра в ряд, фон чёрный: со сложением света он невидим)
+func _sheet_tex(nm: String) -> Texture2D:
+	if sheets.has(nm):
+		return sheets[nm]
+	var t: Texture2D = null
+	var path := "res://art/fx/fx_%s.png" % nm
+	if ResourceLoader.exists(path):
+		t = load(path)
+	sheets[nm] = t
+	return t
+
+## нарисованный эффект: имя листа, ширина кадра, сколько длится, сдвиг по высоте
+func sheet(pos: Vector2, nm: String, width: float, life := 0.5, oy := 0.0, col := Color.WHITE, delay := 0.0) -> void:
+	if _sheet_tex(nm) == null:
+		return
+	add({"pos": pos, "vel": Vector2.ZERO, "life": life, "s0": width, "s1": width, "col": col, "tex": "glow", "rot": 0.0, "sheet": nm, "oy": oy, "delay": delay})
+
+## какой нарисованный эффект у умения (по номеру умения)
+func skill_sheet(sid: int) -> String:
+	if sid in [13, 9, 20, 27, 34]:
+		return "fire"
+	if sid in [12, 16, 18]:
+		return "ice"
+	if sid in [15, 17, 28]:
+		return "bolt"
+	if sid in [31, 23, 35, 14, 29, 36, 30, 41, 40]:
+		return "holy"
+	if sid in [19, 26]:
+		return "curse"
+	if sid == 11:
+		return "wind"
+	if sid in [2, 24, 33, 21, 32]:
+		return "aura"
+	if sid in [1, 3, 5, 6, 8, 22, 25, 4, 7]:
+		return "slash"
+	return ""
+
 ## общий способ добавить частицу
 func add(p: Dictionary) -> void:
 	if parts.size() >= MAX_PARTS:
@@ -79,6 +118,16 @@ func _draw() -> void:
 		var sz := lerpf(s0, s1, u if str(p.get("ease", "lin")) == "lin" else 1.0 - (1.0 - u) * (1.0 - u))
 		var col: Color = p.col
 		var fade := (1.0 - u)
+		if p.has("sheet"):
+			var st := _sheet_tex(str(p.sheet))
+			if st != null:
+				var fi := clampi(int(u * 4.0), 0, 3)
+				var w: float = p.s0
+				var hh := w * 0.5
+				col.a *= minf(1.0, (1.0 - u) * 3.0) * minf(1.0, u * 12.0 + 0.3)
+				draw_set_transform(p.pos, float(p.get("rot", 0.0)), Vector2.ONE)
+				draw_texture_rect_region(st, Rect2(Vector2(-w, -hh) * 0.5 + Vector2(0, float(p.get("oy", 0.0))), Vector2(w, hh)), Rect2(float(fi) * 256.0, 0.0, 256.0, 128.0), col)
+			continue
 		if p.has("pop"):
 			fade = minf(1.0, u / 0.15) * (1.0 - u)
 		col.a *= fade
