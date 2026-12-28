@@ -3843,6 +3843,8 @@ func show_world_map() -> void:
 	var keep := _keep_scroll() if open_kind == "map" else 0
 	open_kind = "map"
 	var vb: VBoxContainer = main.modal("Карта мира")
+	var xb: Button = main.mk_btn("Закрыть карту", _close_modal, 0, 46)
+	vb.add_child(xb)
 	var mc := Control.new()
 	mc.custom_minimum_size = Vector2(0, 330 if main.portrait else 260)
 	mc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -3888,10 +3890,10 @@ func show_world_map() -> void:
 				map_pin_name = nm
 				show_world_map(), _diff_col(d2))
 	for t in TOWNS:
-		vb.add_child(main.mk_label("%s — монстры %s уровней" % [str(t.name), str(t.lv)], 14, C_TEXT, false))
+		list.add_child(main.mk_label("%s — монстры %s уровней" % [str(t.name), str(t.lv)], 14, C_TEXT, false))
 	for c in siege:
 		var st := "идёт осада!" if int(c.on) == 1 else "осада ежедневно в %d:00 по времени сервера" % int(c.hour)
-		vb.add_child(main.mk_label("%s (клан от %d ур.) — %s. Владелец: %s" % [str(c.name), int(c.lvl), st, str(c.owner) if str(c.owner) != "" else "никто"], 13, C_DIM, false))
+		list.add_child(main.mk_label("%s (клан от %d ур.) — %s. Владелец: %s" % [str(c.name), int(c.lvl), st, str(c.owner) if str(c.owner) != "" else "никто"], 13, C_DIM, false))
 	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
 	_restore_scroll(keep)
 
