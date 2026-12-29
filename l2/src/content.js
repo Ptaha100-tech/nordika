@@ -301,7 +301,7 @@ function layoutTown(t) {
 }
 const LAYOUT = {}; for (const t of TOWNS) LAYOUT[t.id] = layoutTown(t);
 // у какого дома стоит каждый житель
-const ROLE_HOUSE = { shop: 1, quest: 3, tp: 5, buff: 6, master: 7, gate: 2, quest2: 4 };
+const ROLE_HOUSE = { shop: 1, quest: 3, tp: 5, buff: 6, master: 7, gate: 2, quest2: 4, sign: 0 };
 const doorOf = (town, role) => { const h = LAYOUT[town].inner[ROLE_HOUSE[role]]; return { x: h.x, y: h.y + 52 }; };
 const TP_PRICE = 400;
 // подземелья: закрытые комнаты в северной полосе карты, вход и выход только через врата. Чем дальше — тем сложнее
@@ -355,6 +355,8 @@ const NPCS = [
   N(21, 'Жрица Эйлин', 'quest', 3, 'quest2'),
   N(13, 'Торговка Эльвира', 'shop', 4, 'shop', { stock: [78, 82, 79, 83, 54, 64, 46, 107, 108, 230, 231, 240, 241, 309, 310, 311] }),
   N(14, 'Хранитель Рагнар', 'quest', 4), N(15, 'Проводница Сигрид', 'tp', 4), N(16, 'Наставник Хельмут', 'master', 4), N(20, 'Баффер Каэль', 'buff', 4),
+  // светящаяся вывеска «Neff» на свободном доме каждого стартового города: нажмёшь — бафф скорости атаки на 15 минут
+  ...TOWNS.filter(t => t.start !== undefined).map(t => N(500 + t.id, 'Вывеска Neff', 'sign', t.id, 'sign')),
   // врата подземелий: снаружи (в городе у дома) и изнутри (у входа)
   ...DUNGEONS.map(d => N(d.id === 4 ? 22 : 400 + d.id, 'Хранитель врат ' + d.name, 'gate', d.town, 'gate', { dun: 0, dg: d.id })),
   ...DUNGEONS.map(d => ({ tpl: d.id === 4 ? 23 : 410 + d.id, name: 'Врата выхода', kind: 'gate', x: d.x1 + 150, y: 215, dun: 1, dg: d.id }))

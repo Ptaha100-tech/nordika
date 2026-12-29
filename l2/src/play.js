@@ -153,6 +153,8 @@ module.exports = function install(World) {
         sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'master', lvl: X.PROF_LVL, price: X.PROF_PRICE, cur: c.prof || 0, curName: (X.PROFS.find(x => x.id === c.prof) || {}).name || '', can: !c.prof && e.level >= X.PROF_LVL ? 1 : 0, opts: opts.map(x => ({ id: x.id, name: x.name, desc: x.desc })) }));
       } else if (n.npc.kind === 'gate') {
         { const dg = X.DUNGEONS.find(d => d.id === n.npc.dg) || X.DUNGEON; sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'gate', dun: n.npc.dun ? 1 : 0, dname: dg.name, lvl: dg.lvl, tier: dg.tier })); }
+      } else if (n.npc.kind === 'sign') {
+        this.neffTap(sess);
       } else if (n.npc.kind === 'buff') {
         this.buffOpen(sess, n);
       } else if (n.npc.kind === 'tp') {

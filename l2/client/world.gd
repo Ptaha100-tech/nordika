@@ -2037,6 +2037,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 			var d := Vector2(e.x, e.y - (34.0 if e.type == 2 else 8.0)).distance_to(p)
 			if e.type == 2:
 				d = minf(d, Vector2(e.x, e.y).distance_to(p)) * 0.8
+				if str(WD.NPC_KIND.get(int(e.tpl), "")) == "sign":
+					d = maxf(0.0, _sign_center(Vector2(e.x, e.y)).distance_to(p) - 30.0) * 0.8
 			if d < bd:
 				bd = d
 				best = id
@@ -2248,6 +2250,8 @@ func _draw_labels(ci: CanvasItem) -> void:
 		if p.x < lo.x - 60 or p.x > hi.x + 60 or p.y < lo.y - 60 or p.y > hi.y + 60:
 			continue
 		if e.type == 2:
+			if str(WD.NPC_KIND.get(int(e.tpl), "")) == "sign":
+				continue
 			var is_shop: bool = e.tpl == 1 or e.tpl == 4 or e.tpl == 9 or e.tpl == 13
 			var is_tp: bool = e.tpl == 3 or e.tpl == 6 or e.tpl == 11 or e.tpl == 15
 			var is_master: bool = e.tpl == 7 or e.tpl == 8 or e.tpl == 12 or e.tpl == 16
@@ -2842,8 +2846,50 @@ func _atex(nm: String) -> Texture2D:
 	tex_cache[key] = t
 	return t
 
+## центр вывески «Neff» над дверью дома
+func _sign_center(p: Vector2) -> Vector2:
+	return p + Vector2(0.0, -104.0)
+
+## светящаяся вывеска «Neff» на доме: нажмите — бафф скорости атаки
+func _draw_neff_sign(p: Vector2, font: Font, seed: float) -> void:
+	var c := _sign_center(p)
+	var t := Time.get_ticks_msec() / 1000.0
+	var pulse := 0.8 + 0.2 * sin(t * 2.6 + seed)
+	var flick := 1.0
+	if fmod(t * 1.7 + seed, 9.0) > 8.82:
+		flick = 0.55
+	var night := 0.0
+	if atmos != null:
+		night = atmos.night
+	var glow_a := (0.16 + 0.12 * night) * pulse * flick
+	# мягкое свечение вокруг
+	for k in range(5):
+		var rr := 74.0 - 11.0 * float(k)
+		draw_circle(c, rr, Color(0.35, 0.85, 1.0, glow_a * (0.35 + 0.15 * float(k))))
+	# доска
+	var board := Rect2(c + Vector2(-50, -21), Vector2(100, 42))
+	draw_rect(board.grow(3), Color(0.06, 0.07, 0.12, 0.95))
+	draw_rect(board, Color(0.09, 0.11, 0.2, 0.97))
+	var edge := Color(0.45, 0.95, 1.0, 0.95 * pulse * flick)
+	draw_rect(board, edge, false, 2.0)
+	draw_rect(board.grow(-5), Color(edge.r, edge.g, edge.b, 0.28 * pulse), false, 1.0)
+	# цепочки, на которых висит доска
+	draw_line(c + Vector2(-38, -21), c + Vector2(-38, -40), Color(0.5, 0.45, 0.4, 0.9), 2.0)
+	draw_line(c + Vector2(38, -21), c + Vector2(38, -40), Color(0.5, 0.45, 0.4, 0.9), 2.0)
+	# надпись: сначала широкое свечение, потом чёткие буквы
+	var txt := "Neff"
+	var fs := 30
+	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var tp := c + Vector2(-w * 0.5, 10.0)
+	for off in [Vector2(-2, 0), Vector2(2, 0), Vector2(0, -2), Vector2(0, 2), Vector2(-3, 1), Vector2(3, -1)]:
+		draw_string(font, tp + off, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.3, 0.8, 1.0, 0.30 * pulse * flick))
+	draw_string(font, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.85, 1.0, 1.0, flick))
+
 func _draw_npc(e: Dictionary, p: Vector2, font: Font) -> void:
 	var nkind: String = str(WD.NPC_KIND.get(int(e.tpl), "elder"))
+	if nkind == "sign":
+		_draw_neff_sign(p, font, float(e.id))
+		return
 	var is_shop: bool = nkind == "merchant"
 	var is_tp: bool = nkind == "guide"
 	var is_master: bool = nkind == "master"

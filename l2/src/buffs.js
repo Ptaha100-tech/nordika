@@ -9,7 +9,7 @@ const SLOTS = 12;                  // сколько баффов может д�
 const FREE_LVL = 10;               // до этого уровня баффы бесплатные
 const SET_K = 0.85;                // скидка набора
 const price = lvl => lvl <= FREE_LVL ? 0 : Math.round(12 + 2.5 * lvl);
-const CAPS = { crit: 0.3, dmgRed: 0.2, evade: 0.2, cdr: 0.3 };
+const CAPS = { crit: 0.3, dmgRed: 0.2, evade: 0.2, cdr: 0.3, atkSpd: 0.45 };
 
 const BUFFS = [
   { id: 1, name: 'Сила титана', desc: 'Физ. атака +12%', fx: { patk: 0.12 } },
@@ -43,6 +43,9 @@ const PRESETS = [
   { id: 3, name: 'Лучник', desc: 'Атака, критический удар, скорость, уклонение', ids: [1, 4, 5, 6, 7, 9, 22, 24] },
   { id: 4, name: 'Танк', desc: 'Защита, здоровье, меньше урона', ids: [2, 3, 8, 10, 21, 23, 17, 24] }
 ];
+// особый бафф с вывески «Neff»: в списке баффера его нет, действует 15 минут
+const NEFF = { id: 25, name: 'Свет Neff', desc: 'Скорость атаки +15%', fx: { atkSpd: 0.15 }, dur: 15 * 60 * 1000 };
+BUFFS.push(NEFF);
 const byId = new Map(BUFFS.map(b => [b.id, b]));
 
 module.exports = function (World) {
@@ -82,10 +85,21 @@ module.exports = function (World) {
       const e = sess.ent, lvl = e.level, p = price(lvl);
       sess.send(json(S.NPC, {
         id: n.id, name: n.name, kind: 'buff', free: p === 0 ? 1 : 0, dur: DUR_MS / 60000, slots: SLOTS,
-        buffs: BUFFS.map(b => ({ id: b.id, name: b.name, desc: b.desc, price: p })),
+        buffs: BUFFS.filter(b => b.id !== NEFF.id).map(b => ({ id: b.id, name: b.name, desc: b.desc, price: p })),
         presets: PRESETS.map(s => ({ id: s.id, name: s.name, desc: s.desc, ids: s.ids, price: Math.round(s.ids.length * p * SET_K) }))
       }));
       this.buffPush(e);
+    },
+    /** нажатие на вывеску «Neff»: бесплатный бафф скорости атаки на 15 минут (повторное нажатие обновляет время) */
+    neffTap(sess) {
+      const e = sess.ent; if (!e || e.dead) return;
+      const c = e.char; c.buffs = c.buffs || {};
+      const now = Date.now();
+      const active = Object.keys(c.buffs).filter(k => c.buffs[k] > now && +k !== NEFF.id).length;
+      if (!(c.buffs[NEFF.id] > now) && active >= SLOTS) return this.sysmsg(sess, 'Не хватает места: одновременно действует не больше ' + SLOTS + ' баффов. Снимите лишние.');
+      c.buffs[NEFF.id] = now + NEFF.dur;
+      this.buffRefresh(e); store.save();
+      this.sysmsg(sess, 'Вывеска Neff светится: скорость атаки +15% на 15 минут.');
     },
     /** act: 1 — один бафф, 2 — набор, 3 — снять все */
     buffAction(sess, npcId, act, id) {
@@ -95,7 +109,7 @@ module.exports = function (World) {
       const now = Date.now(), p = price(e.level);
       if (act === 3) { c.buffs = {}; this.buffRefresh(e); return this.sysmsg(sess, 'Все баффы сняты.'); }
       let ids;
-      if (act === 1) { if (!byId.has(id)) return; ids = [id]; }
+      if (act === 1) { if (!byId.has(id) || id === NEFF.id) return; ids = [id]; }
       else if (act === 2) { const s = PRESETS.find(x => x.id === id); if (!s) return; ids = s.ids; }
       else return;
       const active = new Set(Object.keys(c.buffs).filter(k => c.buffs[k] > now).map(Number));
