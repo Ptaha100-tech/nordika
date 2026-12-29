@@ -205,24 +205,28 @@ func _update_particles(delta: float, c: Vector2) -> void:
 	if sparks.size() < 70:
 		for src in _fire_sources(c):
 			if rng.randf() < 0.22:
-				sparks.append({"p": (src as Vector2) + Vector2(rng.randf_range(-6, 6), rng.randf_range(-4, 4)), "v": Vector2(rng.randf_range(-12, 12), -rng.randf_range(40, 90)), "age": 0.0, "life": rng.randf_range(0.7, 1.5), "ph": rng.randf() * TAU})
+				sparks.append({"p": Vector2(src.x, src.y) + Vector2(rng.randf_range(-6, 6), rng.randf_range(-4, 4)), "v": Vector2(rng.randf_range(-12, 12), -rng.randf_range(40, 90)), "age": 0.0, "life": rng.randf_range(0.7, 1.5), "ph": rng.randf() * TAU})
 
-## точки огней рядом с камерой: костры и факелы селений, факелы замков
+## точки огней рядом с камерой: пламя костров, фонари и факелы города — ровно там, где они нарисованы (z = 1 у костров, у них свечение крупнее)
 func _fire_sources(c: Vector2) -> Array:
 	var out: Array = []
 	for tw in world.TOWNS:
 		var tp: Vector2 = tw.p
 		if absf(tp.x - c.x) > 900.0 or absf(tp.y - c.y) > 700.0:
 			continue
-		out.append(tp + Vector2(20, 112))
-		for off in [Vector2(-70, -60), Vector2(70, -60), Vector2(-70, 60), Vector2(90, 60)]:
-			out.append(tp + off + Vector2(0, -52))
+		for fp in tw.fires:
+			out.append(Vector3(fp.x, fp.y - 30.0, 1.0))
+		var flame_torch: bool = int(tw.style) >= 2
+		for q in tw.torches:
+			if absf(q.x - c.x) > 800.0 or absf(q.y - c.y) > 560.0:
+				continue
+			out.append(Vector3(q.x + (0.0 if flame_torch else -6.0), q.y - (47.0 if flame_torch else 38.0), 0.0))
 	for cs in world.siege:
 		var cp := Vector2(float(cs.x), float(cs.y))
 		if absf(cp.x - c.x) > 900.0 or absf(cp.y - c.y) > 700.0:
 			continue
-		out.append(cp + Vector2(-70, 70))
-		out.append(cp + Vector2(70, 70))
+		out.append(Vector3(cp.x - 70.0, cp.y + 70.0, 1.0))
+		out.append(Vector3(cp.x + 70.0, cp.y + 70.0, 1.0))
 	return out
 
 func _draw_glow() -> void:
@@ -234,9 +238,9 @@ func _draw_glow() -> void:
 	# огни: большое тёплое свечение с мерцанием
 	var idx := 0
 	for src in _fire_sources(c):
-		var p: Vector2 = src
+		var p := Vector2(src.x, src.y)
 		var fl := 0.86 + 0.14 * sin(ft * 11.0 + float(idx) * 1.7) * sin(ft * 6.3 + float(idx))
-		var big := idx % 5 == 0
+		var big: bool = src.z > 0.5
 		var r := (190.0 if big else 96.0) * (0.96 + 0.06 * sin(ft * 8.0 + float(idx)))
 		glow.draw_texture_rect(glow_tex, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), false, Color(1.0, 0.56, 0.2, 0.5 * k * fl))
 		var r2 := r * 0.35
@@ -249,13 +253,17 @@ func _draw_glow() -> void:
 			continue
 		glow.draw_texture_rect(glow_tex, Rect2(tp + Vector2(-110, -135), Vector2(220, 220)), false, Color(0.45, 0.8, 1.0, 0.16 + 0.12 * night))
 		if night > 0.08:
-			for kk in range(7):
-				var ang := -PI * 0.5 + (float(kk) + 0.5) * TAU / 7.0 + 0.2
-				var hp := tp + Vector2(cos(ang), sin(ang)) * 180.0
-				for wx in [-22.0, 22.0]:
-					var wp: Vector2 = hp + Vector2(wx, -52.0)
-					var wf := 0.8 + 0.2 * sin(ft * 3.1 + float(kk) * 2.3 + wx)
-					glow.draw_texture_rect(glow_tex, Rect2(wp - Vector2(26, 26), Vector2(52, 52)), false, Color(1.0, 0.78, 0.4, 0.75 * night * wf))
+			var kk := 0
+			for ring in [tw.inner, tw.outer]:
+				for hh in ring:
+					var hp := Vector2(hh.x, hh.y)
+					if absf(hp.x - c.x) > 760.0 or absf(hp.y - c.y) > 520.0:
+						continue
+					for wx in [-20.0, 20.0]:
+						var wp: Vector2 = hp + Vector2(wx, -46.0)
+						var wf := 0.8 + 0.2 * sin(ft * 3.1 + float(kk) * 2.3 + wx)
+						glow.draw_texture_rect(glow_tex, Rect2(wp - Vector2(24, 24), Vector2(48, 48)), false, Color(1.0, 0.78, 0.4, 0.7 * night * wf))
+					kk += 1
 	# светлячки, пыль, снег, угли
 	for pt in parts:
 		var p2: Vector2 = pt.p

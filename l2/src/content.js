@@ -295,11 +295,11 @@ const REGIONS = [
  *  Её же использует клиент: tools/gen-world.js переносит эти данные в client/worlddata.gd. */
 function layoutTown(t) {
   const ring = (n, k, off, rr) => Array.from({ length: n }, (_, i) => { const a = -Math.PI / 2 + (i + off) * Math.PI * 2 / n; return { x: Math.round(t.x + Math.cos(a) * t.r * rr), y: Math.round(t.y + Math.sin(a) * t.r * rr), v: (i + k) % 4 }; });
-  const inner = ring(8, 0, 0.5, 0.52), outer = ring(12, 1, 0.28, 0.88);
-  const torches = ring(8, 0, 0, 0.30).map(p => ({ x: p.x, y: p.y })).concat(ring(14, 0, 0.5, 0.97).map(p => ({ x: p.x, y: p.y })));
+  const inner = ring(8, 0, 0.5, 0.52), outer = ring(6, 1, 0.5, 0.9);
+  const torches = ring(6, 0, 0.5, 0.30).map(p => ({ x: p.x, y: p.y })).concat(ring(10, 0, 0.5, 0.98).map(p => ({ x: p.x, y: p.y })));
   return { inner, outer, torches, fires: [{ x: t.x - Math.round(t.r * 0.16), y: t.y + Math.round(t.r * 0.22) }, { x: t.x + Math.round(t.r * 0.16), y: t.y + Math.round(t.r * 0.22) }] };
 }
-const LAYOUT = {}; for (const t of TOWNS) LAYOUT[t.id] = layoutTown(t);
+const LAYOUT = {}; for (const t of TOWNS) { LAYOUT[t.id] = layoutTown(t); LAYOUT[t.id].used = new Set(); }
 // у какого дома стоит каждый житель
 const ROLE_HOUSE = { shop: 1, quest: 3, tp: 5, buff: 6, master: 7, gate: 2, quest2: 4, sign: 0 };
 const doorOf = (town, role) => { const h = LAYOUT[town].inner[ROLE_HOUSE[role]]; return { x: h.x, y: h.y + 52 }; };
@@ -344,7 +344,7 @@ const CASTLE_PASS = {
   2: { name: 'Ярость Пепла', fx: { patk: 0.04, matk: 0.04, maxHp: 0.05 }, desc: 'Атака +4%, здоровье +5%.' }
 };
 const STOCK_START = [100, 101, 102, 3, 6, 11, 20, 30, 240, 300, 301, 302];
-const N = (tpl, name, kind, town, role, extra) => Object.assign({ tpl, name, kind, town }, doorOf(town, role || kind), extra || {});
+const N = (tpl, name, kind, town, role, extra) => { LAYOUT[town].used.add(ROLE_HOUSE[role || kind]); return Object.assign({ tpl, name, kind, town }, doorOf(town, role || kind), extra || {}); };
 const NPCS = [
   N(1, 'Торговец Борис', 'shop', 1, 'shop', { stock: STOCK_START }),
   N(2, 'Староста Ивар', 'quest', 1), N(3, 'Проводник Орвин', 'tp', 1), N(7, 'Наставник Горвин', 'master', 1), N(17, 'Баффер Алдер', 'buff', 1),

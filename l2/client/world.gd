@@ -2212,6 +2212,13 @@ func _draw() -> void:
 				var sw: float = st2.get_width() * float(it.s)
 				var wide := sw * (0.62 if bool(it.get("w", false)) else 0.8)
 				draw_texture_rect(atmos.shadow_tex, Rect2(sp + Vector2(wide * 0.12 - wide * 0.5, -wide * 0.11), Vector2(wide, wide * 0.3)), false, Color(0, 0, 0, sha_a))
+	var fdt := clampf(tnow - fade_last, 0.0, 0.1)
+	fade_last = tnow
+	var mex := -99999.0
+	var mey := -99999.0
+	if me_id != 0 and ents.has(me_id):
+		mex = float(ents[me_id].x)
+		mey = float(ents[me_id].y)
 	for it in list:
 		if it.has("e"):
 			var e: Dictionary = it.e
@@ -2224,6 +2231,21 @@ func _draw() -> void:
 			var dp: Vector2 = it.p
 			var sc: float = it.s
 			var sz := dt.get_size() * sc
+			if it.has("fire"):
+				_draw_campfire(dt, dp, sz, float(it.f), tnow)
+				continue
+			if it.has("hs"):
+				# дом, за которым стоит герой, становится полупрозрачным, чтобы персонажа не терять из виду
+				var hk := Vector2i(int(dp.x), int(dp.y))
+				var cur: float = house_fade.get(hk, 1.0)
+				var tgt := 1.0
+				if absf(mex - dp.x) < sz.x * 0.46 and dp.y - mey > -12.0 and dp.y - mey < sz.y * 0.92:
+					tgt = 0.32
+				if absf(cur - tgt) > 0.004:
+					cur = lerpf(cur, tgt, minf(1.0, fdt * 9.0))
+					house_fade[hk] = cur
+				draw_texture_rect(dt, Rect2(dp - Vector2(sz.x * 0.5, sz.y * it.f), sz), false, Color(1, 1, 1, cur))
+				continue
 			if q >= 1 and bool(it.get("w", false)):
 				var sk := sin(tnow * 1.25 + dp.x * 0.013 + dp.y * 0.007) * 0.035
 				draw_set_transform_matrix(Transform2D(Vector2(1, 0), Vector2(sk, 1), Vector2(-sk * dp.y, 0)))
@@ -2234,6 +2256,40 @@ func _draw() -> void:
 	# эффекты ударов
 	for fx in fxs:
 		_draw_fx(fx)
+
+var fade_last := 0.0
+var house_fade: Dictionary = {}
+
+## костёр: нарисованы только брёвна, а пламя живое — три языка разной высоты качаются и мерцают
+func _draw_campfire(tex: Texture2D, dp: Vector2, sz: Vector2, f: float, tnow: float) -> void:
+	var top := dp.y - sz.y * f
+	var cut := 0.58
+	var log_rect := Rect2(Vector2(dp.x - sz.x * 0.5, top + sz.y * cut), Vector2(sz.x, sz.y * (1.0 - cut)))
+	draw_texture_rect_region(tex, log_rect, Rect2(0.0, tex.get_height() * cut, tex.get_width(), tex.get_height() * (1.0 - cut)))
+	var base := Vector2(dp.x, top + sz.y * (cut + 0.1))
+	var k := sz.y / 54.0
+	var ph := dp.x * 0.37 + dp.y * 0.11
+	_flame(base, 30.0 * k, 44.0 * k, ph, tnow, Color(1.0, 0.38, 0.06, 0.96))
+	_flame(base + Vector2(-5.0 * k, 0), 18.0 * k, 32.0 * k, ph + 2.1, tnow, Color(1.0, 0.55, 0.1, 0.9))
+	_flame(base + Vector2(5.0 * k, 0), 18.0 * k, 28.0 * k, ph + 4.3, tnow, Color(1.0, 0.55, 0.1, 0.9))
+	_flame(base, 21.0 * k, 33.0 * k, ph + 1.0, tnow, Color(1.0, 0.76, 0.18, 0.96))
+	_flame(base + Vector2(0, -1.0 * k), 11.0 * k, 20.0 * k, ph + 3.0, tnow, Color(1.0, 0.96, 0.7, 0.97))
+
+func _flame(base: Vector2, w: float, h: float, ph: float, tnow: float, col: Color) -> void:
+	var hh := h * (0.86 + 0.14 * sin(tnow * 9.0 + ph * 3.0) * sin(tnow * 5.3 + ph))
+	var sway := sin(tnow * 6.5 + ph) * w * 0.22 + sin(tnow * 11.0 + ph * 2.0) * w * 0.08
+	var n := 9
+	var left: PackedVector2Array = PackedVector2Array()
+	var right: PackedVector2Array = PackedVector2Array()
+	for i in range(n + 1):
+		var u := float(i) / float(n)
+		var half := w * 0.5 * pow(sin(PI * pow(u, 0.62)), 0.9) * (1.0 - 0.1 * u)
+		var cx := sway * u * u
+		left.append(base + Vector2(cx - half, -hh * u))
+		right.append(base + Vector2(cx + half, -hh * u))
+	right.reverse()
+	left.append_array(right)
+	draw_colored_polygon(left, col)
 
 ## Подписи, полоски здоровья и числа урона рисуются поверх ночного затемнения, чтобы читались всегда
 func _draw_labels(ci: CanvasItem) -> void:
@@ -2703,7 +2759,7 @@ func _collect_decor(list: Array, lo: Vector2, hi: Vector2) -> void:
 					continue
 				var ht := _house_tex(tid, style, int(h.z))
 				if ht != null:
-					list.append({"y": hp.y, "t": ht, "p": hp, "s": 0.95 * _dk("d_house"), "f": 0.92})
+					list.append({"y": hp.y, "t": ht, "p": hp, "s": 0.95 * _dk("d_house"), "f": 0.92, "hs": true})
 		var ft := _wtex("d_fountain%d" % (tid + 10))
 		if ft == null:
 			ft = _wtex("d_fountain")
@@ -2712,7 +2768,7 @@ func _collect_decor(list: Array, lo: Vector2, hi: Vector2) -> void:
 		var fi := _wtex("d_fire")
 		if fi != null:
 			for fp in t.fires:
-				list.append({"y": fp.y, "t": fi, "p": fp, "s": 0.85 * _dk("d_fire"), "f": 0.85})
+				list.append({"y": fp.y, "t": fi, "p": fp, "s": 0.85 * _dk("d_fire"), "f": 0.85, "fire": true})
 		var to := _wtex("d_torch" if style <= 1 else "d_torch2")
 		if to != null:
 			for q in t.torches:
@@ -4559,6 +4615,8 @@ func _rebuild_skills() -> void:
 		b.add_child(rg)
 		var cap := _hud_text(Vector2(0, 62), Vector2(78, 30), 10, HORIZONTAL_ALIGNMENT_CENTER)
 		cap.autowrap_mode = TextServer.AUTOWRAP_OFF
+		cap.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		cap.clip_text = true
 		cap.add_theme_constant_override("outline_size", 3)
 		b.add_child(cap)
 		b.set_meta("cap", cap)
@@ -4581,5 +4639,5 @@ func _tick_skills() -> void:
 			b.modulate = Color(0.6, 0.6, 0.7)
 		else:
 			if cap != null:
-				cap.text = "%s · %d" % [str(s.name), int(s.mp)]
+				cap.text = "%s\n%d мп" % [str(s.name), int(s.mp)]
 			b.modulate = Color.WHITE

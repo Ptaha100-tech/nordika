@@ -7,7 +7,7 @@ const v2 = p => `Vector2(${p.x}, ${p.y})`;
 const towns = X.TOWNS.map(t => {
   const L = X.LAYOUT[t.id];
   const hs = a => '[' + a.map(h => `Vector3(${h.x}, ${h.y}, ${h.v})`).join(', ') + ']';
-  return `{"id": ${t.id}, "name": "${t.name}", "p": Vector2(${t.x}, ${t.y}), "r": ${t.r}.0, "lv": "${t.lv}", "style": ${t.style}, "start": ${t.start === undefined ? -1 : t.start}, "inner": ${hs(L.inner)}, "outer": ${hs(L.outer)}, "torches": [${L.torches.map(v2).join(', ')}], "fires": [${L.fires.map(v2).join(', ')}]}`;
+  return `{"id": ${t.id}, "name": "${t.name}", "p": Vector2(${t.x}, ${t.y}), "r": ${t.r}.0, "lv": "${t.lv}", "style": ${t.style}, "start": ${t.start === undefined ? -1 : t.start}, "inner": ${hs(L.inner.filter((h, i) => L.used.has(i)))}, "outer": ${hs(L.outer)}, "torches": [${L.torches.map(v2).join(', ')}], "fires": [${L.fires.map(v2).join(', ')}]}`;
 });
 // места обитания монстров: отдельно для каждого города, чтобы одинаковые звери у разных городов не слились в одно пятно
 const groups = {};
