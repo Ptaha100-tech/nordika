@@ -35,6 +35,7 @@ var reconnect_char := 0
 var reconnect_n := 0
 var kicked := false
 var reconnecting := false
+var paused_at := 0
 var status_lbl: Label
 var chars_box: VBoxContainer
 var create_msg: Label
@@ -769,12 +770,33 @@ func _reconnect() -> void:
 	if net.open_url(ws_url()) != OK:
 		_reconnect()
 
+## приложение свернули и развернули: связь могла умереть, пока телефон спал, — сразу входим заново
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		paused_at = Time.get_ticks_msec()
+	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_WM_WINDOW_FOCUS_IN:
+		if st == "world" and not kicked and session_pwd != "" and reconnect_char != 0 and not reconnecting:
+			var away := Time.get_ticks_msec() - paused_at if paused_at > 0 else 0
+			paused_at = 0
+			if not net.is_open() or away > 20000:
+				L("Приложение развернули (%d с): проверяю связь" % (away / 1000))
+				reconnect_n = 0
+				net.close_now()
+				_reconnect()
+
+## сервер сам закрыл тихую связь (телефон спал): это не изгнание, входим заново
+const SOFT_KICKS := ["Нет связи", "Сессия входа устарела, войдите заново", "Слишком много запросов", "Ошибка пакета"]
+
 func _on_packet(op: int, r: StreamPeerBuffer) -> void:
 	if op == 0x1F:
-		kicked = true
-		reconnecting = false
 		var why := NetS.read_str(r)
 		L("Сервер отключил: " + why)
+		if st == "world" and session_pwd != "" and reconnect_char != 0 and why in SOFT_KICKS and reconnect_n < 8:
+			net.close_now()
+			_reconnect()
+			return
+		kicked = true
+		reconnecting = false
 		skip_autologin = true
 		net.close_now()
 		show_login(why)
