@@ -9,7 +9,7 @@ const SLOTS = 12;                  // сколько баффов может д�
 const FREE_LVL = 10;               // до этого уровня баффы бесплатные
 const SET_K = 0.85;                // скидка набора
 const price = lvl => lvl <= FREE_LVL ? 0 : Math.round(12 + 2.5 * lvl);
-const CAPS = { crit: 0.3, dmgRed: 0.2, evade: 0.2, cdr: 0.3, atkSpd: 0.45 };
+const CAPS = { crit: 0.3, dmgRed: 0.2, evade: 0.2, cdr: 0.3, atkSpd: 0.45, pvpDmg: 0.25, pvpRed: 0.25 };
 
 const BUFFS = [
   { id: 1, name: 'Сила титана', desc: 'Физ. атака +12%', fx: { patk: 0.12 } },

@@ -147,7 +147,8 @@ module.exports = function install(World) {
       const e = sess.ent; if (!e || e.dead) return;
       const n = this.nearNpc(sess, id); if (!n) return;
       if (n.npc.kind === 'shop') {
-        sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'shop', stock: n.npc.stock.map(t => ({ t, price: X.ITEMS[t].price })), sellk: X.SELL_K }));
+        if (n.npc.cur === 'honor') sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'shop', cur: 'honor', have: e.char.honor | 0, title: X.honorRank(e.char.honorTotal | 0), stock: n.npc.stock.map(t => ({ t, price: X.ITEMS[t].honor })), sellk: 0 }));
+        else sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'shop', stock: n.npc.stock.map(t => ({ t, price: X.ITEMS[t].price })), sellk: X.SELL_K }));
       } else if (n.npc.kind === 'master') {
         const c = e.char, opts = X.PROFS.filter(x => x.cls === c.cls);
         sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'master', lvl: X.PROF_LVL, price: X.PROF_PRICE, cur: c.prof || 0, curName: (X.PROFS.find(x => x.id === c.prof) || {}).name || '', can: !c.prof && e.level >= X.PROF_LVL ? 1 : 0, opts: opts.map(x => ({ id: x.id, name: x.name, desc: x.desc })) }));
@@ -235,7 +236,15 @@ module.exports = function install(World) {
       const e = sess.ent; if (!e || e.dead) return;
       const npc = this.nearNpc(sess, id, 'shop'); if (!npc) return;
       n = Math.max(1, Math.min(99, n | 0)); if (!npc.npc.stock.includes(tpl)) return;
-      const T = X.ITEMS[tpl], c = e.char, cost = T.price * n;
+      const T = X.ITEMS[tpl], c = e.char;
+      if (npc.npc.cur === 'honor') {
+        const hc = T.honor * n;
+        if ((c.honor | 0) < hc) return this.sysmsg(sess, 'Не хватает чести: нужно ' + hc + ', у вас ' + (c.honor | 0) + '.');
+        if (T.lvl && e.level < T.lvl) return this.sysmsg(sess, 'Нужен ' + T.lvl + ' уровень.');
+        if (!this.addItem(c, tpl, n)) return this.sysmsg(sess, 'Сумка заполнена.');
+        c.honor -= hc; this.sendInv(sess); if (e.st) this.charInfo(sess); this.sysmsg(sess, 'Куплено за честь: ' + T.name + (n > 1 ? ' ×' + n : '') + '.'); store.save(); return;
+      }
+      const cost = T.price * n;
       if (c.adena < cost) return this.sysmsg(sess, 'Не хватает адены.');
       if (!this.addItem(c, tpl, n)) return this.sysmsg(sess, 'Сумка заполнена.');
       c.adena -= cost; this.sendInv(sess); this.sysmsg(sess, 'Куплено: ' + T.name + (n > 1 ? ' ×' + n : '') + '.'); store.save();
@@ -243,7 +252,7 @@ module.exports = function install(World) {
     sell(sess, uid, n) {
       const e = sess.ent; if (!e || e.dead) return;
       const c = e.char, it = c.items.find(i => i.u === uid); if (!it || it.eq) return;
-      const near = this.npcs.find(x => x.npc.kind === 'shop' && dist(e, x) <= NPC_R); if (!near) return this.sysmsg(sess, 'Подойдите к торговцу.');
+      const near = this.npcs.find(x => x.npc.kind === 'shop' && !x.npc.cur && dist(e, x) <= NPC_R); if (!near) return this.sysmsg(sess, 'Подойдите к торговцу.');
       n = Math.max(1, Math.min(it.n, n | 0)); const T = X.ITEMS[it.t], gain = Math.max(1, Math.floor(T.price * X.SELL_K)) * n;
       it.n -= n; if (it.n <= 0) c.items = c.items.filter(i => i !== it);
       c.adena += gain; this.sendInv(sess); this.sysmsg(sess, 'Продано: ' + T.name + (n > 1 ? ' ×' + n : '') + ', получено ' + gain + ' адены.'); store.save();
@@ -332,7 +341,7 @@ module.exports = function install(World) {
         name: e.name, race: c.race, cls: c.cls, prof: c.prof || 0, level: e.level, exp: e.exp, expFrom: D.expFor(e.level), expTo: D.expFor(e.level + 1), sp: e.sp,
         hp: e.hp, maxHp: e.maxHp, mp: e.mp, maxMp: e.maxMp, patk: r(st.patk), pdef: r(st.pdef), matk: r(st.matk), mdef: r(st.mdef), atkSpd: st.atkSpd, speed: Math.round(st.speed), range: st.range,
         crit: r(0.08 + (m.crit || 0)), miss: r(Math.max(0, 0.05 - (m.acc || 0))), evade: r(m.evade || 0), dmgRed: r(m.dmgRed || 0), cdr: r(m.cdr || 0), hpRegen: r(m.hpRegen || 0), mpRegen: r(m.mpRegen || 0),
-        expBonus: r(m.exp || 0), adenaBonus: r(m.adena || 0), dropBonus: r(m.drop || 0), adena: c.adena | 0, pk: c.pkn | 0, karma: c.karma | 0, clan: cl ? cl.name : '', pvp: e.pvp ? 1 : 0,
+        expBonus: r(m.exp || 0), adenaBonus: r(m.adena || 0), dropBonus: r(m.drop || 0), adena: c.adena | 0, pk: c.pkn | 0, karma: c.karma | 0, clan: cl ? cl.name : '', pvp: e.pvp ? 1 : 0, ...this.honorInfo(e), pvpDmg: r(m.pvpDmg || 0), pvpRed: r(m.pvpRed || 0), war: X.inWar(e) ? 1 : 0,
         passives: X.SKILLS.filter(k => k.kind === 'passive' && this.skillMine(k, c) && e.level >= k.lvl).length,
       }));
     },

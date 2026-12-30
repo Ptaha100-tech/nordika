@@ -31,6 +31,8 @@ extends RefCounted
 const WORLD_W := ${D.WORLD.w}.0
 const WORLD_H := ${D.WORLD.h}.0
 const TOWN_R := ${X.TOWN_R}.0
+const WAR := Vector3(${X.WAR.x}.0, ${X.WAR.y}.0, ${X.WAR.r}.0)
+const WAR_NAME := "${X.WAR.name}"
 const DUNGEONS := [${X.DUNGEONS.map(d => `Rect2(${d.x1}.0, ${d.y1}.0, ${d.x2 - d.x1}.0, ${d.y2 - d.y1}.0)`).join(', ')}]
 ## дороги между городами (ломаные по 25 точек), места охоты, центры типов земли (x, y, тип 0..3)
 const ROADS := [${roads.join(',\n\t')}]

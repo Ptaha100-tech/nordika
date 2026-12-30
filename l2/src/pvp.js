@@ -22,7 +22,9 @@ module.exports = World => {
     /** можно ли бить игрока игроком */
     pvpOk(att, def) {
       if (att.type !== 0 || def.type !== 0 || att === def) return false;
+      if (this.duelOf(att) === def) return true;
       if (this.siegePvp(att, def)) return true;
+      if (att.warZone && def.warZone && !D.inSafe(att) && !D.inSafe(def) && !(att.party && att.party === def.party) && !(att.char.clanId && att.char.clanId === def.char.clanId)) return true;
       if (D.inSafe(att) || D.inSafe(def)) return false;
       if (att.level < PVP_MIN || def.level < PVP_MIN) return false;
       if (att.party && att.party === def.party) return false;
@@ -30,6 +32,7 @@ module.exports = World => {
       return !!att.pvp || this.isRed(def);
     },
     pvpWhy(att, def) {
+      if (this.duelPending(att) && att.duel.with === def) return 'Дуэль начнётся через пару секунд.';
       if (D.inSafe(att) || D.inSafe(def)) return 'В городе драться нельзя.';
       if (att.level < PVP_MIN) return 'PvP доступно с ' + PVP_MIN + ' уровня.';
       if (def.level < PVP_MIN) return 'Этот игрок ещё слишком молод для PvP.';
@@ -44,10 +47,11 @@ module.exports = World => {
       if (on) {
         if (e.level < PVP_MIN) return this.sysmsg(sess, 'PvP открывается с ' + PVP_MIN + ' уровня.');
         if (e.pvp) return;
-        e.pvp = true; this.pvpPush(e);
+        e.warAuto = false; e.pvp = true; this.pvpPush(e);
         this.sysmsg(sess, 'PvP включён: вы можете бить игроков вне городов. Убийство игрока без PvP сделает вас красным убийцей.');
       } else {
         if (!e.pvp) return;
+        if (e.warZone) return this.sysmsg(sess, 'На Поле Раздора PvP выключить нельзя.');
         if (now < (e.pvpLock || 0)) return this.sysmsg(sess, 'Нельзя выключить PvP сразу после схватки: ещё ' + Math.ceil((e.pvpLock - now) / 1000) + ' с.');
         e.pvp = false; this.pvpPush(e); this.sysmsg(sess, 'PvP выключен.');
       }
@@ -61,7 +65,9 @@ module.exports = World => {
       const k = killer && killer.type === 0 && killer !== e ? killer : null;
       if (k) {
         const fair = e.pvp || this.isRed(e) || this.siegePvp(k, e);
-        if (!fair) {
+        const fair2 = fair || (k.warZone && e.warZone);
+        if (fair2) this.honorKill(k, e);
+        if (!fair2) {
           const c = k.char, was = this.isRed(k);
           c.pkn = (c.pkn | 0) + 1; c.karma = (c.karma | 0) + c.pkn;
           this.sysmsg(k.sess, 'Вы убили игрока, который не воевал. Ник стал красным: чтобы очиститься, убейте монстров: ' + c.karma + '.');

@@ -72,6 +72,7 @@ class World {
   leave(sess) {
     const e = sess.ent; if (!e) return;
     for (const id of sess.known) { const t = this.ents.get(id); if (t && t.seenBy) t.seenBy.delete(sess); }
+    if (e.duel) this.duelCancel(e, e.name + ' вышел из игры, дуэль отменена.');
     this.persist(e); if (e.party) this.partyLeave(e); if (e.trade) this.tradeEnd(e.trade, 'Игрок вышел, обмен отменён.'); const lc = this.clanOf(e); if (lc) setImmediate(() => this.clanPush(lc));
     this.ents.delete(e.id); this.players.delete(e.id); this.byName.delete(e.name.toLowerCase());
     for (const s of this.players.values()) if (s.known.delete(e.id)) s.send(new Writer(S.DESPAWN).i32(e.id).done());
@@ -193,17 +194,21 @@ class World {
     }
     const gm = def.type === 0 && !o.magic && Date.now() < (def.guardUntil || 0) ? def.guardMul : 1;
     const r = this.hit(def.type === 0 ? (o.magic ? def.st.mdef : def.st.pdef * gm) : def.def, base, att, def);
-    r.dmg = Math.max(1, Math.round(r.dmg * this.levelMod(att, def) * (att.type === 0 && def.type === 0 ? PVP_DMG : 1) * (def.type === 0 ? 1 - this.md(def, 'dmgRed') : 1)));
+    r.dmg = Math.max(1, Math.round(r.dmg * this.levelMod(att, def) * (att.type === 0 && def.type === 0 ? PVP_DMG * (1 + this.md(att, 'pvpDmg')) * (1 - this.md(def, 'pvpRed')) : 1) * (def.type === 0 ? 1 - this.md(def, 'dmgRed') : 1)));
     if (att.type === 0 && def.type === 0) this.pvpHit(att, def);
     def.hp = Math.max(0, def.hp - r.dmg);
+    const duelWin = def.hp <= 0 && att.type === 0 && def.type === 0 && this.duelOf(def) === att;
+    if (duelWin) def.hp = 1;
     const pk = new Writer(S.ATTACK).i32(att.id).i32(def.id).i32(r.dmg).u8(r.flag).done();
     const seen = new Set([...this.watchers(att), ...this.watchers(def)]); for (const s of seen) s.send(pk);
     this.tell(def, this.statusPacket(def));
     const now = Date.now(); if (att.type === 0) att.combatUntil = now + 8000; if (def.type === 0) def.combatUntil = now + 8000;
-    if (def.hp <= 0) this.die(def, att);
+    if (duelWin) this.duelEnd(att, def);
+    else if (def.hp <= 0) this.die(def, att);
   }
   die(e, killer) {
     e.dead = true; e.moving = false; e.target = 0; e.auto = false;
+    if (e.type === 0 && e.duel) this.duelCancel(e, e.name + ' погиб, дуэль отменена.');
     if (e.type === 0) this.pvpDeath(e, killer);
     if (e.type === 0) {
       const had = e.char.buffs && Object.keys(e.char.buffs).length > 0;
@@ -220,7 +225,7 @@ class World {
   }
   giveExp(p, m, share) {
     const diff = p.level - m.level, k = diff > 8 ? 0.1 : diff > 5 ? 0.4 : diff > 3 ? 0.75 : 1;
-    const gain = Math.floor(m.exp * k * cfg.rates.xp * (share || 1) * this.clanBonus(p) * (1 + this.md(p, 'exp')));
+    const gain = Math.floor(m.exp * k * cfg.rates.xp * (share || 1) * this.clanBonus(p) * (1 + this.md(p, 'exp')) * (p.warZone ? X.WAR.expK : 1));
     this.addExp(p, gain);
     if (p.type === 0) this.clanPoint(p, m.level);
   }
@@ -249,7 +254,7 @@ class World {
       if (e.type === 0) this.stepPlayer(e, now); else if (e.type === 1) this.stepMob(e, now);
     }
     if (Math.floor(this.t * 2) !== Math.floor((this.t - dt) * 2)) for (const s of this.players.values()) this.refreshView(s);
-    if (Math.floor(this.t) !== Math.floor(this.t - dt)) { this.regen(now); this.siegeTick(now); this.buffTick(now); }
+    if (Math.floor(this.t) !== Math.floor(this.t - dt)) { this.regen(now); this.siegeTick(now); this.buffTick(now); this.pvpTick(now); }
     if (now - this.lastSave > SAVE_MS) { this.lastSave = now; for (const s of this.players.values()) this.persist(s.ent); }
   }
   stepPlayer(e, now) {
@@ -307,5 +312,5 @@ class World {
   }
   online() { return this.players.size; }
 }
-require('./play')(World); require('./party')(World); require('./trade')(World); require('./clan')(World); require('./siege')(World); require('./daily')(World); require('./rank')(World); require('./pvp')(World); require('./buffs')(World);
+require('./play')(World); require('./party')(World); require('./trade')(World); require('./clan')(World); require('./siege')(World); require('./daily')(World); require('./rank')(World); require('./pvp')(World); require('./honor')(World); require('./buffs')(World);
 module.exports = { World };

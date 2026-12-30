@@ -121,7 +121,7 @@ function handle(s, buf) {
     case C.USE_ITEM: world.useItem(s, r.i32()); break;
     case C.DAILY: world.dailyOpen(s); break;
     case C.RANK: world.rankOpen(s); break;
-    case C.PVP: world.pvpToggle(s, r.u8()); break;
+    case C.PVP: { const a = r.u8(); if (a <= 1) world.pvpToggle(s, a); else if (a <= 4) world.duelAction(s, a, a === 2 ? r.i32() : 0); break; }
     case C.CHARINFO: world.charInfo(s); break;
     case C.EMBLEM: world.emblemSend(s, r.i32()); break;
     case C.EMBLEM_SET: world.emblemSet(s, r.str(1100)); break;

@@ -141,6 +141,23 @@ BOSS_JEW.forEach((b, i) => {
     ITEMS[320 + i * 3 + k] = { name: b.names[k], slot, lvl: b.lvl, mdef: b.mdef[k], fx: b.fx[k], price: Math.round(b.lvl * b.lvl * 700 * (1 + k * 0.3)), grade: b.g, jw: 1, rare: 1 };
   });
 });
+// Поле Раздора: открытая зона войны — тут все воюют со всеми, честь удваивается, опыт чуть выше
+const WAR = { name: 'Поле Раздора', x: 41000, y: 29500, r: 2600, expK: 1.25, honorK: 2 };
+const inWar = p => Math.hypot(p.x - WAR.x, p.y - WAR.y) <= WAR.r;
+// звания за честь (честь за всё время, её не отнимают при покупках)
+const HONOR_RANKS = [[0, 'Новобранец'], [100, 'Боец'], [400, 'Ветеран'], [1200, 'Воитель'], [3000, 'Полководец'], [7000, 'Легенда войны']];
+const honorRank = h => { let r = HONOR_RANKS[0][1]; for (const [n, t] of HONOR_RANKS) if (h >= n) r = t; return r; };
+// товары интенданта: платятся честью, дают бонусы только в схватках игроков (pvpDmg — урон по игрокам, pvpRed — меньше урона от игроков)
+const PVP_GEAR = [
+  { id: 340, name: 'Кольцо Раздора', slot: 4, lvl: 40, g: 3, mdef: 40, fx: { pvpDmg: 0.04 }, honor: 400 },
+  { id: 341, name: 'Серьги Раздора', slot: 5, lvl: 40, g: 3, mdef: 52, fx: { pvpRed: 0.04 }, honor: 400 },
+  { id: 342, name: 'Ожерелье Раздора', slot: 6, lvl: 40, g: 3, mdef: 76, fx: { pvpDmg: 0.03, pvpRed: 0.03 }, honor: 700 },
+  { id: 343, name: 'Кольцо Завоевателя', slot: 4, lvl: 60, g: 4, mdef: 70, fx: { pvpDmg: 0.07 }, honor: 1500 },
+  { id: 344, name: 'Серьги Завоевателя', slot: 5, lvl: 60, g: 4, mdef: 90, fx: { pvpRed: 0.07 }, honor: 1500 },
+  { id: 345, name: 'Ожерелье Завоевателя', slot: 6, lvl: 60, g: 4, mdef: 130, fx: { pvpDmg: 0.05, pvpRed: 0.05 }, honor: 2500 }
+];
+for (const g of PVP_GEAR) ITEMS[g.id] = { name: g.name, slot: g.slot, lvl: g.lvl, mdef: g.mdef, price: g.honor * 400, grade: g.g, jw: 1, fx: g.fx, honor: g.honor, pvpGear: 1 };
+ITEMS[346] = { name: 'Знак доблести', price: 0, res: 0.6, use: { res: 1 }, honor: 25 };
 const SELL_K = 0.3;
 
 // добыча: адена [от, до], предметы [шаблон, шанс, от, до]
@@ -401,6 +418,13 @@ for (const [tid, names] of Object.entries(TOWN_FOLK)) {
   NPCS.push(N(b, names[0], 'shop', town, 'shop', { stock: stockFor(t.band[0], t.band[1]) }), N(b + 1, names[1], 'quest', town, 'quest'), N(b + 2, names[2], 'tp', town, 'tp'),
     N(b + 3, names[3], 'master', town, 'master'), N(b + 4, names[4], 'buff', town, 'buff'));
 }
+// интендант Поля Раздора в каждом городе: меняет честь на PvP-снаряжение и знаки доблести; стоит у первого свободного дома
+const PVP_STOCK = [346, ...PVP_GEAR.map(g => g.id)];
+for (const t of TOWNS) {
+  const free = [4, 0, 2, 3].find(i => !LAYOUT[t.id].used.has(i));
+  ROLE_HOUSE.pvpq = free;
+  NPCS.push(N(600 + t.id, 'Интендант Раздора', 'shop', t.id, 'pvpq', { stock: PVP_STOCK, cur: 'honor' }));
+}
 /** какое задание выдаёт житель: у стартовых старост общий список заданий со старостой первой деревни */
 const giverOf = npc => npc.qg || npc.tpl;
 /** с какого города начинает новый персонаж этой расы */
@@ -454,4 +478,4 @@ const ENCH = { max: 10, safe: 3, drop: 1, chance: { 4: 0.9, 5: 0.8, 6: 0.7, 7: 0
   need: lvl => 1 + Math.floor(lvl / 20) };
 const POT_CD = { hp: 8000, mp: 10000 };   // перезарядка зелий здоровья и маны (отдельно друг от друга)
 const AOE_MAX = 6;                          // сколько целей задевает умение по площади
-module.exports = { roadPoint, WORLD_W, WORLD_H, ROADS, SPOTS, REGIONS, MOB_LVLS, mobAt, SC, sc, POT_CD, AOE_MAX, ENCH, CASTLES, CLAN_SKILLS, CLAN_SK_MAX, CLAN_SK_COST, CASTLE_PASS, DUNGEON, DUNGEONS, dungeonAt, inDungeon, SLOTS, SLOT_MAX, GRADES, BOSS_JEW, ITEMS, SELL_K, DROPS, RATE_ADENA, RATE_DROP, SKILLS, PROFS, PROF_LVL, PROF_PRICE, TOWNS, TOWN_R, LAYOUT, RACE_NPCS, giverOf, startTown, TP_PRICE, NPCS, QUESTS };
+module.exports = { WAR, inWar, HONOR_RANKS, honorRank, PVP_GEAR, roadPoint, WORLD_W, WORLD_H, ROADS, SPOTS, REGIONS, MOB_LVLS, mobAt, SC, sc, POT_CD, AOE_MAX, ENCH, CASTLES, CLAN_SKILLS, CLAN_SK_MAX, CLAN_SK_COST, CASTLE_PASS, DUNGEON, DUNGEONS, dungeonAt, inDungeon, SLOTS, SLOT_MAX, GRADES, BOSS_JEW, ITEMS, SELL_K, DROPS, RATE_ADENA, RATE_DROP, SKILLS, PROFS, PROF_LVL, PROF_PRICE, TOWNS, TOWN_R, LAYOUT, RACE_NPCS, giverOf, startTown, TP_PRICE, NPCS, QUESTS };

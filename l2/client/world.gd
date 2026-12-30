@@ -105,6 +105,10 @@ var lbl_mpv: Label
 var hero_face: TextureRect
 var face_tpl := -1
 var tgt_panel: PanelContainer
+var btn_duel: Button
+var duel_id := 0
+var duel_name := ""
+var duel_start := 0.0
 var lbl_tgt: Label
 var bar_tgt: ProgressBar
 var lbl_net: Label
@@ -327,6 +331,9 @@ func _build_hud() -> void:
 	tv.add_child(lbl_tgt)
 	bar_tgt = _bar(Color("c0392b"), 12)
 	tv.add_child(bar_tgt)
+	btn_duel = main.mk_btn("Дуэль", _duel_ask, 0, 34)
+	btn_duel.visible = false
+	tv.add_child(btn_duel)
 	_put(tgt_panel, 0.5, 0.0, -130, 10, 130, 60)
 	tgt_panel.visible = false
 
@@ -1128,6 +1135,19 @@ func _char_window() -> void:
 	_kv(g2, "Уклонение", _fmt_pct(float(d.evade)))
 	_kv(g2, "Снижение урона", _fmt_pct(float(d.dmgRed)))
 	_kv(g2, "Перезарядка умений", "−" + _fmt_pct(float(d.cdr)))
+	_sect(body, "PvP")
+	var gp := GridContainer.new()
+	gp.columns = 2
+	body.add_child(gp)
+	_kv(gp, "Звание", str(d.get("title", "Новобранец")), Color("ff9a8a"))
+	_kv(gp, "Честь (можно потратить)", str(int(d.get("honor", 0))), Color("f5d36e"))
+	_kv(gp, "Честь за всё время", str(int(d.get("total", 0))))
+	if int(d.get("next", 0)) > 0:
+		_kv(gp, "До следующего звания", str(int(d.next) - int(d.get("total", 0))))
+	_kv(gp, "Побед / поражений", "%d / %d" % [int(d.get("kills", 0)), int(d.get("deaths", 0))])
+	_kv(gp, "Серия побед (лучшая)", "%d (%d)" % [int(d.get("streak", 0)), int(d.get("best", 0))])
+	_kv(gp, "Урон по игрокам", "+" + _fmt_pct(float(d.get("pvpDmg", 0))))
+	_kv(gp, "Защита от игроков", "+" + _fmt_pct(float(d.get("pvpRed", 0))))
 	_sect(body, "Бонусы")
 	var g3 := GridContainer.new()
 	g3.columns = 2
@@ -1677,12 +1697,18 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 					buff_info[int(bb.id)] = {"n": str(bb.get("n", "")), "d": str(bb.get("d", ""))}
 				buff_max = int(bd.get("max", 12))
 				_refresh_buffs()
+		0x34:
+			var dd = JSON.parse_string(NetS.read_str(r))
+			if typeof(dd) == TYPE_DICTIONARY:
+				_duel_packet(dd)
 		0x33:
 			var cd = JSON.parse_string(NetS.read_str(r))
 			if typeof(cd) == TYPE_DICTIONARY:
 				char_info = cd
 				if open_kind == "char":
 					_char_window()
+				elif open_kind == "shop" and str(npc_data.get("cur", "")) == "honor":
+					show_shop()
 		0x31:
 			var ecid := r.get_32()
 			_emb_store(ecid, NetS.read_str(r))
@@ -2019,6 +2045,7 @@ func _refresh_target() -> void:
 		lbl_tgt.text = "%s  ур. %d" % [e.name, e.level]
 		bar_tgt.max_value = max(1, e.maxhp)
 		bar_tgt.value = e.hp
+		btn_duel.visible = int(e.type) == 0 and int(e.id) != me_id and int(info.get("level", 1)) >= 15 and duel_id == 0
 
 # ---------------------------------------------------------------- ввод
 func _unhandled_input(ev: InputEvent) -> void:
@@ -2194,6 +2221,7 @@ func _draw() -> void:
 	if marker_t > 0.0:
 		draw_arc(marker, 10.0 + (1.0 - marker_t) * 14.0, 0, TAU, 24, Color(0.45, 0.9, 0.8, marker_t), 2.0)
 	_draw_castle_zones(font)
+	_draw_war_zone(font)
 	# существа и украшения, по глубине
 	var list: Array = []
 	for e in ents.values():
@@ -2456,7 +2484,9 @@ func _draw_fx(fx: Dictionary) -> void:
 func _pvp_target(e: Dictionary) -> bool:
 	if e.type != 0 or e.id == me_id:
 		return false
-	return pvp_on or (int(e.get("pf", 0)) & 2) != 0 or _siege_zone(e)
+	if duel_id != 0 and int(e.id) == duel_id and Time.get_ticks_msec() / 1000.0 >= duel_start:
+		return true
+	return pvp_on or (int(e.get("pf", 0)) & 2) != 0 or _siege_zone(e) or _in_war(e)
 
 ## значки действующих баффов под панелью героя: иконка и сколько минут осталось
 func _refresh_buffs() -> void:
@@ -3124,7 +3154,7 @@ func _count_item(t: int) -> int:
 	return 0
 
 const FX_NAMES := {"patk": "физ. атака", "matk": "маг. атака", "pdef": "физ. защита", "mdef": "маг. защита", "maxHp": "здоровье", "maxMp": "мана",
-	"atkSpd": "скорость атаки", "speed": "скорость бега", "crit": "шанс крита", "dmgRed": "меньше урона", "cdr": "быстрее умения", "hpRegen": "восст. здоровья",
+	"pvpDmg": "урон по игрокам", "pvpRed": "защита от игроков", "atkSpd": "скорость атаки", "speed": "скорость бега", "crit": "шанс крита", "dmgRed": "меньше урона", "cdr": "быстрее умения", "hpRegen": "восст. здоровья",
 	"mpRegen": "восст. маны", "evade": "уклонение", "exp": "опыт", "adena": "адена", "drop": "добыча"}
 
 func item_desc(t: int, plus: int = 0) -> String:
@@ -3395,19 +3425,32 @@ func show_rank() -> void:
 	var b2: Button = main.mk_btn("Кланы", func():
 		rank_tab = 1
 		show_rank(), 0, 44)
+	var b3: Button = main.mk_btn("PvP", func():
+		rank_tab = 2
+		show_rank(), 0, 44)
 	b1.text = ("[ Герои ]" if rank_tab == 0 else "Герои")
 	b2.text = ("[ Кланы ]" if rank_tab == 1 else "Кланы")
+	b3.text = ("[ PvP ]" if rank_tab == 2 else "PvP")
 	b1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tabs.add_child(b1)
 	tabs.add_child(b2)
+	tabs.add_child(b3)
 	vb.add_child(tabs)
 	var me := int(rank.get("me", 0))
 	var mc := int(rank.get("myClan", 0))
-	var info_txt := "Ваше место: %d из %d" % [me, int(rank.get("total", 0))] if rank_tab == 0 else ("Ваш клан: %d место" % mc if mc > 0 else "Вы не состоите в клане")
+	var info_txt := "Ваше место: %d из %d" % [me, int(rank.get("total", 0))] if rank_tab == 0 else ("Ваше место в PvP: %d" % int(rank.get("myPvp", 0)) if int(rank.get("myPvp", 0)) > 0 else "Вы ещё не набрали чести: победите игрока на Поле Раздора") if rank_tab == 2 else ("Ваш клан: %d место" % mc if mc > 0 else "Вы не состоите в клане")
 	vb.add_child(main.mk_label(info_txt, 15, C_GOLD, true))
 	var list := _list_box(vb, 360 if main.portrait else 280)
-	if rank_tab == 0:
+	if rank_tab == 2:
+		if rank.get("pvp", []).is_empty():
+			list.add_child(main.mk_label("Бойцов с честью пока нет", 16, C_DIM, true))
+		for h in rank.get("pvp", []):
+			var mine2 := str(h.n) == str(info.get("name", ""))
+			var sub2 := "%s · честь %d · побед %d / поражений %d%s%s" % [str(h.t), int(h.h), int(h.k), int(h.d), ((" · клан " + str(h.cl)) if str(h.cl) != "" else ""), ("  · в игре" if int(h.on) == 1 else "")]
+			_row(list, "%d. %s  ур. %d" % [int(h.i), str(h.n), int(h.l)], sub2, "", func(): pass, C_TEAL if mine2 else C_TEXT)
+	elif rank_tab == 0:
 		for h in rank.get("heroes", []):
 			var mine := int(h.id) == int(rank.get("myId", 0))
 			var who: String = "%s %s" % [main.RACES[clampi(int(h.r), 0, 4)], str(PROF_NAMES.get(int(h.p), "Воин" if int(h.c) == 0 else "Маг"))]
@@ -3710,9 +3753,15 @@ func show_shop() -> void:
 	var keep := _keep_scroll() if open_kind == "shop" else 0
 	open_kind = "shop"
 	var vb: VBoxContainer = main.modal(str(npc_data.get("name", "Торговец")))
-	vb.add_child(main.mk_label("Ваша адена: %d" % int(inv.adena), 17, C_GOLD, true))
+	var honor_shop := str(npc_data.get("cur", "")) == "honor"
+	if honor_shop:
+		shop_tab = 0
+		vb.add_child(main.mk_label("Ваша честь: %d  ·  звание «%s»" % [int(char_info.get("honor", npc_data.get("have", 0))), str(char_info.get("title", npc_data.get("title", "")))], 17, C_GOLD, true))
+	else:
+		vb.add_child(main.mk_label("Ваша адена: %d" % int(inv.adena), 17, C_GOLD, true))
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
+	tabs.visible = not honor_shop
 	vb.add_child(tabs)
 	var b1: Button = main.mk_btn("Купить", func():
 		shop_tab = 0
@@ -3732,7 +3781,7 @@ func show_shop() -> void:
 			var t := int(s.t)
 			var price := int(s.price)
 			_next_icon = item_icon(t)
-			_row(list, item_name(t), item_desc(t), "Купить\n%d" % price, func():
+			_row(list, item_name(t), item_desc(t), ("Купить\n%d чести" % price) if honor_shop else ("Купить\n%d" % price), func():
 				var w := NetS.W()
 				w.put_32(nid)
 				w.put_32(t)
@@ -3956,6 +4005,13 @@ func _map_draw(c: Control, big: bool) -> void:
 			var tx := str(int(a[2]))
 			c.draw_string_outline(font, cp2 + Vector2(-12, 4), tx, HORIZONTAL_ALIGNMENT_CENTER, 24, 11, 3, Color(0, 0, 0, 0.85))
 			c.draw_string(font, cp2 + Vector2(-12, 4), tx, HORIZONTAL_ALIGNMENT_CENTER, 24, 11, Color(1, 1, 1, 0.95))
+	var wz: Vector3 = WD.WAR
+	var wp: Vector2 = off + Vector2(wz.x, wz.y) * f
+	c.draw_circle(wp, wz.z * f, Color(0.85, 0.12, 0.1, 0.18))
+	c.draw_arc(wp, wz.z * f, 0, TAU, 48, Color(0.95, 0.25, 0.2, 0.85), 1.5)
+	if big:
+		c.draw_string_outline(font, wp + Vector2(-70, 4), WD.WAR_NAME, HORIZONTAL_ALIGNMENT_CENTER, 140, 12, 3, Color(0, 0, 0, 0.9))
+		c.draw_string(font, wp + Vector2(-70, 4), WD.WAR_NAME, HORIZONTAL_ALIGNMENT_CENTER, 140, 12, Color(1, 0.6, 0.5))
 	for cs in siege:
 		var cq: Vector2 = off + Vector2(float(cs.x), float(cs.y)) * f
 		var cc := Color(0.95, 0.35, 0.25) if int(cs.on) == 1 else Color(0.85, 0.75, 0.4)
@@ -4511,6 +4567,64 @@ func _party_send(act: int, name: String = "") -> void:
 	w.put_u8(act)
 	NetS.put_str(w, name)
 	net.send_frame(0x26, w.data_array)
+
+func _in_war(e: Dictionary) -> bool:
+	if int(info.get("level", 1)) < 15 or not ents.has(me_id):
+		return false
+	var me: Dictionary = ents[me_id]
+	var w: Vector3 = WD.WAR
+	return Vector2(me.x, me.y).distance_to(Vector2(w.x, w.y)) <= w.z and Vector2(e.x, e.y).distance_to(Vector2(w.x, w.y)) <= w.z and int(e.level) >= 15
+
+func _duel_ask() -> void:
+	if target_id == 0 or not ents.has(target_id):
+		return
+	var w := NetS.W()
+	w.put_u8(2)
+	w.put_32(target_id)
+	net.send_frame(0x2E, w.data_array)
+
+func _duel_send(a: int) -> void:
+	var w := NetS.W()
+	w.put_u8(a)
+	net.send_frame(0x2E, w.data_array)
+
+func _duel_packet(d: Dictionary) -> void:
+	var st := str(d.get("st", ""))
+	if st == "req":
+		var vb: VBoxContainer = main.modal("Вызов на дуэль")
+		vb.add_child(main.mk_label("%s вызывает вас на дуэль. Бой до первого поражения: здоровье не упадёт ниже 1, чести и штрафов нет." % str(d.name), 18, C_TEXT, true))
+		vb.add_child(main.mk_btn("Принять", func(): _duel_send(3); _close_modal(), 0, 56))
+		vb.add_child(main.mk_btn("Отказаться", func(): _duel_send(4); _close_modal(), 0, 52))
+	elif st == "start":
+		duel_id = int(d.id)
+		duel_name = str(d.name)
+		duel_start = Time.get_ticks_msec() / 1000.0 + float(d.get("wait", 3000)) / 1000.0
+		target_id = duel_id
+		_refresh_target()
+		_close_modal()
+	elif st == "end":
+		duel_id = 0
+		duel_name = ""
+		_refresh_target()
+
+func _draw_war_zone(font: Font) -> void:
+	var w: Vector3 = WD.WAR
+	var c := Vector2(w.x, w.y)
+	var cam_c := cam.get_screen_center_position() if cam != null else c
+	if cam_c.distance_to(c) > w.z + 900.0:
+		return
+	var t := Time.get_ticks_msec() / 1000.0
+	draw_circle(c, w.z, Color(0.75, 0.1, 0.08, 0.07))
+	var pulse := 0.5 + 0.5 * sin(t * 2.0)
+	for k in 3:
+		draw_arc(c, w.z - k * 14.0, 0, TAU, 160, Color(0.9, 0.2, 0.15, (0.55 - k * 0.15) * (0.6 + 0.4 * pulse)), 5.0 - k)
+	for i in 24:
+		var a := TAU * i / 24.0 + t * 0.05
+		var p := c + Vector2(cos(a), sin(a)) * (w.z - 40.0)
+		draw_colored_polygon(PackedVector2Array([p + Vector2(0, -34), p + Vector2(10, 0), p + Vector2(-10, 0)]), Color(0.85, 0.15, 0.1, 0.5 + 0.2 * pulse))
+	var tx := WD.WAR_NAME
+	draw_string_outline(font, c + Vector2(-200, -w.z + 70), tx, HORIZONTAL_ALIGNMENT_CENTER, 400, 44, 6, Color(0, 0, 0, 0.9))
+	draw_string(font, c + Vector2(-200, -w.z + 70), tx, HORIZONTAL_ALIGNMENT_CENTER, 400, 44, Color(1, 0.55, 0.45, 0.95))
 
 func _party_invite(from: String) -> void:
 	var vb: VBoxContainer = main.modal("Приглашение в группу")
