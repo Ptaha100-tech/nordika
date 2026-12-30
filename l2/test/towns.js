@@ -32,7 +32,7 @@ ok(X.SPOTS.filter(sp => sp.boss).every(sp => D.SPAWNS.some(m => m.mob === sp.bos
 ok(D.SPAWNS.length > 1800, 'зверей на материке: ' + D.SPAWNS.length);
 const givers = new Set(X.NPCS.filter(n => n.kind === 'quest').map(n => X.giverOf(n)));
 ok(X.QUESTS.every(q => givers.has(q.giver)), 'у каждого задания есть житель, который его выдаёт');
-for (const t of X.TOWNS.filter(t => !t.closed && t.id > 4)) ok(X.QUESTS.filter(q => q.giver === 100 + t.id * 10 + 1).length === 3, t.name + ': три задания старосты');
+for (const t of X.TOWNS.filter(t => !t.closed && t.id > 4)) ok(X.QUESTS.filter(q => q.giver === 100 + t.id * 10 + 1 && q.name.startsWith('Охота:')).length === 3 && X.QUESTS.filter(q => q.giver === 100 + t.id * 10 + 1).length >= 8, t.name + ': три охоты и ещё линейки заданий у старосты');
 // телепорты
 const townIds = (c, h) => w.tpDests(c, h).filter(t => !t.spot).map(t => t.id).sort((a, b) => a - b).join();
 ok(townIds({ race: 0 }, 1) === '2,3,4,9,10,11,12,13,14,15', 'человек из Деревни: только общие города');

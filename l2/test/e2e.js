@@ -101,7 +101,7 @@ const login_ = login;
   const npcs = [...a.ents.values()].filter(e => e.type === 2); ok(npcs.length === 7, 'жители деревни и вывеска Neff видны: ' + npcs.length);
   const qn = npcs.find(e => e.name.includes('Ивар')), shop = npcs.find(e => e.name.includes('Борис'));
   a.send(new Writer(C.NPC).i32(qn.id).done()); ok(await a.wait(S.NPC), 'диалог старосты открылся');
-  ok(a.json[S.NPC].quests[0].id === 1 && a.json[S.NPC].quests[0].state === 0, 'первое задание доступно');
+  ok(a.json[S.NPC].quests[0].id === 300 && a.json[S.NPC].quests[0].state === 0 && a.json[S.NPC].quests.some(q => q.id === 1 && q.state === 0), 'первым идёт «Путь новичка», охота на волков тоже доступна');
   a.send(new Writer(C.QUEST).i32(qn.id).i32(1).u8(0).done()); await sleep(250);
   ok(a.json[S.QUESTS].list.length === 1 && a.json[S.QUESTS].list[0].n === 0, 'задание принято');
   a.send(new Writer(C.MOVE).f32(shop.x).f32(shop.y + 40).done()); await sleep(4500);

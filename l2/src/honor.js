@@ -58,6 +58,7 @@ module.exports = World => {
         k.streak = (k.streak | 0) + 1; if (k.streak > (c.bestStreak | 0)) c.bestStreak = k.streak;
         const before = X.honorRank(c.honorTotal | 0);
         c.honor = (c.honor | 0) + r.n; c.honorTotal = (c.honorTotal | 0) + r.n;
+        this.questPvp(k);
         this.sysmsg(k.sess, 'Честь +' + r.n + ' (всего ' + c.honor + '). Серия: ' + k.streak + '.');
         const after = X.honorRank(c.honorTotal);
         if (after !== before) this.sysmsg(k.sess, 'Новое звание: «' + after + '»!');

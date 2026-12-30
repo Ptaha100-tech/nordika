@@ -146,6 +146,7 @@ module.exports = function install(World) {
     npcOpen(sess, id) {
       const e = sess.ent; if (!e || e.dead) return;
       const n = this.nearNpc(sess, id); if (!n) return;
+      this.questVisit(sess, n.npc.kind);
       if (n.npc.kind === 'shop') {
         if (n.npc.cur === 'honor') sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'shop', cur: 'honor', have: e.char.honor | 0, title: X.honorRank(e.char.honorTotal | 0), stock: n.npc.stock.map(t => ({ t, price: X.ITEMS[t].honor })), sellk: 0 }));
         else sess.send(json(S.NPC, { id: n.id, name: n.name, kind: 'shop', stock: n.npc.stock.map(t => ({ t, price: X.ITEMS[t].price })), sellk: X.SELL_K }));
@@ -274,13 +275,32 @@ module.exports = function install(World) {
         this.sendInv(p.sess);
       }
       let q = false;
-      for (const d of X.QUESTS) { const s = c.quests[d.id]; if (s && s.s === 0 && d.mob === m.tpl) { s.n = Math.min(d.need, s.n + 1); if (s.n >= d.need) { s.s = 1; this.sysmsg(p.sess, 'Задание «' + d.name + '» выполнено. Вернитесь к ' + ((X.NPCS.find(n => n.tpl === d.giver) || {}).name || 'заказчику') + '.'); } q = true; } }
+      const dgm = X.dungeonAt(m);
+      for (const d of X.QUESTS) { const s = c.quests[d.id]; if (s && s.s === 0 && (d.mob ? d.mob === m.tpl : d.any ? (m.level >= d.any[0] && m.level <= d.any[1]) : d.dun ? !!dgm && dgm.id === d.dun : false)) { s.n = Math.min(d.need, s.n + 1); if (s.n >= d.need) { s.s = 1; this.sysmsg(p.sess, 'Задание «' + d.name + '» выполнено. Вернитесь к ' + ((X.NPCS.find(n => n.tpl === d.giver) || {}).name || 'заказчику') + '.'); } q = true; } }
       if (q) { this.sendQuests(p.sess); store.save(); }
     },
 
     // ---------- задания
+    /** задания «поговори с жителем»: засчитываются, когда герой открыл нужного жителя */
+    questVisit(sess, kind) {
+      const c = sess.ent.char; let q = false;
+      for (const d of X.QUESTS) {
+        const s = c.quests[d.id];
+        if (s && s.s === 0 && d.visit === kind) { s.n = 1; s.s = 1; q = true; this.sysmsg(sess, 'Задание «' + d.name + '» выполнено. Вернитесь к старосте за наградой.'); }
+      }
+      if (q) { this.sendQuests(sess); store.save(); }
+    },
+    /** победа над игроком, за которую дали честь, идёт в задания «Закон арены» */
+    questPvp(k) {
+      const c = k.char; let q = false;
+      for (const d of X.QUESTS) {
+        const s = c.quests[d.id];
+        if (s && s.s === 0 && d.pvp) { s.n = Math.min(d.need, s.n + 1); q = true; if (s.n >= d.need) { s.s = 1; this.sysmsg(k.sess, 'Задание «' + d.name + '» выполнено. Вернитесь к старосте за наградой.'); } }
+      }
+      if (q) { this.sendQuests(k.sess); store.save(); }
+    },
     questExp(d) {
-      const m = D.MOBS.find(x => x.id === d.mob);
+      const m = D.MOBS.find(x => x.id === (d.mob || d.ref));
       return Math.max(50, Math.round(d.need * m.exp * cfg.rates.xp * d.k / 50) * 50);
     },
     questOffers(c, level, giver) {
@@ -298,7 +318,7 @@ module.exports = function install(World) {
     },
     rewardItems(d, c) { const l = []; for (const [t, n] of d.items || []) l.push([t, n]); if (d.byCls) l.push([d.byCls[c.cls], 1]); return l; },
     rewardText(d, c) { return [this.questExp(d) + ' опыта', d.adena + ' адены'].concat(this.rewardItems(d, c).map(([t, n]) => X.ITEMS[t].name + (n > 1 ? ' ×' + n : ''))).join(', '); },
-    questList(c) { return X.QUESTS.filter(d => c.quests[d.id] && c.quests[d.id].s < 2).map(d => ({ id: d.id, name: d.name, need: d.need, giver: d.giver, n: c.quests[d.id].n, s: c.quests[d.id].s })); },
+    questList(c) { return X.QUESTS.filter(d => c.quests[d.id] && c.quests[d.id].s < 2).map(d => ({ id: d.id, name: d.name, need: d.need, hint: d.hint || '', giver: d.giver, n: c.quests[d.id].n, s: c.quests[d.id].s })); },
     sendQuests(sess) { sess.send(json(S.QUESTS, { list: this.questList(sess.ent.char) })); },
     questAction(sess, npcId, qid, action) {
       const e = sess.ent; if (!e || e.dead) return;
