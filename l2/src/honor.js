@@ -14,6 +14,7 @@ const DEATH_WINDOW = 10 * 60000, DEATH_MAX = 3;  // жертва, которую
 const DUEL_REQ_MS = 20000, DUEL_COUNT_MS = 3000, DUEL_MAX_MS = 120000, DUEL_RANGE = 900, DUEL_FAR = 1500;
 const STREAK_STEP = 5;
 const PVP_MIN = 15;
+const KILLS_PER_MIN = 60, BOT_MINUTES = 8;
 
 module.exports = World => {
   Object.assign(World.prototype, {
@@ -143,6 +144,15 @@ module.exports = World => {
       if (!o || !o.sess || !o.sess.ent) return this.duelCancel(e);
       if (now > d.until) return this.duelCancel(e, 'Время дуэли вышло: ничья.');
       if (dist(e, o) > DUEL_FAR) this.duelEnd(o, e, ' (соперник сбежал)');
+    },
+    /** слежение за ботами: слишком много убийств подряд минута за минутой — запись в журнал для администратора */
+    botWatch(p) {
+      const s = p.sess; if (!s) return;
+      const now = Date.now(), w = s.kw || (s.kw = { t: now, n: 0, streak: 0, flagged: 0 });
+      if (now - w.t >= 60000) { w.streak = w.n >= KILLS_PER_MIN ? w.streak + 1 : 0; w.t = now; w.n = 0; }
+      if (++w.n === 1 && w.streak >= BOT_MINUTES && !w.flagged) {
+        w.flagged = 1; if (this.flagFn) this.flagFn(s, 'похоже на бота: ' + KILLS_PER_MIN + '+ убийств в минуту уже ' + w.streak + ' мин. подряд');
+      }
     },
     /** рядом стоящим игрокам */
     broadcastNear(e, text) { for (const s of new Set([...this.watchers(e), e.sess])) this.sysmsg(s, text); }

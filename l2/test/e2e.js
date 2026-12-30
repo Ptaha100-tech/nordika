@@ -159,6 +159,13 @@ const login_ = login;
   b.send(new Writer(C.PARTY).u8(3).str('').done()); await sleep(1800);
   ok(a.json[S.PARTY].members.length === 0, 'после выхода второго группа распалась');
   a.close(); b.close(); await sleep(2000);
+  { // подбор пароля: после 8 неверных попыток вход закрывается, даже с верным паролем
+    await req('POST', '/api/register', { login: 'bruteforce1', password: 'rightpass1' });
+    let last = 0; for (let i = 0; i < 10; i++) last = (await req('POST', '/api/login', { login: 'bruteforce1', password: 'wrong' + i })).code;
+    ok(last === 429, 'подбор пароля останавливается (код ' + last + ')');
+    ok((await req('POST', '/api/login', { login: 'bruteforce1', password: 'rightpass1' })).code === 429, 'верный пароль в паузе тоже не проходит');
+    ok((await req('POST', '/api/login', { login: 'a_totally_other', password: 'x' })).code === 401, 'другим логинам пауза не мешает');
+  }
   const st = J(await req('GET', '/api/status')); ok(st.online === 0, 'после выхода онлайн 0');
   /* персонаж сохранился */
   const db = JSON.parse(fs.readFileSync(path.join(data, 'db.json'), 'utf8').toString() || '{}'); void db;

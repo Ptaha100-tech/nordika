@@ -16,8 +16,21 @@ const allSess = new Set();     // все открытые соединения, 
 let total = 0;
 const perIp = new Map();       // ip -> число соединений
 const MAX_PER_IP = 8;
+const MAX_CONNS = +process.env.MAX_CONNS || 2000;            // всего открытых соединений
+const MAX_WORLD_PER_IP = +process.env.MAX_WORLD_PER_IP || 5; // героев с одного адреса в мире одновременно
+const CONN_PER_MIN = +process.env.CONN_PER_MIN || 40;        // новых соединений в минуту с одного адреса
+const connHits = new Map();
+setInterval(() => connHits.clear(), 120000).unref();
+/** true — адрес слишком часто открывает соединения или сервер забит: соединение закрываем сразу */
+function refuseConn(ip) {
+  if (allSess.size >= MAX_CONNS) return true;
+  const n = Date.now(), a = (connHits.get(ip) || []).filter(t => n - t < 60000); a.push(n); connHits.set(ip, a);
+  return a.length > CONN_PER_MIN;
+}
 const flags = [];              // журнал подозрительного поведения (для админки)
-const load = { ticks: 0, sum: 0, max: 0, slow: 0, since: Date.now() };
+const load = { ticks: 0, sum: 0, max: 0, slow: 0, ema: 0, since: Date.now() };
+/** сервер тяжело дышит: новых героев в мир не пускаем, пока не отпустит */
+const overloaded = () => load.ema > cfg.tickMs * 0.75;
 function flag(s, why) {
   const n = s.ent ? s.ent.name : '';
   flags.unshift({ at: Date.now(), login: s.login || '', name: n, ip: s.ip || '', why });
@@ -104,6 +117,8 @@ function handle(s, buf) {
     if (op === C.ENTER) {
       if (!s.char) return;
       if (world.online() >= cfg.maxPlayers) return kick(s, 'Сервер переполнен');
+      if (overloaded()) return kick(s, 'Сервер перегружен, зайдите через минуту');
+      { let same = 0; for (const o of allSess) if (o !== s && o.ent && o.ip === s.ip) same++; if (same >= MAX_WORLD_PER_IP) { flag(s, 'много героев с одного адреса (' + (same + 1) + ')'); return kick(s, 'С вашего адреса в мире уже слишком много героев'); } }
       if (world.byName.has(s.char.name.toLowerCase())) return kick(s, 'Персонаж уже в мире');
       s.state = 'world'; world.join(s, s.char); return;
     }
@@ -146,7 +161,7 @@ function startTcp(port) {
   const srv = net.createServer(sock => {
     sock.setNoDelay(true);
     const ip = sock.remoteAddress;
-    if ((perIp.get(ip) || 0) >= MAX_PER_IP) { sock.destroy(); return; }
+    if ((perIp.get(ip) || 0) >= MAX_PER_IP || refuseConn(ip)) { sock.destroy(); return; }
     const fr = new Framer(), s = newSession(q => { sock.write(Buffer.concat(q)); return sock.writableLength; }, () => sock.destroy(), sock.remoteAddress, ip);
     sock.on('data', d => { try { for (const f of fr.push(d)) safeHandle(s, f); } catch (e) { s.close(); } });
     sock.on('close', () => s.close()); sock.on('error', () => s.close());
@@ -159,7 +174,7 @@ function acceptWs(req, socket) {
   socket.setNoDelay(true);
   const xf = req.headers['x-forwarded-for'];
   const ip = (socket.remoteAddress === '127.0.0.1' && xf ? String(xf).split(',')[0].trim() : socket.remoteAddress) || '?';
-  if ((perIp.get(ip) || 0) >= MAX_PER_IP) { socket.destroy(); return; }
+  if ((perIp.get(ip) || 0) >= MAX_PER_IP || refuseConn(ip)) { socket.destroy(); return; }
   const fr = new Framer(), s = newSession(q => { socket.write(Buffer.concat(q.map(b => WS.frame(2, b)))); return socket.writableLength; }, () => socket.destroy(), socket.remoteAddress, ip);
   const push = WS.reader(socket, m => { try { for (const f of fr.push(m)) safeHandle(s, f); } catch (e) { s.close(); } }, () => s.close());
   socket.on('data', push); socket.on('close', () => s.close()); socket.on('error', () => s.close());
@@ -169,7 +184,7 @@ function start() {
     const t0 = process.hrtime.bigint();
     try { world.step(cfg.tickMs / 1000); } catch (e) { console.error('мир:', e); }
     const ms = Number(process.hrtime.bigint() - t0) / 1e6;
-    load.ticks++; load.sum += ms; if (ms > load.max) load.max = ms; if (ms > cfg.tickMs * 0.8) load.slow++;
+    load.ema = load.ema * 0.9 + ms * 0.1; load.ticks++; load.sum += ms; if (ms > load.max) load.max = ms; if (ms > cfg.tickMs * 0.8) load.slow++;
   }, cfg.tickMs).unref();
   setInterval(() => { load.ticks = 0; load.sum = 0; load.max = 0; load.slow = 0; load.since = Date.now(); }, 300000).unref();
   setInterval(() => { const n = Date.now(); for (const s of [...sessions.values()]) if (n - s.last > 240000) kick(s, 'Нет связи'); }, 10000).unref();
@@ -177,5 +192,6 @@ function start() {
   setInterval(() => { const n = Date.now(); for (const s of [...allSess]) if (s.state === 'new' && n - s.born > 15000) s.close(); else if (s.state !== 'new' && n - s.last > 300000) s.close(); }, 5000).unref();
   setInterval(() => { try { world.partyTick(); world.tradeTick(); } catch (e) { console.error('группа:', e); } }, 1500).unref();
 }
-const stats = () => ({ conns: allSess.size, ips: perIp.size, flags, tickAvg: load.ticks ? load.sum / load.ticks : 0, tickMax: load.max, slow: load.slow, ticks: load.ticks, mem: Math.round(process.memoryUsage().rss / 1048576), up: Math.round(process.uptime()), mobs: world.mobCount ? world.mobCount() : 0 });
-module.exports = { start, startTcp, acceptWs, issueToken, world, online: () => world.online(), stats };
+world.flagFn = flag;
+const stats = () => ({ overloaded: overloaded(), tickEma: Math.round(load.ema * 10) / 10, conns: allSess.size, ips: perIp.size, flags, tickAvg: load.ticks ? load.sum / load.ticks : 0, tickMax: load.max, slow: load.slow, ticks: load.ticks, mem: Math.round(process.memoryUsage().rss / 1048576), up: Math.round(process.uptime()), mobs: world.mobCount ? world.mobCount() : 0 });
+module.exports = { _t: { newSession, handle, safeHandle, allSess, sessions, refuseConn, overloaded, load }, start, startTcp, acceptWs, issueToken, world, online: () => world.online(), stats };

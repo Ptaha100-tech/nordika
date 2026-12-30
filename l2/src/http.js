@@ -12,7 +12,18 @@ const VERSION = { game: '0.1.0', minApp: '0.1.0' };
 
 const hits = new Map();   // ip -> [время обращений]
 function limited(ip, max, windowMs) {
+  if (hits.size > 40000) hits.clear();   // защита памяти от потока разных адресов
   const n = Date.now(), a = (hits.get(ip) || []).filter(t => n - t < windowMs); a.push(n); hits.set(ip, a); return a.length > max;
+}
+/* неудачные входы: считаем и по паре «логин + адрес», и по самому логину (подбор с разных адресов) */
+const fails = new Map();
+setInterval(() => { const n = Date.now(); for (const [k, v] of fails) if (v.until < n && n - v.at > 600000) fails.delete(k); }, 60000).unref();
+function failKey(k, max) { const v = fails.get(k); return !!v && v.n >= max && Date.now() < v.until; }
+function failAdd(k, max) {
+  if (fails.size > 40000) fails.clear();
+  const n = Date.now(), v = fails.get(k) || { n: 0, at: n, until: 0 };
+  if (n - v.at > 600000) { v.n = 0; v.at = n; }
+  v.n++; if (v.n >= max) v.until = n + 600000; fails.set(k, v);
 }
 setInterval(() => hits.clear(), 10 * 60 * 1000).unref();
 const ipOf = req => { const x = req.headers['x-forwarded-for']; return (req.socket.remoteAddress === '127.0.0.1' && x ? String(x).split(',')[0].trim() : req.socket.remoteAddress) || '?'; };
@@ -82,6 +93,7 @@ async function api(req, res, url) {
   if (url === '/api/status') return send(res, 200, { name: cfg.serverName, online: game.online(), max: cfg.maxPlayers, rates: 'x' + cfg.rates.xp, version: VERSION, servers: servers() });
   if (url === '/api/top') {
     if (req.method !== 'GET') return send(res, 405, { error: 'Только GET' });
+    if (limited('t' + ip, 60, 60000)) return send(res, 429, { error: 'Слишком часто' });
     const R = game.world.rankData();
     return send(res, 200, { online: game.online(), total: R.total, heroes: R.top.slice(0, 10).map(h => ({ n: h.n, l: h.l, r: h.r, c: h.c, p: h.p, on: h.on })), pvp: R.warTop.slice(0, 10), clans: R.clans.slice(0, 5) });
   }
@@ -95,8 +107,10 @@ async function api(req, res, url) {
   }
   if (url === '/api/login') {
     if (limited('l' + ip, 20, 60000)) return send(res, 429, { error: 'Слишком много попыток, подождите минуту' });
+    const lk = String(b.login || '').toLowerCase().slice(0, 40);
+    if (failKey('p' + lk + '|' + ip, 8) || failKey('a' + lk, 40)) return send(res, 429, { error: 'Слишком много неверных паролей, подождите 10 минут' });
     const a = store.checkLogin(b.login, b.password);
-    if (!a) return send(res, 401, { error: 'Неверный логин или пароль' });
+    if (!a) { failAdd('p' + lk + '|' + ip, 8); failAdd('a' + lk, 40); return send(res, 401, { error: 'Неверный логин или пароль' }); }
     if (a.banned) return send(res, 403, { error: 'Аккаунт заблокирован' });
     return send(res, 200, { ok: true, login: a.login, token: game.issueToken(a.login), servers: servers(), version: VERSION });
   }
@@ -105,6 +119,7 @@ async function api(req, res, url) {
     const text = String(b.text || '').slice(0, 200000); if (!text) return send(res, 400, { error: 'Пусто' });
     const dir = path.join(cfg.dataDir, 'diag'); fs.mkdirSync(dir, { recursive: true });
     const id = new Date().toISOString().replace(/[:.]/g, '-') + '-' + crypto.randomBytes(3).toString('hex');
+    try { const old = fs.readdirSync(dir).filter(x => x.endsWith('.txt')).map(x => [x, fs.statSync(path.join(dir, x)).mtimeMs]).sort((p, q) => p[1] - q[1]); while (old.length >= 400) fs.unlinkSync(path.join(dir, old.shift()[0])); } catch (e) { /* не страшно */ }
     fs.writeFileSync(path.join(dir, id + '.txt'), 'device: ' + String(b.device || '').slice(0, 200) + '\nlogin: ' + String(b.login || '').slice(0, 40) + '\n\n' + text);
     return send(res, 200, { ok: true, id });
   }
@@ -113,8 +128,10 @@ async function api(req, res, url) {
 
 function start() {
   buildManifest();
-  const srv = http.createServer(async (req, res) => {
+  const srv = http.createServer({ connectionsCheckingInterval: 5000 }, async (req, res) => {
     try {
+      const hip = ipOf(req);
+      if (limited('h' + hip, 600, 60000)) { res.writeHead(429, { 'Retry-After': '30' }); return res.end('Слишком много запросов'); }
       const url = req.url.split('?')[0];
       if (url.startsWith('/api/')) return await api(req, res, url);
       if (url === '/sw.js') { res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -132,6 +149,8 @@ function start() {
       return serveFile(req, res, f, { 'Cache-Control': 'no-cache', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' });
     } catch (e) { try { res.writeHead(500); res.end(); } catch (x) { /* закрыто */ } }
   });
+  srv.headersTimeout = 15000; srv.requestTimeout = 30000; srv.keepAliveTimeout = 8000; srv.maxHeadersCount = 60; srv.maxConnections = 4000;
+  srv.on('clientError', (e, sock) => { try { sock.destroy(); } catch (x) { /* уже закрыт */ } });
   srv.on('upgrade', (req, socket) => { if (req.url.split('?')[0] === cfg.wsPath) game.acceptWs(req, socket); else socket.destroy(); });
   srv.listen(cfg.httpPort, () => console.log('HTTP: порт ' + cfg.httpPort));
   return srv;
