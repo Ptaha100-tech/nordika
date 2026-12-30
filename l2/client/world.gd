@@ -2717,18 +2717,67 @@ func _draw_ground(lo: Vector2, hi: Vector2) -> void:
 				sy += st
 
 ## дороги между городами: тёмная кайма и светлая тропа посередине
-func _draw_roads(lo: Vector2, hi: Vector2) -> void:
+var _road_cache: Array = []
+
+## Готовим дороги один раз: края, полотно, колеи и цвет по местности (трава, болото, снег, пепел).
+func _road_build() -> void:
+	_road_cache = []
 	for pts in WD.ROADS:
+		var n: int = pts.size()
 		var mn := Vector2(1.0e9, 1.0e9)
 		var mx := Vector2(-1.0e9, -1.0e9)
-		for q in pts:
+		var ra := PackedVector2Array()
+		var rb := PackedVector2Array()
+		var cols := PackedColorArray()
+		var body := PackedColorArray()
+		var ped := PackedVector2Array()
+		for i in n:
+			var q: Vector2 = pts[i]
 			mn = mn.min(q)
 			mx = mx.max(q)
-		if mx.x < lo.x - 100.0 or mn.x > hi.x + 100.0 or mx.y < lo.y - 100.0 or mn.y > hi.y + 100.0:
+			var d: Vector2 = (pts[mini(i + 1, n - 1)] - pts[maxi(i - 1, 0)]).normalized()
+			var nr := Vector2(-d.y, d.x)
+			ra.append(q + nr * 15.0)
+			rb.append(q - nr * 15.0)
+			var z := _zone_at(q)
+			var base := Color(0.46, 0.36, 0.23)
+			var edge := Color(0.18, 0.13, 0.08)
+			if z == 1:
+				base = Color(0.36, 0.31, 0.2)
+				edge = Color(0.12, 0.11, 0.07)
+			elif z == 2:
+				base = Color(0.52, 0.5, 0.5)
+				edge = Color(0.28, 0.29, 0.33)
+			elif z == 3:
+				base = Color(0.3, 0.24, 0.2)
+				edge = Color(0.1, 0.08, 0.07)
+			var wob := 0.9 + 0.1 * sin(float(i) * 0.7)
+			cols.append(Color(edge.r, edge.g, edge.b, 0.4))
+			body.append(Color(base.r * wob, base.g * wob, base.b * wob, 0.92))
+			if i % 3 == 1:
+				var h := hash(Vector2i(int(q.x / 7.0), int(q.y / 7.0)))
+				if (h & 7) < 3:
+					ped.append(q + nr * (float((h >> 4) & 63) - 31.0))
+		_road_cache.append({"p": PackedVector2Array(pts), "a": ra, "b": rb, "edge": cols, "body": body, "ped": ped, "mn": mn, "mx": mx})
+
+func _draw_roads(lo: Vector2, hi: Vector2) -> void:
+	if _road_cache.is_empty():
+		_road_build()
+	for r in _road_cache:
+		var mn: Vector2 = r["mn"]
+		var mx: Vector2 = r["mx"]
+		if mx.x < lo.x - 120.0 or mn.x > hi.x + 120.0 or mx.y < lo.y - 120.0 or mn.y > hi.y + 120.0:
 			continue
-		draw_polyline(pts, Color(0.2, 0.15, 0.1, 0.42), 104.0, true)
-		draw_polyline(pts, Color(0.55, 0.45, 0.31, 0.5), 76.0, true)
-		draw_polyline(pts, Color(0.66, 0.56, 0.4, 0.28), 36.0, true)
+		var pts: PackedVector2Array = r["p"]
+		draw_polyline_colors(pts, r["edge"], 112.0, true)
+		draw_polyline_colors(pts, r["edge"], 90.0, true)
+		draw_polyline_colors(pts, r["body"], 72.0, true)
+		draw_polyline(pts, Color(0.75, 0.65, 0.47, 0.2), 30.0, true)
+		draw_polyline(r["a"], Color(0.14, 0.1, 0.06, 0.38), 6.0, true)
+		draw_polyline(r["b"], Color(0.14, 0.1, 0.06, 0.38), 6.0, true)
+		for q in r["ped"]:
+			if q.x > lo.x and q.x < hi.x and q.y > lo.y and q.y < hi.y:
+				draw_circle(q, 4.0, Color(0.35, 0.3, 0.24, 0.8))
 
 ## Новые картинки сделаны вдвое крупнее прежних (чётче на экранах телефонов), поэтому их рисуем с поправкой
 func _dk(nm: String) -> float:

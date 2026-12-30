@@ -281,11 +281,38 @@ const TOWNS = [
 /** дороги между городами: вдоль них идут звери с постепенно растущим уровнем */
 const ROADS = [[1, 2], [1, 5], [5, 9], [5, 7], [7, 10], [9, 10], [2, 9], [2, 6], [2, 11], [6, 11], [9, 12], [10, 12], [11, 12], [11, 3],
   [3, 13], [3, 8], [3, 14], [13, 14], [14, 12], [14, 4], [12, 15], [15, 4]];
-/** точка на дороге между городами a и b (f от 0 до 1): дорога слегка изгибается, а не идёт по линейке */
+/** точка на дороге между городами a и b (f от 0 до 1). Дорога петляет: крупная дуга, пара поменьше и мелкая рябь;
+    у городов она выходит прямо, а посередине гуляет. Вариант изгиба подбирается так, чтобы дорога не задевала чужие
+    города, замки, Поле Раздора и подземелья. */
+const _roadCache = new Map();
+function _roadAt(A, B, v, f) {
+  const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy), nx = -dy / len, ny = dx / len;
+  const r = k => { const t = Math.sin((v + 1) * 12.9898 + k * 78.233) * 43758.5453; return t - Math.floor(t); };   // стабильный «случайный» набор
+  const env = Math.pow(Math.sin(Math.PI * f), 0.7);
+  const big = len * (0.05 + 0.06 * r(1)) * (r(2) < 0.5 ? -1 : 1) * Math.sin(Math.PI * (f * (0.9 + r(3) * 0.8)) + r(4) * 3);
+  const mid = len * (0.018 + 0.02 * r(5)) * Math.sin(2 * Math.PI * (f * (2 + r(6) * 1.5) + r(7)));
+  const rip = 110 * Math.sin(2 * Math.PI * (f * (6 + r(8) * 4) + r(9)));
+  const o = env * (big + mid) + Math.sin(Math.PI * f) * rip;
+  return { x: A.x + dx * f + nx * o, y: A.y + dy * f + ny * o };
+}
+function _roadOk(a, b, v) {
+  const A = TOWNS.find(t => t.id === a), B = TOWNS.find(t => t.id === b);
+  for (let i = 4; i <= 96; i++) {
+    const q = _roadAt(A, B, v, i / 100);
+    if (q.x < 300 || q.y < 700 || q.x > WORLD_W - 300 || q.y > WORLD_H - 300) return false;
+    for (const t of TOWNS) if (t.id !== a && t.id !== b && Math.hypot(q.x - t.x, q.y - t.y) < t.r + 700) return false;
+    if (Math.hypot(q.x - WAR.x, q.y - WAR.y) < WAR.r + 200) return false;
+    for (const c of [{ x: 32250, y: 24750 }, { x: 57000, y: 39750 }]) if (Math.hypot(q.x - c.x, q.y - c.y) < 900) return false;
+  }
+  return true;
+}
 function roadPoint(a, b, f) {
-  const A = TOWNS.find(t => t.id === a), B = TOWNS.find(t => t.id === b), len = Math.hypot(B.x - A.x, B.y - A.y);
-  const bend = Math.sin(Math.PI * f) * 0.03 * len * ((a * 7 + b * 3) % 2 ? 1 : -1) + Math.sin(f * 17 + a) * 120;
-  return { x: A.x + (B.x - A.x) * f - (B.y - A.y) / len * bend, y: A.y + (B.y - A.y) * f + (B.x - A.x) / len * bend };
+  const key = a + '-' + b; let v = _roadCache.get(key);
+  if (v === undefined) {
+    v = 0; for (let i = 0; i < 60; i++) if (_roadOk(a, b, i)) { v = i; break; }
+    _roadCache.set(key, v);
+  }
+  return _roadAt(TOWNS.find(t => t.id === a), TOWNS.find(t => t.id === b), v, f);
 }
 /** места охоты вне городов: туда ведут телепорты хранителей врат. boss — рейд-босс, живущий здесь */
 const SPOTS = [

@@ -22,7 +22,11 @@ for (const [k, a] of Object.entries(groups)) {
 const bosses = D.SPAWNS.filter(s => D.MOBS.find(x => x.id === s.mob).boss).length; void bosses;
 const kind = {}, qg = {}, style = {};
 for (const n of X.NPCS) { kind[n.tpl] = n.kind === 'quest' ? 'elder' : n.kind === 'tp' ? 'guide' : n.kind === 'shop' ? 'merchant' : n.kind; if (n.qg) qg[n.tpl] = n.qg; const t = X.TOWNS.find(x => x.id === n.town); if (t) style[n.tpl] = t.style; }
-const roads = X.ROADS.map(([a, b]) => '[' + Array.from({ length: 25 }, (_, i) => { const q = X.roadPoint(a, b, i / 24); return `Vector2(${Math.round(q.x)}, ${Math.round(q.y)})`; }).join(', ') + ']');
+const roads = X.ROADS.map(([a, b]) => {
+  const A = X.TOWNS.find(t => t.id === a), B = X.TOWNS.find(t => t.id === b);
+  const n = Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / 90) + 1;
+  return '[' + Array.from({ length: n }, (_, i) => { const q = X.roadPoint(a, b, i / (n - 1)); return `Vector2(${Math.round(q.x)}, ${Math.round(q.y)})`; }).join(', ') + ']';
+});
 const spots = X.SPOTS.map(t => `{"id": ${t.id}, "name": "${t.name}", "p": Vector2(${t.x}, ${t.y}), "lv": "${t.lv}", "boss": ${t.boss || 0}}`);
 const regions = X.REGIONS.map(r => `Vector3(${r[0]}, ${r[1]}, ${r[2]})`);
 const dict = o => '{' + Object.entries(o).map(([k, v]) => `${k}: ${typeof v === 'string' ? '"' + v + '"' : v}`).join(', ') + '}';

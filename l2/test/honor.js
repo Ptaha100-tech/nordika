@@ -73,7 +73,7 @@ ok(!w.pvpOk(D1, D2) && w.pvpWhy(D1, D2).includes('Дуэль'), 'в первые
 D1.duel.startAt = D2.duel.startAt = Date.now() - 1;
 ok(w.pvpOk(D1, D2) && w.pvpOk(D2, D1), 'после отсчёта бьют даже в городе');
 w.duelAction(D3.sess, 2, D1.id); ok(!D1.duelReq, 'нельзя вызвать занятого дуэлью');
-const kk = D1.char.kills | 0; D2.hp = 5; w.strike(D1, D2, { mult: 50 });
+const kk = D1.char.kills | 0; D2.hp = 5; for (let i = 0; i < 40 && D2.hp > 1; i++) w.strike(D1, D2, { mult: 50 });   // удар может промахнуться
 ok(D2.hp === 1 && !D2.dead && !D1.duel && !D2.duel, 'проигравший остаётся с 1 здоровьем, дуэль окончена');
 ok((D1.char.kills | 0) === kk && !w.isRed(D1) && !D1.char.honor, 'дуэль не даёт чести, кармы и убийств');
 w.duelAction(D1.sess, 2, D2.id); w.duelAction(D2.sess, 4, 0); ok(!D1.duel && !D2.duel, 'отказ отменяет вызов');
