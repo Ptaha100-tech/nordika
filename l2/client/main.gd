@@ -1,16 +1,16 @@
 extends Control
-## Клиент «Мир Рассвета»: обновление, вход, персонажи, мир, настройки, диагностика.
+## Клиент «BloodMoon: Dark Side»: обновление, вход, персонажи, мир, настройки, диагностика.
 
 const NetS = preload("res://net.gd")
 const WorldS = preload("res://world.gd")
 const VERSION := "0.1.0"
 const DEFAULT_HOST := "https://nordika-mobile.ru"
-const C_BG := Color("0d1320")
-const C_PANEL := Color("172033")
-const C_PANEL2 := Color("22304d")
+const C_BG := Color("1d150e")
+const C_PANEL := Color("2f2318")
+const C_PANEL2 := Color("473424")
 const C_GOLD := Color("e0b85c")
 const C_TEXT := Color("e9e4d4")
-const C_DIM := Color("8f98ad")
+const C_DIM := Color("9c8e7f")
 const C_RED := Color("ff7b6b")
 const C_TEAL := Color("7fd6c8")
 const RACES := ["Человек", "Эльф", "Тёмный эльф", "Орк", "Гном"]
@@ -209,10 +209,10 @@ func make_theme() -> Theme:
 	ThemeDB.fallback_font = font("bold")
 	t.set_color("font_color", "Label", C_TEXT)
 	var gold := Color("8f7a43")
-	t.set_stylebox("normal", "Button", skin(Color("3a4e7a"), Color("233254"), gold, 9, 0.14, 10))
-	t.set_stylebox("hover", "Button", skin(Color("4a6196"), Color("2d4069"), Color("c9a85a"), 9, 0.16, 10))
-	t.set_stylebox("pressed", "Button", skin(Color("1b2640"), Color("2a3b63"), Color("c9a85a"), 9, 0.0, 10))
-	t.set_stylebox("disabled", "Button", skin(Color("202a40"), Color("182034"), Color("3a4256"), 9, 0.0, 10))
+	t.set_stylebox("normal", "Button", skin(Color("70543d"), Color("4d3826"), gold, 9, 0.14, 10))
+	t.set_stylebox("hover", "Button", skin(Color("876b4b"), Color("614631"), Color("c9a85a"), 9, 0.16, 10))
+	t.set_stylebox("pressed", "Button", skin(Color("3b2b1d"), Color("5b422e"), Color("c9a85a"), 9, 0.0, 10))
+	t.set_stylebox("disabled", "Button", skin(Color("3b2d21"), Color("302319"), Color("4f4237"), 9, 0.0, 10))
 	var fo := StyleBoxFlat.new()
 	fo.bg_color = Color(0, 0, 0, 0)
 	fo.set_corner_radius_all(9)
@@ -223,11 +223,11 @@ func make_theme() -> Theme:
 	t.set_color("font_hover_color", "Button", Color.WHITE)
 	t.set_color("font_disabled_color", "Button", C_DIM)
 	var le := StyleBoxFlat.new()
-	le.bg_color = Color("0f1626")
+	le.bg_color = Color("231911")
 	le.set_corner_radius_all(6)
 	le.set_content_margin_all(10)
 	le.set_border_width_all(1)
-	le.border_color = Color(0.55, 0.62, 0.78, 0.5)
+	le.border_color = Color(0.702, 0.612, 0.505, 0.5)
 	t.set_stylebox("normal", "LineEdit", le)
 	t.set_stylebox("focus", "LineEdit", le)
 	t.set_color("font_color", "LineEdit", C_TEXT)
@@ -258,7 +258,7 @@ func mk_btn(text: String, cb: Callable, minw := 0, minh := 52) -> Button:
 
 func mk_panel(pad := 18) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", skin(Color(0.145, 0.19, 0.29, 0.97), Color(0.075, 0.105, 0.17, 0.97), Color("a98c47"), 14, 0.08, float(pad)))
+	p.add_theme_stylebox_override("panel", skin(Color(0.267, 0.202, 0.149, 0.97), Color(0.156, 0.115, 0.080, 0.97), Color("a98c47"), 14, 0.08, float(pad)))
 	return p
 
 func new_screen() -> Control:
@@ -281,7 +281,7 @@ func new_screen() -> Control:
 	gt.fill_from = Vector2(0.5, 1.0)
 	gt.fill_to = Vector2(0.5, 0.0)
 	var gr := Gradient.new()
-	gr.colors = PackedColorArray([Color(0.85, 0.5, 0.2, 0.42), Color(0.25, 0.2, 0.4, 0.18), Color(0, 0, 0, 0)])
+	gr.colors = PackedColorArray([Color(0.85, 0.5, 0.2, 0.42), Color(0.368, 0.279, 0.206, 0.18), Color(0, 0, 0, 0)])
 	gr.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
 	gt.gradient = gr
 	gt.width = 256
@@ -313,7 +313,14 @@ func corner_buttons(root: Control) -> void:
 	v.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 16)
 
 func title_block(parent: Container) -> void:
-	parent.add_child(mk_label("МИР РАССВЕТА", 44, C_GOLD, true))
+	var lg := TextureRect.new()
+	lg.texture = load("res://art/hud/logo.png")
+	lg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	lg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	lg.custom_minimum_size = Vector2(0, 150 if portrait else 96)
+	parent.add_child(lg)
+	parent.add_child(mk_label("BLOODMOON", 44, C_GOLD, true))
+	parent.add_child(mk_label("DARK SIDE", 20, Color("c8493c"), true))
 	parent.add_child(mk_label("Онлайн-игра · опыт ×10 · классические правила", 16, C_DIM, true))
 
 # ================================================================ окна
@@ -433,7 +440,7 @@ func show_settings() -> void:
 
 func device_text() -> String:
 	var mem := OS.get_memory_info()
-	var t := "Мир Рассвета, версия %s\n" % VERSION
+	var t := "BloodMoon: Dark Side, версия %s\n" % VERSION
 	t += "Система: %s %s, устройство: %s\n" % [OS.get_name(), OS.get_version(), OS.get_model_name()]
 	t += "Godot: %s\n" % Engine.get_version_info().get("string", "?")
 	t += "Видео: %s\n" % RenderingServer.get_video_adapter_name()
@@ -672,7 +679,7 @@ func show_login(msg := "") -> void:
 	bh.add_child(b2)
 	pw.text_submitted.connect(func(_t): go.call(false))
 	if OS.has_feature("web"):
-		vb.add_child(mk_btn("Скачать приложение для Android", func(): OS.shell_open(base + "/mir-rassveta.apk"), 0, 44))
+		vb.add_child(mk_btn("Скачать приложение для Android", func(): OS.shell_open(base + "/bloodmoon.apk"), 0, 44))
 	status_lbl = err
 	var s: Dictionary = await http(HTTPClient.METHOD_GET, "/api/status")
 	if is_instance_valid(info):

@@ -1,4 +1,4 @@
-name: Мир Рассвета, сборка клиента
+name: BloodMoon: Dark Side, сборка клиента
 on:
   workflow_dispatch:
   push:
@@ -48,21 +48,21 @@ jobs:
           rm -f ../web/index.*
           $G --headless --export-release Web ../web/index.html
           sed -i "s/^version\/code=.*/version\/code=${{ github.run_number }}/; s/^version\/name=.*/version\/name=\"0.1.${{ github.run_number }}\"/" export_presets.cfg
-          $G --headless --export-debug Android ../build/mir-rassveta.apk
+          $G --headless --export-debug Android ../build/bloodmoon.apk
           $G --headless --export-pack Android ../build/client-${{ github.run_number }}.pck
           ls -la ../build ../web
       - name: Архив для браузера
         run: cd l2 && zip -qr build/web.zip web
       - uses: actions/upload-artifact@v4
         with:
-          name: mir-rassveta
+          name: bloodmoon
           path: l2/build/*
       - name: Положить клиент в ветку l2-web (оттуда его берёт сервер)
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           rm -rf /tmp/pub && mkdir /tmp/pub
           cp -r l2/web/. /tmp/pub/
-          cp l2/build/mir-rassveta.apk /tmp/pub/
+          cp l2/build/bloodmoon.apk /tmp/pub/
           cp l2/build/client-*.pck /tmp/pub/
           cd /tmp/pub
           git init -q -b l2-web
@@ -75,4 +75,4 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release delete l2-latest --yes --cleanup-tag || true
-          gh release create l2-latest l2/build/mir-rassveta.apk l2/build/web.zip --title "Мир Рассвета: последняя сборка" --notes "Сборка клиента для Android и браузера"
+          gh release create l2-latest l2/build/bloodmoon.apk l2/build/web.zip --title "BloodMoon Dark Side: последняя сборка" --notes "Сборка клиента для Android и браузера"

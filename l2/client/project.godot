@@ -1,10 +1,10 @@
-; Клиент «Мир Рассвета» (Godot 4.4)
+; Клиент «BloodMoon: Dark Side» (Godot 4.4)
 config_version=5
 
 [application]
 
-config/name="Мир Рассвета"
-config/description="Клиент онлайн-игры «Мир Рассвета»"
+config/name="BloodMoon: Dark Side"
+config/description="Клиент онлайн-игры «BloodMoon: Dark Side»"
 run/main_scene="res://boot.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
 config/icon="res://icon.svg"

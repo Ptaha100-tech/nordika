@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Ставит и запускает игру «Мир Рассвета» (папка l2). Если что-то не получилось, старый сайт остаётся как был.
+# Ставит и запускает игру «BloodMoon: Dark Side» (папка l2). Если что-то не получилось, старый сайт остаётся как был.
 set -uo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 APP=/opt/l2
@@ -10,6 +10,7 @@ id l2 >/dev/null 2>&1 || useradd --system --home "$APP" --shell /usr/sbin/nologi
 # 1. сервер
 rm -rf "$APP/src"
 cp -r "$SRC/l2/src" "$SRC/l2/package.json" "$APP/"
+rm -rf "$APP/site"; cp -r "$SRC/l2/site" "$APP/site"
 [ -f "$SRC/admin.json" ] && cp "$SRC/admin.json" "$APP/admin.json" || true
 mkdir -p "$APP/updates"
 cp -r "$SRC/l2/updates/." "$APP/updates/" 2>/dev/null || true
@@ -92,7 +93,7 @@ if [ ! -f "$DATA/switched" ]; then
   if [ "$OK" = "1" ]; then
     systemctl disable nordika >/dev/null 2>&1 || true
     touch "$DATA/switched"
-    echo "Сайт переключён на «Мир Рассвета». Данные викингов сохранены в /var/lib/nordika."
+    echo "Сайт переключён на «BloodMoon: Dark Side». Данные викингов сохранены в /var/lib/nordika."
   else
     systemctl stop l2game; systemctl disable l2game >/dev/null 2>&1
     systemctl start nordika

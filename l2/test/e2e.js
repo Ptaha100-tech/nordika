@@ -79,7 +79,11 @@ const login_ = login;
   ok((await req('POST', '/api/login', { login: 'nobody', password: 'x' })).code === 401, 'неверный вход отклонён');
   ok((await req('POST', '/api/register', { login: 'a', password: '1' })).code === 400, 'короткий логин отклонён');
   ok((await req('POST', '/api/diag', { text: 'тест диагностики', device: 'test' })).code === 200, 'диагностика принята');
-  ok((await req('GET', '/')).body.toString().includes('Мир Рассвета'), 'главная страница');
+  ok((await req('GET', '/')).body.toString().includes('BloodMoon: Dark Side'), 'главная страница');
+  { const pl = await req('GET', '/play'); ok(pl.code === 200 && /<canvas|godot|Godot/i.test(pl.body.toString()), 'игра открывается по /play');
+    const tp = await req('GET', '/api/top'); ok(tp.code === 200 && Array.isArray(JSON.parse(tp.body.toString()).heroes), 'рейтинг для сайта /api/top');
+    const im = await req('GET', '/img/cover-s.webp'); ok(im.code === 200 && im.body.length > 5000, 'картинки сайта отдаются');
+    ok((await req('GET', '/robots.txt')).body.toString().includes('Sitemap'), 'robots.txt'); }
 
   const a = await enter('tcp', 'tcpuser', 'Рагнар', 0);
   const b = await enter('ws', 'wsuser', 'Элис', 1);

@@ -6,7 +6,7 @@ const store = require('./store');
 const game = require('./game');
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
-  '.wasm': 'application/wasm', '.apk': 'application/vnd.android.package-archive', '.pck': 'application/octet-stream', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml',
+  '.wasm': 'application/wasm', '.apk': 'application/vnd.android.package-archive', '.pck': 'application/octet-stream', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.xml': 'application/xml', '.txt': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml',
   '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.apk': 'application/vnd.android.package-archive' };
 const VERSION = { game: '0.1.0', minApp: '0.1.0' };
 
@@ -80,6 +80,11 @@ async function api(req, res, url) {
   if (url.startsWith('/api/admin/')) { if (!adminHandle) adminHandle = require('./admin')(game, send, body, limited, ipOf); return adminHandle(req, res, url); }
   if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Allow-Methods': 'GET,POST' }); return res.end(); }
   if (url === '/api/status') return send(res, 200, { name: cfg.serverName, online: game.online(), max: cfg.maxPlayers, rates: 'x' + cfg.rates.xp, version: VERSION, servers: servers() });
+  if (url === '/api/top') {
+    if (req.method !== 'GET') return send(res, 405, { error: 'Только GET' });
+    const R = game.world.rankData();
+    return send(res, 200, { online: game.online(), total: R.total, heroes: R.top.slice(0, 10).map(h => ({ n: h.n, l: h.l, r: h.r, c: h.c, p: h.p, on: h.on })), pvp: R.warTop.slice(0, 10), clans: R.clans.slice(0, 5) });
+  }
   if (url === '/api/manifest') { if (Date.now() - manifest.at > 60000) buildManifest(); return send(res, 200, manifest); }
   if (req.method !== 'POST') return send(res, 404, { error: 'Нет такого запроса' });
   let b; try { b = JSON.parse(await body(req, url === '/api/diag' ? 262144 : 4096) || '{}'); } catch (e) { return send(res, 400, { error: 'Неверный запрос' }); }
@@ -117,7 +122,11 @@ function start() {
       if (url.startsWith('/updates/')) { const f = safeJoin(cfg.updatesDir, url.slice(9)); return f ? serveFile(req, res, f, { 'Cache-Control': 'public, max-age=3600' }) : (res.writeHead(400), res.end()); }
       if (url === '/guide' || url === '/help') return serveFile(req, res, path.join(__dirname, 'guide.html'), { 'Cache-Control': 'no-cache' });
       if (url === '/admin') return serveFile(req, res, path.join(__dirname, 'admin.html'), { 'Cache-Control': 'no-store' });
-      const rel = url === '/' ? 'index.html' : url.slice(1);
+      if (url === '/') return serveFile(req, res, path.join(cfg.siteDir, 'index.html'), { 'Cache-Control': 'no-cache' });
+      if (url === '/play') return serveFile(req, res, path.join(cfg.webDir, 'index.html'), { 'Cache-Control': 'no-cache', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' });
+      if (url === '/mir-rassveta.apk') return serveFile(req, res, path.join(cfg.webDir, 'bloodmoon.apk'), { 'Cache-Control': 'no-cache' });
+      { const sf = safeJoin(cfg.siteDir, url.slice(1)); if (sf && url !== '/index.html' && require('fs').existsSync(sf) && require('fs').statSync(sf).isFile()) return serveFile(req, res, sf, { 'Cache-Control': 'public, max-age=3600' }); }
+      const rel = url.slice(1) || 'index.html';
       const f = safeJoin(cfg.webDir, rel); if (!f) { res.writeHead(400); return res.end(); }
       const big = /\.(wasm|pck)$/.test(f);
       return serveFile(req, res, f, { 'Cache-Control': 'no-cache', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' });

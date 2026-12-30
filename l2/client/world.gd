@@ -13,7 +13,7 @@ const VILLAGE := Vector2(2000, 2000)
 const VILLAGE_R: float = WD.TOWN_R
 const MOB_COLORS := [Color("8a7f72"), Color("7d8b4a"), Color("d8d2bd"), Color("5fa04e"), Color("4f8f8a")]
 const C_TEXT := Color("e9e4d4")
-const C_DIM := Color("8f98ad")
+const C_DIM := Color("9c8e7f")
 const C_GOLD := Color("e0b85c")
 const C_TEAL := Color("7fd6c8")
 
@@ -150,7 +150,7 @@ func _bar(col: Color, h: int) -> ProgressBar:
 	b.show_percentage = false
 	b.custom_minimum_size = Vector2(0, h)
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.02, 0.03, 0.06, 0.78)
+	bg.bg_color = Color(0.055, 0.038, 0.024, 0.78)
 	bg.set_corner_radius_all(maxi(3, h / 3))
 	bg.set_border_width_all(1)
 	bg.border_color = Color(0.85, 0.72, 0.4, 0.35)
@@ -287,7 +287,7 @@ func _build_hud() -> void:
 	face_clip.size = Vector2(66.3, 66.3)
 	pm.add_child(face_clip)
 	var fbg := ColorRect.new()
-	fbg.color = Color(0.13, 0.16, 0.24)
+	fbg.color = Color(0.221, 0.171, 0.131)
 	fbg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	fbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	face_clip.add_child(fbg)
@@ -681,7 +681,7 @@ func _joy_draw() -> void:
 	var base := _htex("joy_base")
 	var knob := _htex("joy_knob")
 	if base == null or knob == null:
-		joy.draw_circle(c, 84, Color(0.05, 0.07, 0.12, 0.42))
+		joy.draw_circle(c, 84, Color(0.110, 0.080, 0.055, 0.42))
 		joy.draw_circle(c + joy_vec * 54.0, 34, Color(0.83, 0.69, 0.35, 0.5))
 		return
 	var on := joy_finger != -1
@@ -869,7 +869,7 @@ func _edit_panel() -> void:
 	edit_panel = PanelContainer.new()
 	edit_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var esb := StyleBoxFlat.new()
-	esb.bg_color = Color(0.06, 0.09, 0.15, 0.96)
+	esb.bg_color = Color(0.138, 0.099, 0.067, 0.96)
 	esb.border_color = Color(0.83, 0.69, 0.35, 0.9)
 	esb.set_border_width_all(2)
 	esb.set_corner_radius_all(10)
@@ -1308,7 +1308,7 @@ func _skill_detail(vb: VBoxContainer, sid: int) -> void:
 	var ok := int(s.ok) == 1
 	var pnl := PanelContainer.new()
 	var sbx := StyleBoxFlat.new()
-	sbx.bg_color = Color(0.07, 0.09, 0.14, 0.95)
+	sbx.bg_color = Color(0.129, 0.098, 0.072, 0.95)
 	sbx.set_corner_radius_all(8)
 	sbx.set_border_width_all(1)
 	sbx.border_color = Color("6b5a34")
@@ -2355,7 +2355,7 @@ func _draw_labels(ci: CanvasItem) -> void:
 		var nm_col := Color.WHITE
 		if mob:
 			var d := int(e.level) - my_lvl
-			nm_col = Color("ff7b6b") if d >= 4 else (Color("ffd24a") if d >= 1 else (Color.WHITE if d >= -3 else Color("9aa5b8")))
+			nm_col = Color("ff7b6b") if d >= 4 else (Color("ffd24a") if d >= 1 else (Color.WHITE if d >= -3 else Color("a69888")))
 			if int(e.tpl) >= 23:
 				nm_col = Color("d98bff")
 		elif is_me:
@@ -2954,8 +2954,8 @@ func _draw_neff_sign(p: Vector2, font: Font, seed: float) -> void:
 		draw_circle(c, rr, Color(0.35, 0.85, 1.0, glow_a * (0.35 + 0.15 * float(k))))
 	# доска
 	var board := Rect2(c + Vector2(-50, -21), Vector2(100, 42))
-	draw_rect(board.grow(3), Color(0.06, 0.07, 0.12, 0.95))
-	draw_rect(board, Color(0.09, 0.11, 0.2, 0.97))
+	draw_rect(board.grow(3), Color(0.110, 0.084, 0.062, 0.95))
+	draw_rect(board, Color(0.184, 0.136, 0.096, 0.97))
 	var edge := Color(0.45, 0.95, 1.0, 0.95 * pulse * flick)
 	draw_rect(board, edge, false, 2.0)
 	draw_rect(board.grow(-5), Color(edge.r, edge.g, edge.b, 0.28 * pulse), false, 1.0)
@@ -3211,7 +3211,7 @@ func _ring_btn(icon: Texture2D, cap_text: String, w: float, h: float, ring: floa
 	var d := ring * 0.74
 	var x0 := (w - ring) / 2.0
 	var disc := ColorRect.new()
-	disc.color = Color(0.1, 0.12, 0.18)
+	disc.color = Color(0.166, 0.129, 0.100)
 	disc.position = Vector2((w - d) / 2.0, (ring - d) / 2.0)
 	disc.size = Vector2(d, d)
 	disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3295,7 +3295,7 @@ func _tick_potions() -> void:
 			b.modulate = Color(0.5, 0.5, 0.55)
 		elif rem > 0:
 			cap.text = "%d с" % int(ceil(rem / 1000.0))
-			b.modulate = Color(0.6, 0.6, 0.7)
+			b.modulate = Color(0.630, 0.583, 0.528)
 		else:
 			cap.text = "×%d" % total
 			b.modulate = Color.WHITE
@@ -3351,7 +3351,7 @@ func _row(list: VBoxContainer, title: String, sub: String, btn_text: String, cb:
 	_next_btn2 = []
 	var p := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.13, 0.19, 0.31, 0.9)
+	sb.bg_color = Color(0.285, 0.206, 0.142, 0.9)
 	sb.set_corner_radius_all(8)
 	sb.set_content_margin_all(8)
 	p.add_theme_stylebox_override("panel", sb)
@@ -3483,7 +3483,7 @@ func show_daily() -> void:
 	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 52))
 	_restore_scroll(keep)
 
-const GRADE_COL := [Color("6b7388"), Color("6fbf73"), Color("5aa0ff"), Color("b57aff"), Color("ffb347")]
+const GRADE_COL := [Color("7a6e60"), Color("6fbf73"), Color("5aa0ff"), Color("b57aff"), Color("ffb347")]
 var bag_sel := 0
 
 func _cell_btn(cb: Callable) -> Button:
@@ -3508,7 +3508,7 @@ func _cell_btn(cb: Callable) -> Button:
 
 func _slot_box(col: Color, filled: bool, selected: bool) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.13, 0.18, 0.30) if filled else Color(0.07, 0.10, 0.17)
+	sb.bg_color = Color(0.276, 0.201, 0.140) if filled else Color(0.156, 0.113, 0.077)
 	sb.set_border_width_all(3 if selected else 2)
 	sb.border_color = Color("ffe08a") if selected else col
 	sb.set_corner_radius_all(10)
@@ -3536,7 +3536,7 @@ func _item_cell(it, size: float, cb: Callable, empty_name := "") -> Button:
 	var filled: bool = it != null
 	var t := int(it.t) if filled else 0
 	var selected: bool = filled and int(it.u) == bag_sel
-	var col := _item_col(t) if filled else Color("33405c")
+	var col := _item_col(t) if filled else Color("554233")
 	for sn in ["normal", "hover", "pressed", "focus"]:
 		b.add_theme_stylebox_override(sn, _slot_box(col, filled, selected))
 	if filled:
@@ -3557,7 +3557,7 @@ func _item_cell(it, size: float, cb: Callable, empty_name := "") -> Button:
 	else:
 		b.text = empty_name
 		b.add_theme_font_size_override("font_size", 12)
-		b.add_theme_color_override("font_color", Color("5d6a88"))
+		b.add_theme_color_override("font_color", Color("7a6a56"))
 	return b
 
 func _corner_label(txt: String, col: Color, right: bool) -> Label:
@@ -3587,7 +3587,7 @@ func _bag_find(uid: int) -> Dictionary:
 func _bag_detail(vb: VBoxContainer) -> void:
 	var p := PanelContainer.new()
 	p.custom_minimum_size = Vector2(0, 124)
-	p.add_theme_stylebox_override("panel", _slot_box(Color("2c3a5c"), false, false))
+	p.add_theme_stylebox_override("panel", _slot_box(Color("553f2e"), false, false))
 	vb.add_child(p)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 12)
@@ -3679,10 +3679,10 @@ func show_inventory() -> void:
 	var pp := PanelContainer.new()
 	pp.custom_minimum_size = Vector2(150, 142)
 	var psb := StyleBoxFlat.new()
-	psb.bg_color = Color(0.06, 0.09, 0.15)
+	psb.bg_color = Color(0.138, 0.099, 0.067)
 	psb.set_corner_radius_all(14)
 	psb.set_border_width_all(2)
-	psb.border_color = Color("3b4a70")
+	psb.border_color = Color("674f3c")
 	pp.add_theme_stylebox_override("panel", psb)
 	var hero := TextureRect.new()
 	var tpl := int(ents[me_id].tpl) if ents.has(me_id) else 0
@@ -3951,7 +3951,7 @@ func _map_draw(c: Control, big: bool) -> void:
 		# малая карта: окно вокруг героя, 12 000 шагов в ширину
 		f = sz.x / 12000.0
 		off = sz * 0.5 - Vector2(ents[me_id].x, ents[me_id].y) * f
-	c.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.05, 0.07, 0.1, 0.9))
+	c.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.092, 0.070, 0.052, 0.9))
 	var cell := 1200.0 if big else 600.0
 	var cx0 := 0
 	var cx1 := int(WORLD_W / cell)
@@ -4043,7 +4043,7 @@ func _map_draw(c: Control, big: bool) -> void:
 ## цвет и слово по разнице уровней: подсказывает, куда идти охотиться
 func _diff_col(d: int) -> Color:
 	if d <= -6:
-		return Color("8f98ad")
+		return Color("9c8e7f")
 	if d <= 1:
 		return Color("6fd36f")
 	if d <= 3:
@@ -4249,7 +4249,7 @@ func show_emblem_editor() -> void:
 		for y in range(12):
 			for x in range(16):
 				var rc := Rect2(x * cell, y * cell, cell, cell)
-				grid.draw_rect(rc, Color(0.2, 0.24, 0.32) if (x + y) % 2 == 0 else Color(0.16, 0.2, 0.27))
+				grid.draw_rect(rc, Color(0.294, 0.239, 0.194) if (x + y) % 2 == 0 else Color(0.248, 0.198, 0.157))
 				var pc: Color = emb_px[y * 16 + x]
 				if pc.a > 0.5:
 					grid.draw_rect(rc, pc)
@@ -4704,7 +4704,7 @@ func _rebuild_skills() -> void:
 		pst.content_margin_left = 0
 		b.add_theme_stylebox_override("pressed", pst)
 		var disc := ColorRect.new()
-		disc.color = Color(0.1, 0.12, 0.18)
+		disc.color = Color(0.166, 0.129, 0.100)
 		disc.position = Vector2(16, 8)
 		disc.size = Vector2(46, 46)
 		disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -4750,7 +4750,7 @@ func _tick_skills() -> void:
 		if rem > 0:
 			if cap != null:
 				cap.text = "%.0f с" % ceil(rem / 1000.0)
-			b.modulate = Color(0.6, 0.6, 0.7)
+			b.modulate = Color(0.630, 0.583, 0.528)
 		else:
 			if cap != null:
 				cap.text = "%s\n%d мп" % [str(s.name), int(s.mp)]

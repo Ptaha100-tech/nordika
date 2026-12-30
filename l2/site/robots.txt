@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /play
+
+Sitemap: https://nordika-mobile.ru/sitemap.xml
