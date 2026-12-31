@@ -361,7 +361,7 @@ module.exports = function install(World) {
         name: e.name, race: c.race, cls: c.cls, prof: c.prof || 0, level: e.level, exp: e.exp, expFrom: D.expFor(e.level), expTo: D.expFor(e.level + 1), sp: e.sp,
         hp: e.hp, maxHp: e.maxHp, mp: e.mp, maxMp: e.maxMp, patk: r(st.patk), pdef: r(st.pdef), matk: r(st.matk), mdef: r(st.mdef), atkSpd: st.atkSpd, speed: Math.round(st.speed), range: st.range,
         crit: r(0.08 + (m.crit || 0)), miss: r(Math.max(0, 0.05 - (m.acc || 0))), evade: r(m.evade || 0), dmgRed: r(m.dmgRed || 0), cdr: r(m.cdr || 0), hpRegen: r(m.hpRegen || 0), mpRegen: r(m.mpRegen || 0),
-        expBonus: r(m.exp || 0), adenaBonus: r(m.adena || 0), dropBonus: r(m.drop || 0), adena: c.adena | 0, pk: c.pkn | 0, karma: c.karma | 0, clan: cl ? cl.name : '', pvp: e.pvp ? 1 : 0, ...this.honorInfo(e), pvpDmg: r(m.pvpDmg || 0), pvpRed: r(m.pvpRed || 0), war: X.inWar(e) ? 1 : 0,
+        expBonus: r(m.exp || 0), adenaBonus: r(m.adena || 0), dropBonus: r(m.drop || 0), adena: c.adena | 0, pk: c.pkn | 0, karma: c.karma | 0, clan: cl ? cl.name : '', pvp: e.pvp ? 1 : 0, bot: sess.bot ? 1 : 0, ...this.honorInfo(e), pvpDmg: r(m.pvpDmg || 0), pvpRed: r(m.pvpRed || 0), war: X.inWar(e) ? 1 : 0,
         passives: X.SKILLS.filter(k => k.kind === 'passive' && this.skillMine(k, c) && e.level >= k.lvl).length,
       }));
     },

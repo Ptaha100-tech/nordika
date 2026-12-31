@@ -15,7 +15,7 @@ module.exports = World => {
   Object.assign(World.prototype, {
     isRed(e) { return e.type === 0 && (e.char.karma | 0) > 0; },
     /** бит 0: PvP включён, бит 1: красный ник */
-    pvpFlags(e) { return e.type === 0 ? (e.pvp ? 1 : 0) | (this.isRed(e) ? 2 : 0) : 0; },
+    pvpFlags(e) { return e.type === 0 ? (e.pvp ? 1 : 0) | (this.isRed(e) ? 2 : 0) | (e.sess && e.sess.bot ? 4 : 0) : 0; },   // бит 4: герой-бот
     pvpPacket(e) { return new Writer(S.PVP).i32(e.id).u8(this.pvpFlags(e)).i32(e.char.karma | 0).done(); },
     pvpPush(e) { const pk = this.pvpPacket(e); this.tell(e, pk); },
 

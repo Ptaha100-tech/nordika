@@ -260,6 +260,7 @@ footer p{max-width:46em;margin:12px auto 0}
 <section id="faq"><div class="wrap">
   <h2 class="rv">Частые вопросы</h2>
   <div class="faq rv">
+    <details><summary>Есть ли в игре боты?</summary><p>Да, в мире живут герои-боты: они качаются, ходят на задания и в PvP, общаются и меняются с игроками. Они всегда помечены значком «БОТ» у ника, меткой в окне героя и пометкой «(бот)» в чате, а в онлайне считаются отдельно. На вопрос «ты бот?» они отвечают честно.</p></details>
     <details><summary>Это бесплатно?</summary><p>Да. Игра бесплатна и в браузере, и на Android.</p></details>
     <details><summary>На каких устройствах можно играть?</summary><p>В браузере на телефоне, планшете и компьютере, а также приложением на Android. Аккаунт и герои общие.</p></details>
     <details><summary>Нужна ли регистрация по почте?</summary><p>Нет. Достаточно придумать логин и пароль. Сохраните пароль: восстановить его без почты можно только через администратора.</p></details>
@@ -289,7 +290,7 @@ footer p{max-width:46em;margin:12px auto 0}
 
   // онлайн
   fetch('/api/status').then(function(r){return r.json()}).then(function(j){
-    $('#online').textContent='Онлайн: '+j.online; $('#dot').classList.remove('off');
+    $('#online').textContent='Онлайн: '+j.online+(j.bots?' (+'+j.bots+' ботов)':''); $('#dot').classList.remove('off');
   }).catch(function(){ $('#online').textContent='Сервер готовится' });
 
   // кнопка Android: если файла пока нет, честно говорим об этом

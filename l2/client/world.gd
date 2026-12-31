@@ -39,6 +39,7 @@ var marker := Vector2.ZERO
 var marker_t := 0.0
 var ping_ms := 0
 var online := 0
+var online_bots := 0
 var ping_sent_at := 0
 var ping_timer := 0.0
 var dead := false
@@ -1164,6 +1165,8 @@ func _char_window() -> void:
 	_kv(g4, "Очки умений", str(int(d.sp)))
 	_kv(g4, "Клан", str(d.clan) if str(d.clan) != "" else "нет")
 	_kv(g4, "PvP", "включён" if int(d.pvp) == 1 else "выключен")
+	if int(d.get("bot", 0)) == 1:
+		_kv(g4, "Это", "бот сервера", Color("d8b45a"))
 	var kar := int(d.karma)
 	_kv(g4, "Убийств игроков (PK)", str(int(d.pk)), Color("ff8a8a") if kar > 0 else Color("e9eef7"))
 	if kar > 0:
@@ -1502,7 +1505,7 @@ func show_banner(text: String) -> void:
 		hud.add_child(banner)
 	banner.text = text
 
-func chat_add(ch: int, who: String, text: String) -> void:
+func chat_add(ch: int, who: String, text: String, from_bot := false) -> void:
 	var col := "#e9e4d4"
 	var tag := ""
 	match ch:
@@ -1530,7 +1533,8 @@ func chat_add(ch: int, who: String, text: String) -> void:
 	if ch == 4 or ch == 9 or who == "":
 		chat_log.append_text("[color=%s]%s%s[/color]\n" % [col, tag, t])
 	else:
-		chat_log.append_text("[color=%s]%s%s: %s[/color]\n" % [col, tag, who.replace("[", "[lb]"), t])
+		var bt := " [color=#b9a36a](бот)[/color][color=%s]" % col if from_bot else ""
+		chat_log.append_text("[color=%s]%s%s%s: %s[/color]\n" % [col, tag, who.replace("[", "[lb]"), bt, t])
 
 # ---------------------------------------------------------------- пакеты
 func on_packet(op: int, r: StreamPeerBuffer) -> void:
@@ -1596,11 +1600,14 @@ func on_packet(op: int, r: StreamPeerBuffer) -> void:
 			var ch := r.get_u8()
 			r.get_32()
 			var who := NetS.read_str(r)
-			chat_add(ch, who, NetS.read_str(r))
+			var ctext := NetS.read_str(r)
+			var from_bot: bool = r.get_position() < r.get_size() and r.get_u8() == 1
+			chat_add(ch, who, ctext, from_bot)
 		0x17:
 			var tag := r.get_32()
 			r.get_64()
 			online = r.get_32()
+			online_bots = r.get_32() if r.get_position() + 4 <= r.get_size() else 0
 			if tag == ping_sent_at:
 				ping_ms = Time.get_ticks_msec() - ping_sent_at
 		0x18:
@@ -2189,7 +2196,7 @@ func _process(delta: float) -> void:
 		ping_timer = 10.0
 		ping_sent_at = Time.get_ticks_msec()
 		net.send_i32(0x14, ping_sent_at)
-	lbl_net.text = "%d мс · онлайн %d" % [ping_ms, online] + (" · %d FPS" % Engine.get_frames_per_second() if main.cfg.get_value("ui", "fps", false) else "")
+	lbl_net.text = "%d мс · онлайн %d" % [ping_ms, online] + (" (+%d бот.)" % online_bots if online_bots > 0 else "") + (" · %d FPS" % Engine.get_frames_per_second() if main.cfg.get_value("ui", "fps", false) else "")
 	if target_id != 0:
 		if ents.has(target_id):
 			_refresh_target()
@@ -2372,6 +2379,12 @@ func _draw_labels(ci: CanvasItem) -> void:
 		if q >= 1 or e.id == target_id or is_me:
 			ci.draw_string(font, p + Vector2(-80, -r - 16), label, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, Color(0, 0, 0, 0.8))
 			ci.draw_string(font, p + Vector2(-80.5, -r - 16.5), label, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, nm_col)
+			if not mob and e.type == 0 and (int(e.get("pf", 0)) & 4) != 0:
+				var bw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+				var br := Rect2(p.x + bw / 2.0 + 4.0, p.y - r - 28.0, 26.0, 13.0)
+				ci.draw_rect(br, Color(0.16, 0.11, 0.05, 0.92))
+				ci.draw_rect(br, Color(0.85, 0.68, 0.3, 0.95), false, 1.0)
+				ci.draw_string(font, Vector2(br.position.x, br.position.y + 10.5), "БОТ", HORIZONTAL_ALIGNMENT_CENTER, 26, 9, Color(0.98, 0.86, 0.5))
 			var ecid := int(e.get("clan", 0))
 			if is_me and ecid == 0:
 				ecid = int(clan.get("id", 0))

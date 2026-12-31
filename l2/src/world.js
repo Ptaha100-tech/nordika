@@ -157,12 +157,12 @@ class World {
     if (text[0] === '/') {
       const m = /^\/(\S+)\s*(.*)$/.exec(text), cmd = m ? m[1].toLowerCase() : '', arg = m ? m[2] : '';
       if (cmd === 'inv' || cmd === 'пригласить') return this.partyAction(sess, 0, arg);
-      if (cmd === 'г' || cmd === 'p') { const p = e.party; if (!p) return this.sysmsg(sess, 'Вы не в группе.'); const pk = new Writer(S.CHAT).u8(5).i32(e.id).str(e.name).str(arg.slice(0, 160)).done(); for (const x of p.members) x.sess.send(pk); return; }
+      if (cmd === 'г' || cmd === 'p') { const p = e.party; if (!p) return this.sysmsg(sess, 'Вы не в группе.'); const pk = new Writer(S.CHAT).u8(5).i32(e.id).str(e.name).str(arg.slice(0, 160)).u8(sess.bot ? 1 : 0).done(); for (const x of p.members) x.sess.send(pk); return; }
       if (cmd === 'принять') return this.partyAction(sess, 1, '');
       if (cmd === 'выйти' || cmd === 'leave') return this.partyAction(sess, 3, '');
       return this.sysmsg(sess, 'Команды: /пригласить Имя, /принять, /выйти. Сообщение группе: /г текст.');
     }
-    const mk = c => new Writer(S.CHAT).u8(c).i32(e.id).str(e.name).str(text).done();
+    const mk = c => new Writer(S.CHAT).u8(c).i32(e.id).str(e.name).str(text).u8(sess.bot ? 1 : 0).done();
     if (ch === 0) { for (const s of this.players.values()) if (dist(s.ent, e) <= CHAT_R) s.send(mk(0)); }
     else if (ch === 1 || ch === 2) { for (const s of this.players.values()) s.send(mk(ch)); }
     else if (ch === 3) {
@@ -310,7 +310,8 @@ class World {
       if (e.hp < e.maxHp || e.mp < e.maxMp) { e.hp = Math.min(e.maxHp, e.hp + Math.ceil(e.maxHp * k)); e.mp = Math.min(e.maxMp, e.mp + Math.ceil(e.maxMp * km * 1.3)); const pk = this.statusPacket(e); s.send(pk); if (this.regenN % 4 === 0 && e.seenBy) for (const o of e.seenBy) o.send(pk); }
     }
   }
-  online() { return this.players.size; }
+  online() { return this.players.size - (this.botCount | 0); }   // только живые люди
+  bots() { return this.botCount | 0; }
 }
 require('./play')(World); require('./party')(World); require('./trade')(World); require('./clan')(World); require('./siege')(World); require('./daily')(World); require('./rank')(World); require('./pvp')(World); require('./honor')(World); require('./buffs')(World);
 module.exports = { World };

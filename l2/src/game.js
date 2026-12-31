@@ -94,7 +94,7 @@ function handle(s, buf) {
     s.login = t.login; s.state = 'chars'; sessions.set(s.login, s);
     s.send(new Writer(S.AUTH_OK).i32(s.id).i64(now).done()); charList(s); return;
   }
-  if (op === C.PING) { s.send(new Writer(S.PONG).i32(r.i32()).i64(now).i32(world.online()).done()); return; }
+  if (op === C.PING) { s.send(new Writer(S.PONG).i32(r.i32()).i64(now).i32(world.online()).i32(world.bots()).done()); return; }
   if (op === C.LOGOUT) { s.close(); return; }
   if (s.state === 'chars') {
     if (op === C.CHAR_LIST) return charList(s);
@@ -180,6 +180,11 @@ function acceptWs(req, socket) {
   socket.on('data', push); socket.on('close', () => s.close()); socket.on('error', () => s.close());
 }
 function start() {
+  if (cfg.bots.length) {
+    const { Bots } = require('./bots'); const bots = new Bots(world); module.exports.bots = bots;
+    setTimeout(() => { try { bots.start(cfg.bots); } catch (e) { console.error('боты:', e); } }, 1500).unref();
+    setInterval(() => { if (!overloaded()) try { bots.tick(); } catch (e) { console.error('боты:', e); } }, 500).unref();
+  }
   setInterval(() => {
     const t0 = process.hrtime.bigint();
     try { world.step(cfg.tickMs / 1000); } catch (e) { console.error('мир:', e); }

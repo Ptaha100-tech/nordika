@@ -684,7 +684,7 @@ func show_login(msg := "") -> void:
 	var s: Dictionary = await http(HTTPClient.METHOD_GET, "/api/status")
 	if is_instance_valid(info):
 		if s.get("ok", false):
-			info.text = "%s · онлайн %s · опыт %s" % [s.get("name", "Сервер"), str(int(s.get("online", 0))), str(s.get("rates", "x1"))]
+			info.text = "%s · онлайн %s%s · опыт %s" % [s.get("name", "Сервер"), str(int(s.get("online", 0))), (" (+%d ботов)" % int(s.get("bots", 0)) if int(s.get("bots", 0)) > 0 else ""), str(s.get("rates", "x1"))]
 		else:
 			info.text = "Сервер недоступен"
 			info.add_theme_color_override("font_color", C_RED)

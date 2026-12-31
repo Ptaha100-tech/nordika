@@ -12,6 +12,8 @@ module.exports = {
   serverName: process.env.SERVER_NAME || 'BloodMoon: Dark Side',
   rates: { xp: +process.env.RATE_XP || 10, drop: +process.env.RATE_DROP || 5 },
   tickMs: 100,
+  // герои-боты (помечены значком у ника и в окне героя); BOTS=0 выключает
+  bots: process.env.BOTS === '0' ? [] : (process.env.BOT_NAMES || 'Vanguard,Onyx,Eclipse,Vermilion,Paragon,Spectre,Corvus,Orion,Sentinel,Aetos,Valor,Cipher,Silent,Rook').split(',').map(s => s.trim()).filter(Boolean),
   maxPlayers: 500,
   tokenTtlMs: 60 * 1000
 };
