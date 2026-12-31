@@ -13,7 +13,10 @@ module.exports = {
   rates: { xp: +process.env.RATE_XP || 10, drop: +process.env.RATE_DROP || 5 },
   tickMs: 100,
   // герои-боты (помечены значком у ника и в окне героя); BOTS=0 выключает
-  bots: process.env.BOTS === '0' ? [] : (process.env.BOT_NAMES || 'Vanguard,Onyx,Eclipse,Vermilion,Paragon,Spectre,Corvus,Orion,Sentinel,Aetos,Valor,Cipher,Silent,Rook').split(',').map(s => s.trim()).filter(Boolean),
+  bots: process.env.BOTS === '0' ? [] : (process.env.BOT_NAMES ? process.env.BOT_NAMES.split(',').map(s => s.trim()).filter(Boolean) : [
+    '…::ЗаЯц₪ без ₪уШей::…', '₪ЛиЧн0сТь₪', '₩âӍâḦ', 'ℳελσℳαη', 'ℬℴИℋ', 'ТАЩЕР', 'Bamnup', 'ＫＯＫＯС', '♔Царь♔', 'EHOT', 'РЕСПЕКТ',
+    'Oco6oOnaceH', 'ТТЭШNIK', 'Дикий Волк', '₭øҏøлê฿ẫ', '∏®ùņųΣ©©å', '√еDьМ()ч]{@', '≡.•*ГолУбоГлаЗа Я*•.≡', 'Олиффк@', 'Леди',
+    '═╬★CoюZнuцa★╬═', 'БаРбИ__гЁрЛ']),
   maxPlayers: 500,
   tokenTtlMs: 60 * 1000
 };

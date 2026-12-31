@@ -6,6 +6,10 @@
 const X = require('./content');
 
 /** \b в JavaScript не понимает кириллицу, поэтому конец слова проверяем сами */
+const esc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** как к герою обращаются в чате: ник без значков и украшений («₪ЛиЧн0сТь₪» -> «ЛиЧн0сТь») */
+const alias = name => { const a = String(name).replace(/[^A-Za-zА-Яа-яЁё0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); return a.length >= 3 ? a : String(name); };
+const names = b => [b.name.toLowerCase(), alias(b.name).toLowerCase()].filter((n, i, a) => n && a.indexOf(n) === i);
 const W = re => new RegExp(re.source.replace(/\\b/g, '(?![а-яa-z0-9])'), re.flags);
 const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const norm = s => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9?!.,:)( \-+]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -186,7 +190,9 @@ function trim(s) {
 /** ответ бота b на реплику: ctx { who, text, ch, lvl } -> строка или null */
 function reply(b, ctx) {
   const mem = b.mem[ctx.who] || (b.mem[ctx.who] = { t: 0 });
-  const t = norm(ctx.text).replace(new RegExp('^@?' + b.name.toLowerCase() + '[,:!]?\\s*', 'i'), '').replace(new RegExp('[,]?\\s*@?' + b.name.toLowerCase() + '[?!.]*$', 'i'), '').trim();
+  let t = norm(ctx.text);
+  for (const n of names(b)) t = t.replace(new RegExp('^@?' + esc(n) + '[,:!]?\\s*', 'i'), '').replace(new RegExp('[,]?\\s*@?' + esc(n) + '[?!.]*$', 'i'), '');
+  t = t.trim();
   const c = { b, who: ctx.who, text: ctx.text, t, lvl: ctx.lvl | 0, ch: ctx.ch, mem };
   if (mem.await === 'level') { const m = /(\d{1,2})/.exec(t); if (m) { c.lvl = Math.max(1, Math.min(80, +m[1])); mem.await = null; mem.last = 'where'; mem.t = Date.now(); return style(b, pick(b, whereAnswer(c, c.lvl))); } mem.await = null; }
   let intent = null, outs = null;
@@ -207,8 +213,8 @@ function reply(b, ctx) {
 
 /** нужна ли ответная реплика, и с какой вероятностью */
 function shouldAnswer(b, ctx) {
-  const t = norm(ctx.text), me = b.name.toLowerCase();
-  const named = t.includes(me), q = /\?\s*$/.test(t) || /(кто|подскажите|подскажи|помогите|помоги|где|как|сколько|кто-нибудь|народ)/.test(t);
+  const t = norm(ctx.text);
+  const named = names(b).some(n => t.includes(n)), q = /\?\s*$/.test(t) || /(кто|подскажите|подскажи|помогите|помоги|где|как|сколько|кто-нибудь|народ)/.test(t);
   if (ctx.ch === 3) return 1;                         // личное сообщение: отвечаем всегда
   if (named) return 1;
   if (/(ты|вы)\s+(бот|нпс)|бот\s*\?/.test(t) && ctx.near) return 0.9;
@@ -223,15 +229,15 @@ function shouldAnswer(b, ctx) {
 /** фраза, которой бот сам заводит разговор. Всё берётся из настоящего состояния бота */
 function opener(b, other) {
   const e = b.e, ch = b.char, sp = spotFor(e.level), arr = [];
-  arr.push('Кто сейчас ' + (sp ? 'на «' + sp.name + '»' : 'качается рядом') + '? ' + (other ? other.name + ', ' : '') + 'как там, мобы как?');
-  arr.push('Я сейчас ' + b.doing + '. ' + (other ? other.name + ', а ты где?' : 'Заходите кто рядом.'));
+  arr.push('Кто сейчас ' + (sp ? 'на «' + sp.name + '»' : 'качается рядом') + '? ' + (other ? alias(other.name) + ', ' : '') + 'как там, мобы как?');
+  arr.push('Я сейчас ' + b.doing + '. ' + (other ? alias(other.name) + ', а ты где?' : 'Заходите кто рядом.'));
   if (b.lastLevelUp && Date.now() - b.lastLevelUp < 600000) arr.push('Наконец взял ' + e.level + '-й, дальше на ' + (spotFor(e.level + 2) ? spotFor(e.level + 2).name : 'новое место') + '.');
-  if ((ch.kills | 0) + (ch.deaths | 0) > 2) arr.push('На арене пока ' + (ch.kills | 0) + ' побед и ' + (ch.deaths | 0) + ' поражений. ' + (other ? other.name + ', ' : '') + 'пойдём как-нибудь на Поле Раздора?');
+  if ((ch.kills | 0) + (ch.deaths | 0) > 2) arr.push('На арене пока ' + (ch.kills | 0) + ' побед и ' + (ch.deaths | 0) + ' поражений. ' + (other ? alias(other.name) + ', ' : '') + 'пойдём как-нибудь на Поле Раздора?');
   const w = ch.items.find(i => i.eq && X.ITEMS[i.t].slot === 0); if (w) arr.push('Бью ' + X.ITEMS[w.t].name + (w.p ? ' +' + w.p : '') + ', вроде нормально. А вы чем бьёте?');
-  arr.push('Зелья здоровья до сих пор самая нужная вещь. ' + (other ? other.name + ', ты сколько таскаешь?' : 'Сколько вы берёте с собой?'));
-  arr.push(other ? other.name + ', слушай, а ты уже ходил в подземелья?' : 'Кто-нибудь ходил в подземелья? Как там по сложности?');
+  arr.push('Зелья здоровья до сих пор самая нужная вещь. ' + (other ? alias(other.name) + ', ты сколько таскаешь?' : 'Сколько вы берёте с собой?'));
+  arr.push(other ? alias(other.name) + ', слушай, а ты уже ходил в подземелья?' : 'Кто-нибудь ходил в подземелья? Как там по сложности?');
   const d = dungeonFor(e.level); arr.push('Думаю заглянуть в «' + d.name + '», ' + d.lvl + ' уровень. Кто в группу?');
   return style(b, pick(b, arr));
 }
 
-module.exports = { reply, shouldAnswer, opener, norm, findItem, spotFor, townFor, rnd, pick };
+module.exports = { reply, shouldAnswer, opener, norm, alias, names, findItem, spotFor, townFor, rnd, pick };

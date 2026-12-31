@@ -153,6 +153,7 @@ const SfxS := preload("res://sfx.gd")
 var sfx: Node
 var _fonts := {}
 var _skins := {}
+var _symbols: Font = null
 
 func font(kind: String) -> Font:
 	if _fonts.has(kind):
@@ -166,6 +167,12 @@ func font(kind: String) -> Font:
 			fv.base_font = load("res://art/fonts/Lora-Variable.ttf")
 			fv.variation_opentype = {2003265652: 700}
 			f = fv
+	# запасной шрифт для значков в никах (₪ ℳ ★ ╬ ♔ и т.п.), которых нет в основных
+	var base: Font = f.base_font if f is FontVariation else f
+	if base != null:
+		if _symbols == null:
+			_symbols = load("res://art/fonts/Symbols.ttf")
+		base.fallbacks = [_symbols]
 	_fonts[kind] = f
 	return f
 

@@ -172,7 +172,7 @@ const login_ = login;
   srv.kill(); await sleep(300);
   const db2 = JSON.parse(fs.readFileSync(path.join(data, 'db.json'), 'utf8'));
   const humans = Object.values(db2.chars).filter(c => !c.bot);
-  ok(Object.values(db2.chars).filter(c => c.bot).length === 14 && Object.values(db2.accounts).filter(a => a.login.startsWith('bot:')).every(a => a.banned), 'боты созданы, зайти за них нельзя');
+  ok(Object.values(db2.chars).filter(c => c.bot).length === 22 && Object.values(db2.accounts).filter(a => a.login.startsWith('bot:')).every(a => a.banned), 'боты созданы, зайти за них нельзя');
   ok(humans.length === 2 && humans.some(c => c.name === 'Рагнар' && c.exp >= 10), 'персонажи сохранены на диск');
   console.log(fails ? '\nПровалено: ' + fails : '\nВсе проверки пройдены'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error('ТЕСТ УПАЛ:', e); srv.kill(); process.exit(1); });

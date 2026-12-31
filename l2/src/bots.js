@@ -31,6 +31,9 @@ const PERSONAS = [
   { style: 'casual', chatty: 0.7, pvp: true, trader: true }
 ];
 
+// ники ботов свободные (значки, пробелы, символы), но без управляющих знаков и в пределах поля чата
+const okBotName = s => typeof s === 'string' && s.length >= 3 && s.length <= 24 && !/[\u0000-\u001f|<>]/.test(s) && s === s.trim();
+
 class Bots {
   constructor(world) {
     this.world = world; this.list = []; this.claims = new Map(); this.lastWide = 0; this.now = () => Date.now();
@@ -40,8 +43,11 @@ class Bots {
   // ---------- создание и вход
   start(names) {
     const w = this.world, db = store.raw();
+    // герои-боты прежнего списка, которых больше нет, убираем из базы, чтобы не висели в рейтингах
+    const keep = new Set(names.map(n => 'bot:' + String(n).toLowerCase()));
+    for (const acc of Object.values(db.accounts)) if (acc.login.startsWith('bot:') && !keep.has(acc.login)) for (const id of [...acc.chars]) store.delChar(acc.login, id);
     names.forEach((name, i) => {
-      if (!store.okName(name) || this.list.some(b => b.name.toLowerCase() === name.toLowerCase())) return;
+      if (!okBotName(name) || this.list.some(b => b.name.toLowerCase() === name.toLowerCase())) return;
       const login = 'bot:' + name.toLowerCase();
       if (!db.accounts[login]) db.accounts[login] = { login, salt: 'bot', hash: '!', created: Date.now(), chars: [], banned: true };
       let c = store.charsOf(login)[0];
@@ -113,7 +119,7 @@ class Bots {
     if (id === b.e.id || !b.e || b.e.dead) return;
     const sp = this.world.ents.get(id), fromBot = this.isBot(sp), now = this.now();
     const near = !!sp && dist(sp, b.e) <= TALK_R;
-    const named = talk.norm(text).includes(b.name.toLowerCase());
+    const tn = talk.norm(text), named = talk.names(b).some(n => tn.includes(n));
     const mem = b.mem[who] || (b.mem[who] = { t: 0 });
     // человек ответил боту без обращения по имени, пока шёл разговор: продолжаем
     const cont = !fromBot && ch === 0 && near && now - (mem.t || 0) < 45000 && mem.last;
