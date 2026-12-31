@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'l2/client/**'
+      - 'l2/android-signing/**'
       - '.github/workflows/l2-build.yml'
 permissions:
   contents: write
@@ -27,7 +28,10 @@ jobs:
           unzip -q t.tpz -d tpl && cp tpl/templates/* ~/.local/share/godot/export_templates/4.4.1.stable/
       - name: Ключ для подписи и настройки Android
         run: |
+          # подпись одна и та же во всех сборках, иначе Android не даст поставить новое приложение поверх старого
+          if [ -f l2/android-signing/debug.keystore ]; then cp l2/android-signing/debug.keystore ~/debug.keystore; else
           keytool -genkeypair -v -keystore ~/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
           mkdir -p ~/.config/godot
           cat > ~/.config/godot/editor_settings-4.4.tres <<EOT
           [gd_resource type="EditorSettings" format=3]

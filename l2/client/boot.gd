@@ -3,6 +3,7 @@ extends Node
 # и только потом открывает основную сцену. Этот файл не должен меняться: он нужен, чтобы старые приложения могли обновляться.
 
 func _ready() -> void:
+	Engine.set_meta("native_build", build_of_app())   # номер сборки самого приложения (до подключения обновлений игры)
 	if OS.has_feature("android") or OS.get_cmdline_user_args().has("--patchtest"):
 		_apply_patch()
 	get_tree().change_scene_to_file.call_deferred("res://main.tscn")

@@ -8,7 +8,8 @@ const game = require('./game');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.wasm': 'application/wasm', '.apk': 'application/vnd.android.package-archive', '.pck': 'application/octet-stream', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.xml': 'application/xml', '.txt': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml',
   '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.apk': 'application/vnd.android.package-archive' };
-const VERSION = { game: '0.1.0', minApp: '0.1.0' };
+/* minNative: номер сборки приложения, ниже которого игра просит скачать новый APK (нужно, если поменялось само приложение, а не только игра внутри) */
+const VERSION = { game: '0.1.0', minApp: '0.1.0', minNative: 0 };
 
 const hits = new Map();   // ip -> [время обращений]
 function limited(ip, max, windowMs) {

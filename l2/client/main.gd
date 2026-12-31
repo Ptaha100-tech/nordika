@@ -525,6 +525,21 @@ func show_loader() -> void:
 	status_lbl = lbl
 	run_update(bar, lbl)
 
+## вышла новая версия самого приложения: просим скачать и поставить поверх (данные и вход сохранятся)
+func show_native_update() -> void:
+	st = "native_update"
+	var root := new_screen()
+	var cc := center_in(root)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 16)
+	vb.custom_minimum_size = Vector2(560, 0)
+	cc.add_child(vb)
+	title_block(vb)
+	vb.add_child(mk_label("Вышла новая версия приложения", 24, C_GOLD, true))
+	vb.add_child(mk_label("Нажмите «Скачать»: файл загрузится, затем откройте его и подтвердите установку поверх старого. Аккаунт и герои сохранятся.", 17, C_TEXT, true))
+	vb.add_child(mk_btn("Скачать и установить", func(): OS.shell_open(base + "/bloodmoon.apk"), 0, 56))
+	vb.add_child(mk_btn("Проверить снова", func(): show_loader(), 0, 48))
+
 func mb(v: float) -> String:
 	return "%.1f" % (v / 1048576.0)
 
@@ -541,6 +556,14 @@ func run_update(bar: ProgressBar, lbl: Label) -> void:
 		var rb := mk_btn("Повторить", func(): show_loader(), 220, 52)
 		vb.add_child(rb)
 		return
+	if OS.has_feature("android"):
+		var sv: Dictionary = await http(HTTPClient.METHOD_GET, "/api/status")
+		var need := int((sv.get("version", {}) as Dictionary).get("minNative", 0))
+		var have := int(Engine.get_meta("native_build", -1))
+		if have >= 0 and need > have:
+			L("Приложение устарело: сборка %d, нужна %d" % [have, need])
+			show_native_update()
+			return
 	var files: Array = m.files
 	var total := 0.0
 	for f in files:
