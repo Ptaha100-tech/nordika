@@ -1,4 +1,4 @@
-name: BloodMoon: Dark Side, сборка клиента
+name: "BloodMoon Dark Side: сборка клиента"
 on:
   workflow_dispatch:
   push:
