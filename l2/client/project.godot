@@ -7,7 +7,7 @@ config/name="BloodMoon: Dark Side"
 config/description="Клиент онлайн-игры «BloodMoon: Dark Side»"
 run/main_scene="res://boot.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
-config/icon="res://icon.svg"
+config/icon="res://icon.png"
 
 [display]
 

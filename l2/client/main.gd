@@ -614,6 +614,12 @@ func run_update(bar: ProgressBar, lbl: Label) -> void:
 				newest = maxi(newest, int(nm.trim_prefix("client-").trim_suffix(".pck")))
 		if newest > cur:
 			L("Установлено обновление игры %d (было %d), перезапуск" % [newest, cur])
+			var boot = Engine.get_meta("boot", null)
+			if boot != null and boot.has_method("reload_game"):
+				lbl.text = "Игра обновлена. Запускаю новую версию…"
+				await get_tree().create_timer(1.0).timeout
+				boot.reload_game()   # заменит код на месте, приложение не закроется
+				return
 			lbl.text = "Игра обновлена. Приложение закроется: откройте его снова."
 			await get_tree().create_timer(2.5).timeout
 			get_tree().quit()
