@@ -99,7 +99,7 @@ module.exports = function (World) {
       if (!(c.buffs[NEFF.id] > now) && active >= SLOTS) return this.sysmsg(sess, 'Не хватает места: одновременно действует не больше ' + SLOTS + ' баффов. Снимите лишние.');
       c.buffs[NEFF.id] = now + NEFF.dur;
       this.buffRefresh(e); store.save();
-      this.sysmsg(sess, 'Вывеска Neff светится: скорость атаки +15% на 15 минут.');
+      this.sysmsg(sess, 'Статуя Neff светится: скорость атаки +15% на 15 минут.');
     },
     /** act: 1 — один бафф, 2 — набор, 3 — снять все */
     buffAction(sess, npcId, act, id) {

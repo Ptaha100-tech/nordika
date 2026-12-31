@@ -2269,6 +2269,10 @@ func _draw() -> void:
 			if it.has("fire"):
 				_draw_campfire(dt, dp, sz, float(it.f), tnow)
 				continue
+			if it.has("neff"):
+				draw_texture_rect(dt, Rect2(dp - Vector2(sz.x * 0.5, sz.y), sz), false)
+				_draw_neff_glow(dp, sz, float(it.seed), font)
+				continue
 			if it.has("hs"):
 				# дом, за которым стоит герой, становится полупрозрачным, чтобы персонажа не терять из виду
 				var hk := Vector2i(int(dp.x), int(dp.y))
@@ -2844,10 +2848,17 @@ func _collect_decor(list: Array, lo: Vector2, hi: Vector2) -> void:
 			continue
 		var tid: int = int(t.id)
 		var style: int = int(t.style)
-		for ring in [t.outer, t.inner]:
-			for h in ring:
+		var has_statue: bool = WD.NPC_KIND.has(500 + tid)   # в стартовых городах на месте одного дома стоит статуя Neff
+		var statue_tex := _wtex("d_neff_statue") if has_statue else null
+		for ring_i in 2:
+			var ring: Array = t.outer if ring_i == 0 else t.inner
+			for hi_ in ring.size():
+				var h = ring[hi_]
 				var hp := Vector2(h.x, h.y)
 				if hp.x < lo.x - 260 or hp.x > hi.x + 260 or hp.y < lo.y - 120 or hp.y > hi.y + 340:
+					continue
+				if statue_tex != null and ring_i == 1 and hi_ == 0:
+					list.append({"y": hp.y + 40.0, "t": statue_tex, "p": hp + Vector2(0, 40), "s": 0.62, "f": 1.0, "neff": true, "seed": float(tid)})
 					continue
 				var ht := _house_tex(tid, style, int(h.z))
 				if ht != null:
@@ -2994,50 +3005,36 @@ func _atex(nm: String) -> Texture2D:
 	tex_cache[key] = t
 	return t
 
-## центр вывески «Neff» над дверью дома
+## куда нажимать на статую Neff (p: позиция жителя у основания)
 func _sign_center(p: Vector2) -> Vector2:
-	return p + Vector2(0.0, -104.0)
+	return p + Vector2(0.0, -150.0)
 
-## светящаяся вывеска «Neff» на доме: нажмите — бафф скорости атаки
-func _draw_neff_sign(p: Vector2, font: Font, seed: float) -> void:
-	var c := _sign_center(p)
+## светящиеся руны статуи Neff: мягкая пульсация на груди и на постаменте, ночью ярче
+func _draw_neff_glow(dp: Vector2, sz: Vector2, seed: float, font: Font) -> void:
 	var t := Time.get_ticks_msec() / 1000.0
-	var pulse := 0.8 + 0.2 * sin(t * 2.6 + seed)
-	var flick := 1.0
-	if fmod(t * 1.7 + seed, 9.0) > 8.82:
-		flick = 0.55
+	var pulse := 0.78 + 0.22 * sin(t * 2.4 + seed)
+	var flick := 0.6 if fmod(t * 1.7 + seed, 9.0) > 8.85 else 1.0
 	var night := 0.0
 	if atmos != null:
 		night = atmos.night
-	var glow_a := (0.16 + 0.12 * night) * pulse * flick
-	# мягкое свечение вокруг
+	var a := (0.20 + 0.16 * night) * pulse * flick
+	var chest := dp + Vector2((0.42 - 0.5) * sz.x, -sz.y * 0.69)
 	for k in range(5):
-		var rr := 74.0 - 11.0 * float(k)
-		draw_circle(c, rr, Color(0.35, 0.85, 1.0, glow_a * (0.35 + 0.15 * float(k))))
-	# доска
-	var board := Rect2(c + Vector2(-50, -21), Vector2(100, 42))
-	draw_rect(board.grow(3), Color(0.110, 0.084, 0.062, 0.95))
-	draw_rect(board, Color(0.184, 0.136, 0.096, 0.97))
-	var edge := Color(0.45, 0.95, 1.0, 0.95 * pulse * flick)
-	draw_rect(board, edge, false, 2.0)
-	draw_rect(board.grow(-5), Color(edge.r, edge.g, edge.b, 0.28 * pulse), false, 1.0)
-	# цепочки, на которых висит доска
-	draw_line(c + Vector2(-38, -21), c + Vector2(-38, -40), Color(0.5, 0.45, 0.4, 0.9), 2.0)
-	draw_line(c + Vector2(38, -21), c + Vector2(38, -40), Color(0.5, 0.45, 0.4, 0.9), 2.0)
-	# надпись: сначала широкое свечение, потом чёткие буквы
-	var txt := "Neff"
-	var fs := 30
-	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var tp := c + Vector2(-w * 0.5, 10.0)
-	for off in [Vector2(-2, 0), Vector2(2, 0), Vector2(0, -2), Vector2(0, 2), Vector2(-3, 1), Vector2(3, -1)]:
-		draw_string(font, tp + off, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.3, 0.8, 1.0, 0.30 * pulse * flick))
-	draw_string(font, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.85, 1.0, 1.0, flick))
+		draw_circle(chest, 46.0 - 8.0 * float(k), Color(0.40, 0.55, 1.0, a * (0.30 + 0.16 * float(k))))
+	var plinth := dp + Vector2(0.18 * sz.x, -sz.y * 0.145)
+	for k in range(3):
+		draw_circle(plinth, 26.0 - 7.0 * float(k), Color(0.40, 0.55, 1.0, a * 0.5 * (0.4 + 0.3 * float(k))))
+	# подпись над головой, чтобы статую находили издалека
+	var tag := "Neff"
+	var tw := font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	var tp := dp + Vector2(-tw * 0.5, -sz.y - 6.0 + 2.0 * sin(t * 1.6 + seed))
+	draw_string(font, tp + Vector2(1, 1), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0, 0, 0, 0.7))
+	draw_string(font, tp, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.78, 0.88, 1.0, 0.55 + 0.4 * pulse * flick))
 
 func _draw_npc(e: Dictionary, p: Vector2, font: Font) -> void:
 	var nkind: String = str(WD.NPC_KIND.get(int(e.tpl), "elder"))
 	if nkind == "sign":
-		_draw_neff_sign(p, font, float(e.id))
-		return
+		return   # сама статуя рисуется вместе с застройкой города
 	var is_shop: bool = nkind == "merchant"
 	var is_tp: bool = nkind == "guide"
 	var is_master: bool = nkind == "master"
