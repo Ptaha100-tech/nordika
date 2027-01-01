@@ -1360,6 +1360,11 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
 		paused_at = Time.get_ticks_msec()
 	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_WM_WINDOW_FOCUS_IN:
+		if st == "login" and paused_at > 0 and Time.get_ticks_msec() - paused_at > 20000:
+			paused_at = 0
+			L("Приложение развернули на входе: проверяю обновления")
+			show_loader()
+			return
 		if st == "world" and not kicked and session_pwd != "" and reconnect_char != 0 and not reconnecting:
 			var away := Time.get_ticks_msec() - paused_at if paused_at > 0 else 0
 			paused_at = 0
