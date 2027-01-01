@@ -1456,10 +1456,10 @@ func stat_bar(text: String, frac: float, fill: Color) -> Control:
 func char_card(c: Dictionary, selected: bool, cb: Callable) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(0, 92)
-	var edge := C_GOLD if selected else Color(0.36, 0.28, 0.14)
-	b.add_theme_stylebox_override("normal", dark_style(Color(0.09, 0.07, 0.05, 0.95) if selected else Color(0.06, 0.047, 0.035, 0.93), edge, 2))
-	b.add_theme_stylebox_override("hover", dark_style(Color(0.13, 0.10, 0.07, 0.97), C_GOLD))
-	b.add_theme_stylebox_override("pressed", dark_style(Color(0.04, 0.03, 0.02, 0.98), C_GOLD))
+	var tint := Color(1.18, 1.08, 0.95) if selected else Color(0.82, 0.8, 0.8)
+	b.add_theme_stylebox_override("normal", nine("btn", 0.85, 34, 18, 34, 18, tint))
+	b.add_theme_stylebox_override("hover", nine("btn", 0.85, 34, 18, 34, 18, Color(1.15, 1.08, 1.0)))
+	b.add_theme_stylebox_override("pressed", nine("btn", 0.85, 34, 18, 34, 18, Color(0.62, 0.6, 0.6)))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.pressed.connect(cb)
 	var mc := MarginContainer.new()
@@ -1592,7 +1592,7 @@ func show_chars(create := false) -> void:
 	if not portrait:
 		right.custom_minimum_size = Vector2(430 if not create else 470, 0)
 	if create:
-		var fb := frame_box(20.0)
+		var fb := frame_box(20.0, true)
 		fb.size_flags_vertical = Control.SIZE_EXPAND_FILL if portrait else Control.SIZE_SHRINK_END
 		var rv := VBoxContainer.new()
 		rv.add_theme_constant_override("separation", 8 if not portrait else 12)
@@ -1715,6 +1715,15 @@ func build_create(rv: VBoxContainer) -> void:
 	var name_e := LineEdit.new()
 	name_e.placeholder_text = "Имя (3–14 букв или цифр)"
 	name_e.max_length = 14
+	var fsb := nine("field", 0.6, 50, 26, 50, 26)
+	fsb.content_margin_left = 26
+	fsb.content_margin_right = 20
+	fsb.content_margin_top = 8
+	fsb.content_margin_bottom = 8
+	name_e.add_theme_stylebox_override("normal", fsb)
+	name_e.add_theme_stylebox_override("focus", fsb)
+	name_e.add_theme_font_size_override("font_size", 20)
+	name_e.custom_minimum_size = Vector2(0, 54)
 	rv.add_child(name_e)
 	var race := OptionButton.new()
 	for r in RACES:
@@ -1728,6 +1737,8 @@ func build_create(rv: VBoxContainer) -> void:
 	for s in SEX:
 		sex.add_item(s)
 	row(rv, "Пол", sex)
+	for ob in [race, cls, sex]:
+		style_option(ob)
 	race.item_selected.connect(func(_i): set_hero_view(pv, race.selected, cls.selected))
 	cls.item_selected.connect(func(_i): set_hero_view(pv, race.selected, cls.selected))
 	if portrait:
@@ -1748,6 +1759,27 @@ func build_create(rv: VBoxContainer) -> void:
 		net.send_frame(0x03, w.data_array), 60, 28))
 	if chars.size() > 0:
 		rv.add_child(dark_btn("Назад", func(): show_chars(), 48, 20))
+
+## Выпадающий список в резной плашке
+func style_option(ob: OptionButton) -> void:
+	for sn in ["normal", "hover", "pressed", "focus", "disabled"]:
+		if sn == "focus":
+			ob.add_theme_stylebox_override(sn, StyleBoxEmpty.new())
+			continue
+		var m := Color(0.86, 0.84, 0.84)
+		if sn == "hover":
+			m = Color(1.12, 1.06, 1.0)
+		elif sn == "pressed":
+			m = Color(0.62, 0.6, 0.6)
+		var sb := nine("btn", 0.62, 34, 18, 34, 18, m)
+		sb.content_margin_left = 20
+		sb.content_margin_right = 26
+		sb.content_margin_top = 6
+		sb.content_margin_bottom = 6
+		ob.add_theme_stylebox_override(sn, sb)
+	ob.add_theme_font_size_override("font_size", 20)
+	ob.add_theme_color_override("font_color", C_TEXT)
+	ob.custom_minimum_size = Vector2(0, 46)
 
 func select_char() -> void:
 	if selected_char == 0:
