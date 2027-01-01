@@ -91,7 +91,7 @@ async function api(req, res, url) {
   const ip = ipOf(req);
   if (url.startsWith('/api/admin/')) { if (!adminHandle) adminHandle = require('./admin')(game, send, body, limited, ipOf); return adminHandle(req, res, url); }
   if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Allow-Methods': 'GET,POST' }); return res.end(); }
-  if (url === '/api/status') return send(res, 200, { name: cfg.serverName, online: game.online(), bots: game.world.bots(), max: cfg.maxPlayers, rates: 'x' + cfg.rates.xp, version: VERSION, servers: servers() });
+  if (url === '/api/status') return send(res, 200, { name: cfg.serverName, online: game.online(), bots: game.world.bots(), max: cfg.maxPlayers, rates: 'x' + cfg.rates.xp, drop: 'x' + cfg.rates.drop, version: VERSION, servers: servers() });
   if (url === '/api/top') {
     if (req.method !== 'GET') return send(res, 405, { error: 'Только GET' });
     if (limited('t' + ip, 60, 60000)) return send(res, 429, { error: 'Слишком часто' });

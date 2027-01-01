@@ -347,6 +347,224 @@ func modal(title: String) -> VBoxContainer:
 	vb.add_child(mk_label(title, 26, C_GOLD, true))
 	return vb
 
+## Большое резное окно на весь экран: заголовок, чипы справа, кнопка закрытия, тёмный фон с замком.
+## Возвращает тело окна; win_head — строка справа в шапке, куда можно добавить плашки.
+var win_head: HBoxContainer
+func big_window(title: String, sub := "", on_close := Callable()) -> VBoxContainer:
+	for c in overlay.get_children():
+		c.queue_free()
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.66)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay.add_child(dim)
+	overlay.mouse_filter = Control.MOUSE_FILTER_PASS
+	var vp := get_viewport_rect().size
+	var cc := center_in(dim)
+	var p := PanelContainer.new()
+	var sb := nine("panel", 0.3, 114, 114, 114, 114, Color.WHITE, true)
+	sb.content_margin_left = 22
+	sb.content_margin_right = 22
+	sb.content_margin_top = 16
+	sb.content_margin_bottom = 18
+	p.add_theme_stylebox_override("panel", sb)
+	p.custom_minimum_size = vp - Vector2(16, 16) if portrait else vp - Vector2(28, 20)
+	p.clip_contents = true
+	cc.add_child(p)
+	var bg := TextureRect.new()
+	bg.texture = load("res://art/brand/win_bg.jpg")
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(bg)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 8)
+	p.add_child(outer)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	outer.add_child(head)
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 0)
+	head.add_child(tv)
+	var tl := flat_label(title, 30 if not portrait else 26, Color("f3e3b0"))
+	tl.add_theme_font_size_override("font_size", 30 if not portrait else 26)
+	tv.add_child(tl)
+	if sub != "":
+		tv.add_child(flat_label(sub, 16, C_GOLD))
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(sp)
+	win_head = HBoxContainer.new()
+	win_head.add_theme_constant_override("separation", 8)
+	head.add_child(win_head)
+	head.add_child(close_btn(on_close if on_close.is_valid() else close_modal))
+	var ln := ColorRect.new()
+	ln.color = Color(C_GOLD, 0.55)
+	ln.custom_minimum_size = Vector2(0, 2)
+	outer.add_child(ln)
+	var body := VBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 8)
+	outer.add_child(body)
+	return body
+
+## Квадратная резная кнопка с крестом
+var server_rates := "x1"
+var server_drop := "x1"
+
+## Крупная карточка раздела: значок, заголовок, пояснение
+func big_card(title: String, sub: String, icon: Control, cb: Callable, minh := 190.0) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(0, minh)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	b.focus_mode = Control.FOCUS_NONE
+	for sn in ["normal", "hover", "pressed", "disabled"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.03, 0.025, 0.025, 0.93) if sn != "hover" else Color(0.07, 0.055, 0.04, 0.95)
+		sb.border_color = Color(C_GOLD, 0.55 if sn != "hover" else 0.95)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(8)
+		b.add_theme_stylebox_override(sn, sb)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.pressed.connect(cb)
+	var mc := MarginContainer.new()
+	mc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for k in ["left", "right", "top", "bottom"]:
+		mc.add_theme_constant_override("margin_" + k, 12)
+	b.add_child(mc)
+	var vb := VBoxContainer.new()
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_theme_constant_override("separation", 2)
+	mc.add_child(vb)
+	var ic := CenterContainer.new()
+	ic.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic.add_child(icon)
+	vb.add_child(ic)
+	var t := flat_label(title, 28, Color("f3e3b0"))
+	vb.add_child(t)
+	var sl := flat_label(sub, 15, Color("c9b98a"))
+	sl.clip_text = true
+	sl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	vb.add_child(sl)
+	return b
+
+## Плитка: значок сверху, подпись снизу, резная плашка
+func tile_btn(text: String, icon: Control, cb: Callable, minsize := Vector2(0, 98), fs := 15) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = minsize
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.focus_mode = Control.FOCUS_NONE
+	var n := "normal"
+	for sn in ["normal", "hover", "pressed", "disabled"]:
+		var md := Color(0.86, 0.84, 0.84)
+		if sn == "hover":
+			md = Color(1.12, 1.06, 1.0)
+		elif sn == "pressed":
+			md = Color(0.62, 0.6, 0.6)
+		elif sn == "disabled":
+			md = Color(0.5, 0.5, 0.5, 0.7)
+		b.add_theme_stylebox_override(sn, nine("btn", 0.5, 34, 18, 34, 18, md))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.pressed.connect(cb)
+	var mc := MarginContainer.new()
+	mc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for k in ["left", "right"]:
+		mc.add_theme_constant_override("margin_" + k, 4)
+	mc.add_theme_constant_override("margin_top", 8)
+	mc.add_theme_constant_override("margin_bottom", 6)
+	b.add_child(mc)
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 4)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mc.add_child(vb)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	vb.add_child(icon)
+	var l := flat_label(text, fs, C_TEXT)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.clip_text = true
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	vb.add_child(l)
+	return b
+
+## Вкладка: активная — золотая плашка, остальные тёмные
+func tab_style(b: Button, active: bool, fs := 18) -> void:
+	for sn in ["normal", "hover", "pressed", "disabled"]:
+		var md := Color(0.86, 0.84, 0.84)
+		if sn == "hover":
+			md = Color(1.12, 1.06, 1.0)
+		elif sn == "pressed":
+			md = Color(0.62, 0.6, 0.6)
+		var sb: StyleBoxTexture
+		if active:
+			sb = nine("gold", 0.34, 125, 36, 125, 36, Color(1.0, 0.96, 0.9) if sn != "pressed" else Color(0.75, 0.7, 0.66))
+			sb.content_margin_left = 24
+			sb.content_margin_right = 24
+		else:
+			sb = nine("btn", 0.55, 34, 18, 34, 18, md)
+			sb.content_margin_left = 14
+			sb.content_margin_right = 14
+		b.add_theme_stylebox_override(sn, sb)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.add_theme_font_size_override("font_size", fs)
+	var fc := Color("3a1c06") if active else C_TEXT
+	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(k, fc)
+	b.focus_mode = Control.FOCUS_NONE
+
+func close_btn(cb: Callable) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(56, 48)
+	style_dark_btn(b)
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(cb)
+	var x := Control.new()
+	x.set_anchors_preset(Control.PRESET_FULL_RECT)
+	x.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	x.draw.connect(func():
+		var c := x.size * 0.5
+		var d := 9.0
+		x.draw_line(c + Vector2(-d, -d), c + Vector2(d, d), Color("f3e3b0"), 3.0, true)
+		x.draw_line(c + Vector2(-d, d), c + Vector2(d, -d), Color("f3e3b0"), 3.0, true))
+	b.add_child(x)
+	return b
+
+## Плашка в шапке окна: монета (по желанию) и текст
+func head_chip(text: String, coin := true, col := Color("f3e3b0")) -> PanelContainer:
+	var pc := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.04, 0.035, 0.92)
+	sb.border_color = C_LINE
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(22)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 16
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
+	pc.add_theme_stylebox_override("panel", sb)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	pc.add_child(hb)
+	if coin:
+		var cn := Control.new()
+		cn.custom_minimum_size = Vector2(24, 24)
+		cn.draw.connect(func():
+			cn.draw_circle(Vector2(12, 12), 11, Color("a8761e"))
+			cn.draw_circle(Vector2(12, 12), 9, Color("f0c23e"))
+			cn.draw_arc(Vector2(12, 12), 6, 0.4, 5.4, 16, Color("b8861f"), 2.0))
+		hb.add_child(cn)
+	var l := flat_label(text, 22, col)
+	l.add_theme_font_size_override("font_size", 22)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(l)
+	return pc
+
 func close_modal() -> void:
 	for c in overlay.get_children():
 		c.queue_free()
@@ -1267,6 +1485,8 @@ func _login_status(info: Label, rates: Array, refresh: Callable) -> void:
 		var nb := int(s.get("bots", 0))
 		info.text = "онлайн %s%s · опыт %s" % [str(int(s.get("online", 0))), (" (+%d бот.)" % nb if nb > 0 else ""), str(s.get("rates", "x1"))]
 		rates[0] = "Опыт " + str(s.get("rates", "x1")).replace("x", "×")
+		server_rates = str(s.get("rates", "x1"))
+		server_drop = str(s.get("drop", "x1"))
 		refresh.call()
 	else:
 		info.text = "Сервер недоступен"

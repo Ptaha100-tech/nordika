@@ -121,6 +121,8 @@ var dead_box: Control
 var menu_box: Control
 var menu_grids: Array = []
 var menu_head: Label
+var menu_name: Label
+var menu_adena: Label
 var menu_btns: Array = []
 var mini: Control
 
@@ -352,58 +354,12 @@ func _build_hud() -> void:
 	var mb := Button.new()
 	mb.text = "Меню"
 	mb.custom_minimum_size = Vector2(96, 44)
-	mb.pressed.connect(func(): menu_box.visible = not menu_box.visible)
+	mb.pressed.connect(_toggle_menu)
 	tr.add_child(mb)
 	_put(tr, 1.0, 0.0, -312, 10, -12, 54)
 	tr.alignment = BoxContainer.ALIGNMENT_END
 
-	menu_box = _panel(0.94)
-	root.add_child(menu_box)
-	var msc := ScrollContainer.new()
-	msc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	menu_box.add_child(msc)
-	var mvb := VBoxContainer.new()
-	mvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mvb.add_theme_constant_override("separation", 6)
-	msc.add_child(mvb)
-	menu_head = Label.new()
-	menu_head.add_theme_font_size_override("font_size", 18)
-	menu_head.add_theme_color_override("font_color", C_GOLD)
-	mvb.add_child(menu_head)
-	for sec in [
-		["ПЕРСОНАЖ", [["Персонаж", "char"], ["Умения", "skills"], ["Сумка", "bag"], ["Карта", "map"]]],
-		["СООБЩЕСТВО", [["Сообщество", "community"], ["Клан", "clan"], ["Группа", "party"], ["Обмен", "trade"]]],
-		["АКТИВНОСТИ", [["Задания дня", "daily"], ["Рейтинг", "rank"]]],
-		["СИСТЕМА", [["Интерфейс", "hud"], ["Настройки", "settings"], ["Помощь", "help"], ["Диагностика", "diag"], ["К выбору героя", "chars"], ["Выйти из игры", "logout"]]]]:
-		var hl := Label.new()
-		hl.text = sec[0]
-		hl.add_theme_font_size_override("font_size", 14)
-		hl.add_theme_color_override("font_color", Color("b99a52"))
-		mvb.add_child(hl)
-		var g := GridContainer.new()
-		g.columns = 2
-		g.add_theme_constant_override("h_separation", 6)
-		g.add_theme_constant_override("v_separation", 6)
-		g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		mvb.add_child(g)
-		menu_grids.append(g)
-		for it in sec[1]:
-			var b := Button.new()
-			b.text = it[0]
-			b.custom_minimum_size = Vector2(150, 44)
-			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			b.add_theme_font_size_override("font_size", 16)
-			menu_btns.append(b)
-			var key: String = it[1]
-			if MENU_ICON.has(key):
-				b.icon = _itex("mn_%d" % int(MENU_ICON[key]))
-				b.expand_icon = true
-				b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-				b.add_theme_constant_override("icon_max_width", 34)
-			b.pressed.connect(func(): _menu(key))
-			g.add_child(b)
-	_put(menu_box, 1.0, 0.0, -340, 64, -12, 700)
-	menu_box.visible = false
+	_build_menu(root)
 	mini = Control.new()
 	mini.clip_contents = true
 	mini.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -980,11 +936,9 @@ func _tabbar(vb: Control, names: Array, cur: int, cb: Callable) -> void:
 	for i in range(names.size()):
 		var b := Button.new()
 		b.text = str(names[i])
-		b.custom_minimum_size = Vector2(0, 44)
+		b.custom_minimum_size = Vector2(0, 48)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 16)
-		if i == cur:
-			b.modulate = Color(1.0, 0.86, 0.45)
+		main.tab_style(b, i == cur, 18)
 		var idx := i
 		b.pressed.connect(func(): cb.call(idx))
 		row.add_child(b)
@@ -993,8 +947,10 @@ func _tabbar(vb: Control, names: Array, cur: int, cb: Callable) -> void:
 func _help_btn(parent: Control, title: String, text: String) -> void:
 	var b := Button.new()
 	b.text = "?"
-	b.custom_minimum_size = Vector2(36, 36)
-	b.add_theme_font_size_override("font_size", 16)
+	b.custom_minimum_size = Vector2(44, 44)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.add_theme_font_size_override("font_size", 18)
+	main.style_dark_btn(b, 20)
 	b.pressed.connect(func(): _show_hint(title, text))
 	parent.add_child(b)
 
@@ -1022,49 +978,123 @@ func _show_hint(title: String, text: String) -> void:
 	v.add_child(main.mk_label(text, 17, C_TEXT, true))
 	v.add_child(main.mk_btn("Понятно", func(): dim.queue_free(), 0, 46))
 
-## Сообщество: крупные карточки разделов и сводка бонусов
+## Сообщество: вкладки слева, крупные карточки в центре, рейты и бонусы справа
+var comm_tab := 0
+const COMM_TABS := ["Сервис", "Общение", "Прогресс", "Настройки"]
+const COMM_CARDS := [
+	[["Карта мира", "Города, места охоты, телепорты", "map", 3], ["Задания дня", "Награды за каждый день", "daily", 9], ["Помощь", "Руководство игрока", "help", 11], ["Диагностика", "Связь и версия игры", "diag", 10]],
+	[["Клан", "Состав, умения клана, значок", "clan", 5], ["Группа", "Играйте вместе: общий опыт", "party", 6], ["Обмен", "Передать вещи и адену", "trade", 7], ["Рейтинг", "Лучшие герои и кланы", "rank", 8]],
+	[["Персонаж", "Характеристики и честь", "char", 0], ["Умения", "Активные и пассивные", "skills", 1], ["Инвентарь", "Вещи и экипировка", "bag", 2], ["Задания дня", "Награды за каждый день", "daily", 9]],
+	[["Интерфейс", "Расставьте кнопки как удобно", "hud", 10], ["Настройки", "Звук, графика, управление", "settings", 11], ["К выбору героя", "Сменить персонажа", "chars", 4], ["Выйти из игры", "Выйти из аккаунта", "logout", 0]]]
+
+func _info_box(title: String) -> VBoxContainer:
+	var pc := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.03, 0.025, 0.025, 0.93)
+	sb.border_color = Color(C_GOLD, 0.5)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 12
+	sb.content_margin_bottom = 12
+	pc.add_theme_stylebox_override("panel", sb)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	pc.add_child(vb)
+	var tl: Label = main.flat_label(title, 17, Color("e8c872"))
+	vb.add_child(tl)
+	var ln := ColorRect.new()
+	ln.color = Color(C_GOLD, 0.35)
+	ln.custom_minimum_size = Vector2(0, 1)
+	vb.add_child(ln)
+	vb.set_meta("box", pc)
+	return vb
+
+func _rate_row(vb: VBoxContainer, name: String, val: String, col := Color("f3e3b0")) -> void:
+	var hb := HBoxContainer.new()
+	var a: Label = main.flat_label(name, 19, C_TEXT)
+	a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(a)
+	hb.add_child(main.flat_label(val, 19, col))
+	vb.add_child(hb)
+
 func show_community() -> void:
 	open_kind = "community"
-	var vb: VBoxContainer = main.modal("Сообщество")
-	var g := GridContainer.new()
-	g.columns = 2
-	g.add_theme_constant_override("h_separation", 10)
-	g.add_theme_constant_override("v_separation", 10)
-	vb.add_child(g)
-	var cards := [
-		["Клан", "Состав, умения клана, значок", "clan", "res://art/icons/mn_5.png"],
-		["Группа", "Играйте вместе: общий опыт", "party", "res://art/icons/mn_6.png"],
-		["Обмен", "Передать вещи и адену", "trade", "res://art/icons/mn_7.png"],
-		["Рейтинг", "Лучшие герои и кланы", "rank", "res://art/icons/mn_8.png"]]
-	for c in cards:
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(0, 96)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.text = "%s\n%s" % [c[0], c[1]]
-		b.add_theme_font_size_override("font_size", 16)
-		if ResourceLoader.exists(str(c[3])):
-			b.icon = load(str(c[3]))
-			b.expand_icon = true
-			b.add_theme_constant_override("icon_max_width", 56)
+	var who := "%s  Ур. %d" % [str(info.get("name", "")), int(info.get("level", 1))]
+	var body: VBoxContainer = main.big_window("Сообщество")
+	main.win_head.add_child(main.head_chip(who, false))
+	main.win_head.add_child(main.head_chip(_fmt_num(int(inv.get("adena", 0)))))
+	var port: bool = main.portrait
+	var tabs: BoxContainer = VBoxContainer.new() if not port else HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	for i in range(COMM_TABS.size()):
+		var tb := Button.new()
+		tb.text = COMM_TABS[i]
+		tb.custom_minimum_size = Vector2(0, 56 if not port else 48)
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.alignment = HORIZONTAL_ALIGNMENT_LEFT if not port else HORIZONTAL_ALIGNMENT_CENTER
+		main.tab_style(tb, i == comm_tab, 22 if not port else 16)
+		var idx := i
+		tb.pressed.connect(func():
+			comm_tab = idx
+			show_community())
+		tabs.add_child(tb)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	for c in COMM_CARDS[comm_tab]:
 		var key: String = c[2]
-		b.pressed.connect(func(): _menu(key))
-		g.add_child(b)
-	_sect(vb, "Ваши бонусы")
-	var kv := GridContainer.new()
-	kv.columns = 2
-	vb.add_child(kv)
+		var tr := TextureRect.new()
+		tr.texture = _itex("mn_%d" % int(c[3]))
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.custom_minimum_size = Vector2(110, 110) if not port else Vector2(64, 64)
+		grid.add_child(main.big_card(str(c[0]), str(c[1]), tr, func(): _menu(key), 180.0 if not port else 156.0))
+	var side := VBoxContainer.new()
+	side.add_theme_constant_override("separation", 10)
+	var rb := _info_box("РЕЙТЫ СЕРВЕРА")
+	_rate_row(rb, "Опыт", main.server_rates.replace("x", "×"))
+	_rate_row(rb, "Дроп", main.server_drop.replace("x", "×"))
+	side.add_child(rb.get_meta("box"))
+	var bb := _info_box("БОНУСЫ")
 	if int(clan.get("has", 0)) == 1:
-		_kv(kv, "Клан «%s»" % str(clan.get("name", "")), "опыт +%d%%" % int(clan.get("bonus", 0)), Color("8fe0a0"))
+		_rate_row(bb, "Клан «%s»" % str(clan.get("name", "")), "опыт +%d%%" % int(clan.get("bonus", 0)), Color("8fe0a0"))
 		var cp = clan.get("cpass", null)
 		if typeof(cp) == TYPE_DICTIONARY:
-			_kv(kv, str(cp.name), str(cp.desc), Color("8fe0a0"))
-		_kv(kv, "Очки клана", str(int(clan.get("pts", 0))))
+			_rate_row(bb, str(cp.name), str(cp.desc), Color("8fe0a0"))
+		_rate_row(bb, "Очки клана", str(int(clan.get("pts", 0))))
 	else:
-		_kv(kv, "Клан", "вы не состоите", C_DIM)
-	_kv(kv, "Группа", "%d чел." % party.size() if party.size() > 1 else "нет", C_DIM if party.size() <= 1 else Color("8fe0a0"))
-	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 48))
-
+		_rate_row(bb, "Клан", "вы не состоите", C_DIM)
+	_rate_row(bb, "Группа", "%d чел." % party.size() if party.size() > 1 else "нет", Color("8fe0a0") if party.size() > 1 else C_DIM)
+	side.add_child(bb.get_meta("box"))
+	side.add_child(main.gold_btn("Карта мира", func(): _menu("map"), 64, 24))
+	if not port:
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 12)
+		hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		body.add_child(hb)
+		tabs.custom_minimum_size = Vector2(230, 0)
+		tabs.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		hb.add_child(tabs)
+		hb.add_child(grid)
+		side.custom_minimum_size = Vector2(330, 0)
+		hb.add_child(side)
+	else:
+		body.add_child(tabs)
+		var sc := ScrollContainer.new()
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		body.add_child(sc)
+		var pv := VBoxContainer.new()
+		pv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pv.add_theme_constant_override("separation", 10)
+		sc.add_child(pv)
+		pv.add_child(grid)
+		pv.add_child(side)
 
 func _sect(vb: Control, t: String) -> void:
 	var l := Label.new()
@@ -1421,14 +1451,12 @@ func layout() -> void:
 	_put(btn_bag, 1.0, 1.0, -m - 120 - 12 - 148, -m - 74 - 6 - 58, -m - 120 - 12 - 74, -m - 74 - 6)
 	# меню: в портрете один столбец, в горизонтальном два (чтобы не налезало на умения и зелья)
 	for mg in menu_grids:
-		(mg as GridContainer).columns = 2 if port else 3
-	for mbt in menu_btns:
-		(mbt as Button).custom_minimum_size = Vector2(150, 46) if port else Vector2(150, 40)
+		(mg as GridContainer).columns = 4 if port else 5
 	if port:
-		_put(menu_box, 1.0, 0.0, -340, 64, -12, minf(sz.y - 150.0, 760.0))
+		_put(menu_box, 1.0, 0.0, -(sz.x - 8.0), 8, -8, minf(sz.y - 8.0, 620.0))
 		_put(skill_row, 1.0, 1.0, -m - 8 * 84, -m - 120 - 18 - 76, -m, -m - 120 - 18)
 	else:
-		_put(menu_box, 1.0, 0.0, -500, 64, -12, minf(sz.y - 40.0, 420.0))
+		_put(menu_box, 1.0, 0.0, -560, 8, -8, sz.y - 8.0)
 		_put(skill_row, 1.0, 1.0, -m - 120 - 12 - 148 - 10 - 7 * 84, -m - 92, -m - 120 - 12 - 148 - 10, -m)
 	if port:
 		_put(chat_panel, 0.0, 1.0, 10, -m - 120 - 10 - 76 - 10 - 185, sz.x - 10, -m - 120 - 10 - 76 - 10)
@@ -1444,6 +1472,106 @@ func layout() -> void:
 	buff_row.columns = 3 if port else 8
 	buff_row.position = Vector2(326, 8)
 	_hud_apply(port, sz)
+
+const MENU_SECTIONS := [
+	["ПЕРСОНАЖ", [["Персонаж", "char"], ["Умения", "skills"], ["Инвентарь", "bag"], ["Карта", "map"]]],
+	["АКТИВНОСТИ", [["Задания дня", "daily"], ["Рейтинг", "rank"]]],
+	["СООБЩЕСТВО", [["Сообщество", "community"], ["Клан", "clan"], ["Группа", "party"], ["Обмен", "trade"]]],
+	["СИСТЕМА", [["Интерфейс", "hud"], ["Настройки", "settings"], ["Помощь", "help"], ["Диагностика", "diag"], ["К героям", "chars"], ["Выход", "logout"]]]]
+const MENU_KIND := {"help": "help", "diag": "refresh", "chars": "users", "logout": "exit"}
+
+func _toggle_menu() -> void:
+	menu_box.visible = not menu_box.visible
+	if menu_box.visible:
+		menu_adena.text = _fmt_num(int(inv.get("adena", 0)))
+		_refresh_me()
+		menu_box.z_index = 40
+
+func _fmt_num(n: int) -> String:
+	var t := str(absi(n))
+	var out := ""
+	for k in range(t.length()):
+		if k > 0 and (t.length() - k) % 3 == 0:
+			out += " "
+		out += t[k]
+	return ("-" if n < 0 else "") + out
+
+## Меню справа: шапка героя и крупные плитки по разделам
+func _build_menu(root: Control) -> void:
+	menu_box = PanelContainer.new()
+	var sb: StyleBoxTexture = main.nine("panel", 0.3, 114, 114, 114, 114, Color.WHITE, true)
+	sb.content_margin_left = 20
+	sb.content_margin_right = 20
+	sb.content_margin_top = 16
+	sb.content_margin_bottom = 16
+	menu_box.add_theme_stylebox_override("panel", sb)
+	menu_box.clip_contents = true
+	root.add_child(menu_box)
+	var bg := TextureRect.new()
+	bg.texture = load("res://art/brand/win_bg.jpg")
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_box.add_child(bg)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 8)
+	menu_box.add_child(outer)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	outer.add_child(head)
+	var hv := VBoxContainer.new()
+	hv.add_theme_constant_override("separation", 0)
+	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(hv)
+	menu_name = main.flat_label("", 28, Color("f3e3b0"))
+	menu_name.add_theme_font_size_override("font_size", 28)
+	menu_name.clip_text = true
+	menu_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	hv.add_child(menu_name)
+	menu_head = main.flat_label("", 18, Color("e8c872"))
+	hv.add_child(menu_head)
+	var chip: PanelContainer = main.head_chip("0")
+	menu_adena = (chip.get_child(0).get_child(1) as Label)
+	head.add_child(chip)
+	head.add_child(main.close_btn(func(): menu_box.visible = false))
+	var ln := ColorRect.new()
+	ln.color = Color(C_GOLD, 0.55)
+	ln.custom_minimum_size = Vector2(0, 2)
+	outer.add_child(ln)
+	var msc := ScrollContainer.new()
+	msc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	msc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_child(msc)
+	var mvb := VBoxContainer.new()
+	mvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mvb.add_theme_constant_override("separation", 6)
+	msc.add_child(mvb)
+	for sec in MENU_SECTIONS:
+		var hl: Label = main.mk_label(sec[0], 17, Color("e8c872"), false)
+		hl.add_theme_constant_override("outline_size", 0)
+		mvb.add_child(hl)
+		var g := GridContainer.new()
+		g.columns = 5
+		g.add_theme_constant_override("h_separation", 8)
+		g.add_theme_constant_override("v_separation", 8)
+		g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mvb.add_child(g)
+		menu_grids.append(g)
+		for it in sec[1]:
+			var key: String = it[1]
+			var ic: Control
+			if MENU_ICON.has(key):
+				var tr := TextureRect.new()
+				tr.texture = _itex("mn_%d" % int(MENU_ICON[key]))
+				tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				tr.custom_minimum_size = Vector2(46, 46)
+				ic = tr
+			else:
+				ic = main.icon_ctl(str(MENU_KIND.get(key, "gear")), 40)
+			var tile: Button = main.tile_btn(str(it[0]), ic, func(): _menu(key))
+			g.add_child(tile)
+	menu_box.visible = false
 
 func _menu(key: String) -> void:
 	menu_box.visible = false
@@ -2030,7 +2158,8 @@ func _refresh_me() -> void:
 	lbl_me.text = str(info.name)
 	lbl_lv.text = "Lv.%d" % int(info.level)
 	if menu_head != null:
-		menu_head.text = "%s · ур. %d" % [str(info.name), int(info.level)]
+		menu_name.text = str(info.name)
+		menu_head.text = "Ур. %d · %s" % [int(info.level), str(main.CLASSES[clampi(int(info.get("cls", 0)), 0, main.CLASSES.size() - 1)])]
 	lbl_hpv.text = "%d / %d" % [int(info.hp), int(info.maxhp)]
 	lbl_mpv.text = "%d / %d" % [int(info.mp), int(info.maxmp)]
 	_set_fill(bar_hp, float(info.hp), float(info.maxhp))
@@ -3567,10 +3696,10 @@ func _cell_btn(cb: Callable) -> Button:
 
 func _slot_box(col: Color, filled: bool, selected: bool) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.276, 0.201, 0.140) if filled else Color(0.156, 0.113, 0.077)
+	sb.bg_color = Color(0.085, 0.07, 0.065, 0.96) if filled else Color(0.03, 0.025, 0.025, 0.85)
 	sb.set_border_width_all(3 if selected else 2)
 	sb.border_color = Color("ffe08a") if selected else col
-	sb.set_corner_radius_all(10)
+	sb.set_corner_radius_all(6)
 	return sb
 
 func _item_col(t: int) -> Color:
@@ -3691,7 +3820,7 @@ func _bag_detail(vb: VBoxContainer) -> void:
 	elif d.has("use"):
 		act = "Использовать"
 	if act != "":
-		var b1: Button = main.mk_btn(act, func(): net.send_i32(0x20, uid), 0, 44)
+		var b1: Button = main.gold_btn(act, func(): net.send_i32(0x20, uid), 50, 20)
 		b1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btns.add_child(b1)
 	if d.has("slot") and int(d.slot) < 4 and plus < int(ench.get("max", 10)):
@@ -3699,7 +3828,7 @@ func _bag_detail(vb: VBoxContainer) -> void:
 		var need := 1 + int(int(d.get("lvl", 1)) / 20)
 		var have := _count_item(sc)
 		var ch := 100 if plus + 1 <= int(ench.get("safe", 3)) else int(round(float(ench.get("chance", {}).get(str(plus + 1), 0.0)) * 100.0))
-		var b2: Button = main.mk_btn("Усилить +%d  (%d%%)" % [plus + 1, ch], func(): net.send_i32(0x2B, uid), 0, 44)
+		var b2: Button = main.dark_btn("Усилить +%d  (%d%%)" % [plus + 1, ch], func(): net.send_i32(0x2B, uid), 50, 19)
 		b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btns.add_child(b2)
 		var ev: Label = main.mk_label("Нужно свитков: %d, у вас %d" % [need, have], 13, C_TEAL if have >= need else Color("ff7b6b"), false)
@@ -3710,10 +3839,10 @@ func show_inventory() -> void:
 	open_kind = "inv"
 	if bag_sel != 0 and _bag_find(bag_sel).is_empty():
 		bag_sel = 0
-	var vb: VBoxContainer = main.modal("Сумка")
-	vb.add_theme_constant_override("separation", 8)
-	vb.add_child(main.mk_label("Адена: %d · вещей %d из %d" % [int(inv.adena), inv.items.size(), int(inv.cap)], 16, C_GOLD, true))
-	# кукла героя: четыре слота снаряжения вокруг портрета
+	var port: bool = main.portrait
+	var body: VBoxContainer = main.big_window("Инвентарь")
+	main.win_head.add_child(main.head_chip("%s  Ур. %d" % [str(info.get("name", "")), int(info.get("level", 1))], false))
+	main.win_head.add_child(main.head_chip(_fmt_num(int(inv.get("adena", 0)))))
 	var worn := {}
 	for it in inv.items:
 		if int(it.e) == 1:
@@ -3721,27 +3850,31 @@ func show_inventory() -> void:
 			if not worn.has(wsl):
 				worn[wsl] = []
 			worn[wsl].append(it)
-	var doll := HBoxContainer.new()
-	doll.alignment = BoxContainer.ALIGNMENT_CENTER
-	doll.add_theme_constant_override("separation", 10)
-	vb.add_child(doll)
-	var names := ["Оружие", "Броня", "Шлем", "Сапоги"]
+	var cs := 58.0 if port else 70.0
+	# ---- кукла героя
+	var doll := VBoxContainer.new()
+	doll.add_theme_constant_override("separation", 8)
+	var mid := HBoxContainer.new()
+	mid.alignment = BoxContainer.ALIGNMENT_CENTER
+	mid.add_theme_constant_override("separation", 8)
+	doll.add_child(mid)
 	var colL := VBoxContainer.new()
 	colL.add_theme_constant_override("separation", 6)
 	var colR := VBoxContainer.new()
 	colR.add_theme_constant_override("separation", 6)
-	for sl in [2, 1]:
-		colL.add_child(_doll_slot(worn, sl, names[sl]))
-	for sl in [0, 3]:
-		colR.add_child(_doll_slot(worn, sl, names[sl]))
-	doll.add_child(colL)
+	var names := ["Оружие", "Броня", "Шлем", "Сапоги", "", "", "Ожерелье"]
+	for sl in [2, 1, 3]:
+		colL.add_child(_doll_slot(worn, sl, names[sl], 0, cs))
+	for sl in [0, 6]:
+		colR.add_child(_doll_slot(worn, sl, names[sl], 0, cs))
+	mid.add_child(colL)
 	var pp := PanelContainer.new()
-	pp.custom_minimum_size = Vector2(150, 142)
+	pp.custom_minimum_size = Vector2(150, 3 * cs + 12) if port else Vector2(190, 3 * cs + 12)
 	var psb := StyleBoxFlat.new()
-	psb.bg_color = Color(0.138, 0.099, 0.067)
-	psb.set_corner_radius_all(14)
-	psb.set_border_width_all(2)
-	psb.border_color = Color("674f3c")
+	psb.bg_color = Color(0.02, 0.016, 0.02, 0.55)
+	psb.set_corner_radius_all(10)
+	psb.set_border_width_all(1)
+	psb.border_color = Color(C_GOLD, 0.35)
 	pp.add_theme_stylebox_override("panel", psb)
 	var hero := TextureRect.new()
 	var tpl := int(ents[me_id].tpl) if ents.has(me_id) else 0
@@ -3749,25 +3882,48 @@ func show_inventory() -> void:
 	hero.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	hero.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	pp.add_child(hero)
-	doll.add_child(pp)
-	doll.add_child(colR)
+	mid.add_child(pp)
+	mid.add_child(colR)
 	var jrow := HBoxContainer.new()
 	jrow.alignment = BoxContainer.ALIGNMENT_CENTER
-	jrow.add_theme_constant_override("separation", 8)
-	vb.add_child(jrow)
-	for js in [[4, 0, "Кольцо"], [4, 1, "Кольцо"], [5, 0, "Серьга"], [5, 1, "Серьга"], [6, 0, "Ожерелье"]]:
-		var jc := _doll_slot(worn, int(js[0]), str(js[2]), int(js[1]))
-		jc.custom_minimum_size = Vector2(58, 58)
-		jrow.add_child(jc)
-	vb.add_child(main.mk_label("Атака %d / %d · Защита %d / %d  (физ. / маг.)" % [int(info.get("patk", 0)), int(info.get("matk", 0)), int(info.get("pdef", 0)), int(info.get("mdef", 0))], 14, C_DIM, true))
-	# вкладки и сетка вещей
-	_tabbar(vb, ["Всё", "Экипировка", "Расходники", "Прочее"], bag_tab, func(i): bag_tab = i; show_inventory())
+	jrow.add_theme_constant_override("separation", 6)
+	doll.add_child(jrow)
+	for js in [[4, 0, "Кольцо"], [4, 1, "Кольцо"], [5, 0, "Серьга"], [5, 1, "Серьга"]]:
+		jrow.add_child(_doll_slot(worn, int(js[0]), str(js[2]), int(js[1]), cs))
+	var stb := PanelContainer.new()
+	var ssb := StyleBoxFlat.new()
+	ssb.bg_color = Color(0.03, 0.025, 0.025, 0.9)
+	ssb.border_color = Color(C_GOLD, 0.35)
+	ssb.set_border_width_all(1)
+	ssb.set_corner_radius_all(8)
+	ssb.content_margin_left = 10
+	ssb.content_margin_right = 10
+	ssb.content_margin_top = 6
+	ssb.content_margin_bottom = 6
+	stb.add_theme_stylebox_override("panel", ssb)
+	var sg := GridContainer.new()
+	sg.columns = 2
+	sg.add_theme_constant_override("h_separation", 18)
+	sg.add_theme_constant_override("v_separation", 2)
+	stb.add_child(sg)
+	for kv in [["Физ. атк", "patk"], ["Маг. атк", "matk"], ["Физ. защ", "pdef"], ["Маг. защ", "mdef"]]:
+		var rl: Label = main.mk_label("%s  %d" % [kv[0], int(info.get(kv[1], 0))], 17, C_TEXT, false)
+		rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sg.add_child(rl)
+	doll.add_child(stb)
+	# ---- вещи
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 8)
+	_tabbar(right, ["Всё", "Экипировка", "Расходники", "Прочее"], bag_tab, func(i): bag_tab = i; show_inventory())
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(0, 250 if main.portrait else 118)
+	sc.custom_minimum_size = Vector2(0, 150)
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	vb.add_child(sc)
+	right.add_child(sc)
 	var grid := GridContainer.new()
-	grid.columns = 6
+	grid.columns = 5 if port else 8
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -3788,22 +3944,62 @@ func show_inventory() -> void:
 		if ka != kb:
 			return ka < kb
 		return int(a.t) > int(b.t))
+	var cell := 86.0 if port else 78.0
 	for it in items:
 		var uid := int(it.u)
-		grid.add_child(_item_cell(it, 86.0, func():
+		grid.add_child(_item_cell(it, cell, func():
 			bag_sel = uid
 			show_inventory()))
 	if items.is_empty():
 		grid.columns = 1
-		grid.add_child(main.mk_label("Здесь пока пусто.", 15, C_DIM, true))
-	_bag_detail(vb)
-	vb.add_child(main.mk_btn("Закрыть", _close_modal, 0, 48))
+		grid.add_child(main.mk_label("Здесь пока пусто.", 17, C_DIM, true))
+	_bag_detail(right)
+	# нижняя полоса: адена, заполнение сумки, подсказка
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 10)
+	right.add_child(bar)
+	var cap := maxi(1, int(inv.get("cap", 60)))
+	var cnt: int = inv.items.size()
+	var pct := clampi(int(round(100.0 * cnt / cap)), 0, 100)
+	var pb := ProgressBar.new()
+	pb.min_value = 0
+	pb.max_value = cap
+	pb.value = cnt
+	pb.show_percentage = false
+	pb.custom_minimum_size = Vector2(0, 22)
+	pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var pbg := StyleBoxFlat.new()
+	pbg.bg_color = Color(0.03, 0.025, 0.025, 0.95)
+	pbg.border_color = Color(C_GOLD, 0.5)
+	pbg.set_border_width_all(1)
+	pbg.set_corner_radius_all(4)
+	var pfl := StyleBoxFlat.new()
+	pfl.bg_color = Color("e2b43c") if pct < 90 else Color("d9483b")
+	pfl.set_corner_radius_all(4)
+	pb.add_theme_stylebox_override("background", pbg)
+	pb.add_theme_stylebox_override("fill", pfl)
+	bar.add_child(pb)
+	bar.add_child(main.flat_label("%d%%" % pct, 17, C_TEXT))
+	bar.add_child(main.flat_label("%d / %d" % [cnt, cap], 19, C_TEXT))
+	_help_btn(bar, "Инвентарь", "Нажмите на вещь: внизу появятся описание и действия. Экипированные вещи показаны слева на герое, нажмите на них, чтобы снять. Сумка вмещает %d вещей." % cap)
+	if port:
+		body.add_child(doll)
+		body.add_child(right)
+	else:
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 14)
+		hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		body.add_child(hb)
+		doll.custom_minimum_size = Vector2(3 * cs + 190 + 28, 0)
+		hb.add_child(doll)
+		hb.add_child(right)
 	_restore_scroll(keep)
 
-func _doll_slot(worn: Dictionary, sl: int, nm: String, idx := 0) -> Button:
+func _doll_slot(worn: Dictionary, sl: int, nm: String, idx := 0, size := 66.0) -> Button:
 	var arr: Array = worn.get(sl, [])
 	var it = arr[idx] if idx < arr.size() else null
-	return _item_cell(it, 66.0, func():
+	return _item_cell(it, size, func():
 		if it != null:
 			bag_sel = int(it.u)
 			show_inventory(), nm)
