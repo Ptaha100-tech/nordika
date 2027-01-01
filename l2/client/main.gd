@@ -636,7 +636,7 @@ const C_XP := Color("8a6bd6")
 ## Фон со сценой, затемнение и виньетка
 func entry_bg(root: Control, dim := 0.32) -> void:
 	var t := TextureRect.new()
-	t.texture = load("res://art/brand/login_bg.jpg")
+	t.texture = load("res://art/brand/login_bg_p.jpg" if portrait else "res://art/brand/login_bg.jpg")
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	t.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -673,20 +673,58 @@ func dark_style(bg: Color, border: Color, bw := 2, r := 3) -> StyleBoxFlat:
 	sb.set_corner_radius_all(r)
 	return sb
 
-## Тёмная рамка с золотыми уголками
-func frame_box(pad := 20.0) -> PanelContainer:
+## Картинка интерфейса из art/ui, заранее уменьшенная до нужного размера
+func ui_tex(name: String, sc := 1.0) -> Texture2D:
+	var key := "ui%s@%s" % [name, str(sc)]
+	if _skins.has(key):
+		return _skins[key]
+	var img: Image = (load("res://art/ui/%s.png" % name) as Texture2D).get_image()
+	if sc != 1.0:
+		img.resize(maxi(2, roundi(img.get_width() * sc)), maxi(2, roundi(img.get_height() * sc)), Image.INTERPOLATE_LANCZOS)
+	var t := ImageTexture.create_from_image(img)
+	_skins[key] = t
+	return t
+
+## Девятипятнашка из резной картинки: поля l,t,r,b заданы в пикселях оригинала
+func nine(name: String, sc: float, l: float, t: float, r: float, b: float, mod := Color.WHITE, tile := false) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = ui_tex(name, sc)
+	sb.texture_margin_left = l * sc
+	sb.texture_margin_top = t * sc
+	sb.texture_margin_right = r * sc
+	sb.texture_margin_bottom = b * sc
+	sb.modulate_color = mod
+	if tile:
+		sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+		sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	return sb
+
+## Тёмная резная рамка с рубиновыми уголками
+func frame_box(pad := 20.0, crest := false) -> PanelContainer:
 	var p := PanelContainer.new()
-	var sb := dark_style(C_INK, C_LINE, 2, 3)
-	sb.set_content_margin_all(pad)
+	var sb := nine("panel", 0.5, 114, 114, 114, 114, Color.WHITE, true)
+	var m := maxf(pad, 34.0)
+	sb.content_margin_left = m
+	sb.content_margin_right = m
+	sb.content_margin_top = m + (10.0 if crest else 0.0)
+	sb.content_margin_bottom = m
 	p.add_theme_stylebox_override("panel", sb)
-	p.draw.connect(func():
-		var s := p.size
-		for c in [Vector2(0, 0), Vector2(s.x, 0), Vector2(0, s.y), s]:
-			var dx := 1.0 if c.x == 0.0 else -1.0
-			var dy := 1.0 if c.y == 0.0 else -1.0
-			var o: Vector2 = c + Vector2(dx * 3.0, dy * 3.0)
-			p.draw_line(o, o + Vector2(dx * 20.0, 0), C_GOLD, 3.0)
-			p.draw_line(o, o + Vector2(0, dy * 20.0), C_GOLD, 3.0))
+	if crest:
+		p.draw.connect(func():
+			var ct := ui_tex("crest", 0.85)
+			p.draw_texture(ct, Vector2((p.size.x - ct.get_width()) * 0.5, -33.0)))
+	return p
+
+## Высокая панель с рунами (список аккаунтов)
+func rune_box() -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := nine("left", 1.0, 40, 71, 40, 139, Color.WHITE)
+	sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	sb.content_margin_left = 50.0
+	sb.content_margin_right = 50.0
+	sb.content_margin_top = 84.0
+	sb.content_margin_bottom = 104.0
+	p.add_theme_stylebox_override("panel", sb)
 	return p
 
 func icon_ctl(kind: String, sz := 26.0, col := C_GOLD) -> Control:
@@ -762,10 +800,10 @@ func _draw_icon(c: Control, kind: String, col: Color) -> void:
 			c.draw_polyline(PackedVector2Array([P.call(4, 17), P.call(4, 20), P.call(20, 20), P.call(20, 17)]), col, w)
 
 func style_dark_btn(b: Button, fs := 22) -> void:
-	b.add_theme_stylebox_override("normal", dark_style(Color(0.075, 0.058, 0.043, 0.95), C_LINE))
-	b.add_theme_stylebox_override("hover", dark_style(Color(0.13, 0.10, 0.07, 0.97), C_GOLD))
-	b.add_theme_stylebox_override("pressed", dark_style(Color(0.04, 0.03, 0.02, 0.98), C_GOLD))
-	b.add_theme_stylebox_override("disabled", dark_style(Color(0.05, 0.04, 0.03, 0.8), Color(0.25, 0.2, 0.12)))
+	b.add_theme_stylebox_override("normal", nine("btn", 0.85, 34, 18, 34, 18, Color(0.86, 0.84, 0.84)))
+	b.add_theme_stylebox_override("hover", nine("btn", 0.85, 34, 18, 34, 18, Color(1.12, 1.06, 1.0)))
+	b.add_theme_stylebox_override("pressed", nine("btn", 0.85, 34, 18, 34, 18, Color(0.62, 0.6, 0.6)))
+	b.add_theme_stylebox_override("disabled", nine("btn", 0.85, 34, 18, 34, 18, Color(0.5, 0.5, 0.5, 0.7)))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.add_theme_font_size_override("font_size", fs)
 	b.add_theme_color_override("font_color", C_TEXT)
@@ -807,25 +845,27 @@ func gold_btn(text: String, cb: Callable, minh := 72, fs := 32) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(0, minh)
-	b.add_theme_stylebox_override("normal", skin(Color("ecca72"), Color("b98a3a"), Color("f6e3a8"), 4, 0.2, 10))
-	b.add_theme_stylebox_override("hover", skin(Color("f5d987"), Color("c8973f"), Color("fff0c0"), 4, 0.2, 10))
-	b.add_theme_stylebox_override("pressed", skin(Color("b98a3a"), Color("8f6a28"), Color("f6e3a8"), 4, 0.0, 10))
+	b.add_theme_stylebox_override("normal", nine("gold", 0.68, 125, 36, 125, 36, Color(0.93, 0.9, 0.88)))
+	b.add_theme_stylebox_override("hover", nine("gold", 0.68, 125, 36, 125, 36, Color(1.15, 1.1, 1.05)))
+	b.add_theme_stylebox_override("pressed", nine("gold", 0.68, 125, 36, 125, 36, Color(0.7, 0.66, 0.64)))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.add_theme_font_override("font", font("head"))
 	b.add_theme_font_size_override("font_size", fs)
 	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
-		b.add_theme_color_override(k, Color("1c1208"))
+		b.add_theme_color_override(k, Color("fff3d6"))
+	b.add_theme_color_override("font_outline_color", Color("4a1c06"))
+	b.add_theme_constant_override("outline_size", 7)
 	b.pressed.connect(cb)
 	return b
 
 ## Поле ввода со значком слева (и «глазом» для пароля)
 func field_box(icon: String, le: LineEdit, eye := false) -> PanelContainer:
 	var p := PanelContainer.new()
-	var sb := dark_style(Color(0.02, 0.016, 0.012, 0.95), Color(0.36, 0.28, 0.14), 2, 3)
-	sb.content_margin_left = 14
-	sb.content_margin_right = 8
-	sb.content_margin_top = 4
-	sb.content_margin_bottom = 4
+	var sb := nine("field", 0.66, 50, 26, 50, 26)
+	sb.content_margin_left = 30
+	sb.content_margin_right = 24
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
 	p.add_theme_stylebox_override("panel", sb)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 12)
@@ -859,22 +899,22 @@ func check_icon(on: bool) -> Texture2D:
 	var key := "chk" + str(on)
 	if _skins.has(key):
 		return _skins[key]
-	var n := 26
-	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	for y in n:
-		for x in n:
-			var edge := x < 2 or y < 2 or x >= n - 2 or y >= n - 2
-			if edge:
-				img.set_pixel(x, y, Color("b08a3a"))
-			else:
-				img.set_pixel(x, y, Color(0.02, 0.016, 0.012, 0.95))
+	var img: Image = ui_tex("chk", 0.85).get_image()
+	var n := img.get_width()
 	if on:
-		for i in 6:
-			for t in 3:
-				img.set_pixel(6 + i, 13 + i - 0 + t - 1, C_GOLD)
-		for i in 10:
-			for t in 3:
-				img.set_pixel(11 + i, 18 - i + t - 1, C_GOLD)
+		var gold := Color("ffd76a")
+		var pts := [Vector2(0.24, 0.52), Vector2(0.43, 0.72), Vector2(0.78, 0.28)]
+		for q in 2:
+			var a: Vector2 = pts[q] * n
+			var b: Vector2 = pts[q + 1] * n
+			for t in 40:
+				var c := a.lerp(b, float(t) / 39.0)
+				for dx in range(-1, 2):
+					for dy in range(-1, 2):
+						var x := int(c.x) + dx
+						var y := int(c.y) + dy
+						if x >= 0 and y >= 0 and x < n and y < img.get_height():
+							img.set_pixel(x, y, gold)
 	var tex := ImageTexture.create_from_image(img)
 	_skins[key] = tex
 	return tex
@@ -1003,8 +1043,8 @@ func show_login(msg := "") -> void:
 	margin.add_child(cols)
 
 	# --- сохранённые аккаунты
-	var acc_panel := frame_box(16.0)
-	acc_panel.custom_minimum_size = Vector2(0, 230) if portrait else Vector2(330, 0)
+	var acc_panel: PanelContainer = frame_box(16.0) if portrait else rune_box()
+	acc_panel.custom_minimum_size = Vector2(0, 230) if portrait else Vector2(350, 0)
 	acc_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var av := VBoxContainer.new()
 	av.add_theme_constant_override("separation", 10)
@@ -1055,13 +1095,13 @@ func show_login(msg := "") -> void:
 	lg.texture = load("res://art/brand/logo_bm.webp")
 	lg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	lg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	lg.custom_minimum_size = Vector2(0, 300 if portrait else 252)
+	lg.custom_minimum_size = Vector2(0, 300 if portrait else 176)
 	center.add_child(lg)
-	var form := frame_box(22.0)
+	var form := frame_box(22.0, true)
 	form.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	center.add_child(form)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
+	vb.add_theme_constant_override("separation", 8)
 	form.add_child(vb)
 	var info := mk_label("Сервер: …", 17, C_DIM, true)
 	vb.add_child(info)
