@@ -62,6 +62,12 @@ const kick = (s, why) => { s.send(new Writer(S.KICK).str(why).done()); setTimeou
 function charList(s) {
   const cs = store.charsOf(s.login), w = new Writer(S.CHAR_LIST).u8(cs.length);
   for (const c of cs) w.i32(c.id).str(c.name).u8(c.race).u8(c.cls).u8(c.sex).i32(c.level).i64(c.exp);
+  // дополнение для экрана выбора героя: после всех записей, поэтому старые клиенты его просто не читают
+  for (const c of cs) {
+    const st = D.statsOf(c.race, c.cls, c.level), lo = D.expFor(c.level), hi = D.expFor(c.level + 1);
+    const pm = c.level >= D.MAX_LEVEL ? 1000 : Math.max(0, Math.min(1000, Math.floor(((c.exp - lo) / Math.max(1, hi - lo)) * 1000)));
+    w.i32(st.maxHp).i32(st.maxMp).i32(c.sp | 0).i32(c.kills | 0).i32(c.pkn | 0).i32(pm);
+  }
   s.send(w.done());
 }
 

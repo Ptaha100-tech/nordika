@@ -321,14 +321,11 @@ func corner_buttons(root: Control) -> void:
 
 func title_block(parent: Container) -> void:
 	var lg := TextureRect.new()
-	lg.texture = load("res://art/hud/logo.png")
+	lg.texture = load("res://art/brand/logo_bm.webp")
 	lg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	lg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	lg.custom_minimum_size = Vector2(0, 150 if portrait else 96)
+	lg.custom_minimum_size = Vector2(0, 300 if portrait else 230)
 	parent.add_child(lg)
-	parent.add_child(mk_label("BLOODMOON", 44, C_GOLD, true))
-	parent.add_child(mk_label("DARK SIDE", 20, Color("c8493c"), true))
-	parent.add_child(mk_label("Онлайн-игра · опыт ×10 · классические правила", 16, C_DIM, true))
 
 # ================================================================ окна
 func modal(title: String) -> VBoxContainer:
@@ -341,7 +338,7 @@ func modal(title: String) -> VBoxContainer:
 	overlay.add_child(dim)
 	overlay.mouse_filter = Control.MOUSE_FILTER_PASS
 	var cc := center_in(dim)
-	var p := mk_panel(20)
+	var p := frame_box(22.0)
 	p.custom_minimum_size = Vector2(620, 0)
 	cc.add_child(p)
 	var vb := VBoxContainer.new()
@@ -507,7 +504,7 @@ func http(method: int, path: String, body = null, raw := false) -> Dictionary:
 func show_loader() -> void:
 	st = "loader"
 	var root := new_screen()
-	corner_buttons(root)
+	entry_bg(root, 0.1)
 	var cc := center_in(root)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 14)
@@ -629,106 +626,611 @@ func run_update(bar: ProgressBar, lbl: Label) -> void:
 		show_login()
 
 # ================================================================ вход
+# ================================================================ вход и выбор героя: общий стиль
+const C_LINE := Color("8a6a2c")
+const C_INK := Color(0.045, 0.036, 0.03, 0.92)
+const C_HP := Color("b3262b")
+const C_MPC := Color("2f6fc4")
+const C_XP := Color("8a6bd6")
+
+## Фон со сценой, затемнение и виньетка
+func entry_bg(root: Control, dim := 0.32) -> void:
+	var t := TextureRect.new()
+	t.texture = load("res://art/brand/login_bg.jpg")
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	t.set_anchors_preset(Control.PRESET_FULL_RECT)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(t)
+	var sh := ColorRect.new()
+	sh.color = Color(0.02, 0.012, 0.01, dim)
+	sh.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(sh)
+	var vg := TextureRect.new()
+	var gt := GradientTexture2D.new()
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 1.0)
+	var gr := Gradient.new()
+	gr.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, 0.05), Color(0, 0, 0, 0.7)])
+	gr.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	gt.gradient = gr
+	gt.width = 256
+	gt.height = 256
+	vg.texture = gt
+	vg.stretch_mode = TextureRect.STRETCH_SCALE
+	vg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	vg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(vg)
+
+func dark_style(bg: Color, border: Color, bw := 2, r := 3) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_border_width_all(bw)
+	sb.border_color = border
+	sb.set_corner_radius_all(r)
+	return sb
+
+## Тёмная рамка с золотыми уголками
+func frame_box(pad := 20.0) -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := dark_style(C_INK, C_LINE, 2, 3)
+	sb.set_content_margin_all(pad)
+	p.add_theme_stylebox_override("panel", sb)
+	p.draw.connect(func():
+		var s := p.size
+		for c in [Vector2(0, 0), Vector2(s.x, 0), Vector2(0, s.y), s]:
+			var dx := 1.0 if c.x == 0.0 else -1.0
+			var dy := 1.0 if c.y == 0.0 else -1.0
+			var o: Vector2 = c + Vector2(dx * 3.0, dy * 3.0)
+			p.draw_line(o, o + Vector2(dx * 20.0, 0), C_GOLD, 3.0)
+			p.draw_line(o, o + Vector2(0, dy * 20.0), C_GOLD, 3.0))
+	return p
+
+func icon_ctl(kind: String, sz := 26.0, col := C_GOLD) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(sz, sz)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.set_meta("kind", kind)
+	c.set_meta("col", col)
+	c.draw.connect(func(): _draw_icon(c, str(c.get_meta("kind")), c.get_meta("col")))
+	return c
+
+func _draw_icon(c: Control, kind: String, col: Color) -> void:
+	var s := minf(c.size.x, c.size.y)
+	if s <= 1.0:
+		return
+	var o := (c.size - Vector2(s, s)) * 0.5
+	var u := s / 24.0
+	var w := maxf(1.6, 1.9 * u)
+	var P := func(x: float, y: float) -> Vector2: return o + Vector2(x, y) * u
+	match kind:
+		"user":
+			c.draw_arc(P.call(12, 8), 4.2 * u, 0, TAU, 24, col, w)
+			c.draw_arc(P.call(12, 21), 8.0 * u, PI + 0.35, TAU - 0.35, 16, col, w)
+		"users":
+			c.draw_arc(P.call(9, 8), 3.6 * u, 0, TAU, 24, col, w)
+			c.draw_arc(P.call(9, 20), 7.0 * u, PI + 0.35, TAU - 0.35, 16, col, w)
+			c.draw_arc(P.call(17, 9), 3.0 * u, 0, TAU, 20, col, w)
+			c.draw_arc(P.call(18, 19), 5.0 * u, PI + 0.5, TAU - 0.2, 12, col, w)
+		"lock":
+			c.draw_rect(Rect2(P.call(5, 11), Vector2(14, 10) * u), col, false, w)
+			c.draw_arc(P.call(12, 11), 4.5 * u, PI, TAU, 16, col, w)
+			c.draw_circle(P.call(12, 16), 1.4 * u, col)
+		"eye", "eyeoff":
+			var up := PackedVector2Array()
+			var lo := PackedVector2Array()
+			for i in 17:
+				var x := 2.0 + 20.0 * float(i) / 16.0
+				var yy := 6.0 * sqrt(maxf(0.0, 1.0 - pow((x - 12.0) / 10.0, 2.0)))
+				up.append(P.call(x, 12.0 - yy))
+				lo.append(P.call(x, 12.0 + yy))
+			c.draw_polyline(up, col, w)
+			c.draw_polyline(lo, col, w)
+			c.draw_arc(P.call(12, 12), 3.2 * u, 0, TAU, 20, col, w)
+			if kind == "eyeoff":
+				c.draw_line(P.call(4, 20), P.call(20, 4), col, w)
+		"trash":
+			c.draw_line(P.call(5, 7), P.call(19, 7), col, w)
+			c.draw_polyline(PackedVector2Array([P.call(9, 7), P.call(9, 4.5), P.call(15, 4.5), P.call(15, 7)]), col, w)
+			c.draw_polyline(PackedVector2Array([P.call(6.5, 7), P.call(7.5, 20), P.call(16.5, 20), P.call(17.5, 7)]), col, w)
+			c.draw_line(P.call(10, 10), P.call(10, 17), col, w)
+			c.draw_line(P.call(14, 10), P.call(14, 17), col, w)
+		"refresh":
+			c.draw_arc(P.call(12, 12), 7.0 * u, 0.7, 5.6, 24, col, w)
+			var e: Vector2 = P.call(12.0 + 7.0 * cos(5.6), 12.0 + 7.0 * sin(5.6))
+			c.draw_line(e, e + Vector2(-1.0, -5.0) * u, col, w)
+			c.draw_line(e, e + Vector2(4.6, -1.6) * u, col, w)
+		"gear":
+			c.draw_arc(P.call(12, 12), 3.2 * u, 0, TAU, 20, col, w)
+			c.draw_arc(P.call(12, 12), 7.0 * u, 0, TAU, 28, col, w)
+			for k in 8:
+				var a := TAU * float(k) / 8.0
+				c.draw_line(P.call(12.0 + 7.0 * cos(a), 12.0 + 7.0 * sin(a)), P.call(12.0 + 10.0 * cos(a), 12.0 + 10.0 * sin(a)), col, w * 1.3)
+		"help":
+			c.draw_arc(P.call(12, 12), 9.5 * u, 0, TAU, 32, col, w)
+			c.draw_string(font("bold"), o + Vector2(0.0, 17.5 * u), "?", HORIZONTAL_ALIGNMENT_CENTER, s, int(16.0 * u), col)
+		"exit":
+			c.draw_polyline(PackedVector2Array([P.call(10, 4), P.call(4, 4), P.call(4, 20), P.call(10, 20)]), col, w)
+			c.draw_line(P.call(9, 12), P.call(20, 12), col, w)
+			c.draw_polyline(PackedVector2Array([P.call(16, 8), P.call(20, 12), P.call(16, 16)]), col, w)
+		"download":
+			c.draw_line(P.call(12, 4), P.call(12, 15), col, w)
+			c.draw_polyline(PackedVector2Array([P.call(7, 10.5), P.call(12, 15.5), P.call(17, 10.5)]), col, w)
+			c.draw_polyline(PackedVector2Array([P.call(4, 17), P.call(4, 20), P.call(20, 20), P.call(20, 17)]), col, w)
+
+func style_dark_btn(b: Button, fs := 22) -> void:
+	b.add_theme_stylebox_override("normal", dark_style(Color(0.075, 0.058, 0.043, 0.95), C_LINE))
+	b.add_theme_stylebox_override("hover", dark_style(Color(0.13, 0.10, 0.07, 0.97), C_GOLD))
+	b.add_theme_stylebox_override("pressed", dark_style(Color(0.04, 0.03, 0.02, 0.98), C_GOLD))
+	b.add_theme_stylebox_override("disabled", dark_style(Color(0.05, 0.04, 0.03, 0.8), Color(0.25, 0.2, 0.12)))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.add_theme_font_size_override("font_size", fs)
+	b.add_theme_color_override("font_color", C_TEXT)
+
+func dark_btn(text: String, cb: Callable, minh := 58, fs := 22) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(0, minh)
+	style_dark_btn(b, fs)
+	b.pressed.connect(cb)
+	return b
+
+## Кнопка меню с рисованным значком слева
+func side_btn(icon: String, text: String, cb: Callable) -> Button:
+	var b := dark_btn(text, cb, 66, 22)
+	var ic := icon_ctl(icon, 28.0)
+	b.add_child(ic)
+	_pin_icon(ic, 18.0, 28.0, false)
+	return b
+
+## Значок внутри кнопки: по вертикали в центре, по горизонтали слева (x) или по центру
+func _pin_icon(ic: Control, x: float, sz: float, centered: bool) -> void:
+	ic.anchor_top = 0.5
+	ic.anchor_bottom = 0.5
+	ic.offset_top = -sz * 0.5
+	ic.offset_bottom = sz * 0.5
+	if centered:
+		ic.anchor_left = 0.5
+		ic.anchor_right = 0.5
+		ic.offset_left = -sz * 0.5
+		ic.offset_right = sz * 0.5
+	else:
+		ic.anchor_left = 0.0
+		ic.anchor_right = 0.0
+		ic.offset_left = x
+		ic.offset_right = x + sz
+
+func gold_btn(text: String, cb: Callable, minh := 72, fs := 32) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(0, minh)
+	b.add_theme_stylebox_override("normal", skin(Color("ecca72"), Color("b98a3a"), Color("f6e3a8"), 4, 0.2, 10))
+	b.add_theme_stylebox_override("hover", skin(Color("f5d987"), Color("c8973f"), Color("fff0c0"), 4, 0.2, 10))
+	b.add_theme_stylebox_override("pressed", skin(Color("b98a3a"), Color("8f6a28"), Color("f6e3a8"), 4, 0.0, 10))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.add_theme_font_override("font", font("head"))
+	b.add_theme_font_size_override("font_size", fs)
+	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(k, Color("1c1208"))
+	b.pressed.connect(cb)
+	return b
+
+## Поле ввода со значком слева (и «глазом» для пароля)
+func field_box(icon: String, le: LineEdit, eye := false) -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := dark_style(Color(0.02, 0.016, 0.012, 0.95), Color(0.36, 0.28, 0.14), 2, 3)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 8
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	p.add_theme_stylebox_override("panel", sb)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	p.add_child(hb)
+	hb.add_child(icon_ctl(icon, 28.0))
+	var e := StyleBoxEmpty.new()
+	e.set_content_margin_all(6)
+	le.add_theme_stylebox_override("normal", e)
+	le.add_theme_stylebox_override("focus", e)
+	le.add_theme_font_size_override("font_size", 24)
+	le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	le.custom_minimum_size = Vector2(0, 48)
+	hb.add_child(le)
+	if eye:
+		var eb := Button.new()
+		eb.flat = true
+		eb.focus_mode = Control.FOCUS_NONE
+		eb.custom_minimum_size = Vector2(48, 48)
+		var ic := icon_ctl("eye", 28.0)
+		eb.add_child(ic)
+		_pin_icon(ic, 0.0, 28.0, true)
+		eb.pressed.connect(func():
+			le.secret = not le.secret
+			ic.set_meta("kind", "eye" if le.secret else "eyeoff")
+			ic.queue_redraw())
+		hb.add_child(eb)
+	return p
+
+## Квадратик-галочка в золотой рамке
+func check_icon(on: bool) -> Texture2D:
+	var key := "chk" + str(on)
+	if _skins.has(key):
+		return _skins[key]
+	var n := 26
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var edge := x < 2 or y < 2 or x >= n - 2 or y >= n - 2
+			if edge:
+				img.set_pixel(x, y, Color("b08a3a"))
+			else:
+				img.set_pixel(x, y, Color(0.02, 0.016, 0.012, 0.95))
+	if on:
+		for i in 6:
+			for t in 3:
+				img.set_pixel(6 + i, 13 + i - 0 + t - 1, C_GOLD)
+		for i in 10:
+			for t in 3:
+				img.set_pixel(11 + i, 18 - i + t - 1, C_GOLD)
+	var tex := ImageTexture.create_from_image(img)
+	_skins[key] = tex
+	return tex
+
+func line_sep() -> ColorRect:
+	var l := ColorRect.new()
+	l.color = Color(0.54, 0.42, 0.17, 0.55)
+	l.custom_minimum_size = Vector2(0, 2)
+	return l
+
+func flat_label(text: String, size := 18, col := C_TEXT) -> Label:
+	var l := mk_label(text, size, col)
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+func avatar_ctl(letter: String, sz := 60.0, ring := C_GOLD) -> Control:
+	var a := Control.new()
+	a.custom_minimum_size = Vector2(sz, sz)
+	a.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	a.draw.connect(func():
+		var c := a.size * 0.5
+		var r := minf(a.size.x, a.size.y) * 0.5 - 3.0
+		a.draw_circle(c, r, Color(0.12, 0.085, 0.04))
+		a.draw_arc(c, r, 0, TAU, 40, ring, 3.0)
+		a.draw_arc(c, r - 5.0, 0, TAU, 40, Color(ring, 0.35), 1.5)
+		var f := font("bold")
+		var fs := int(r * 1.05)
+		var tw := f.get_string_size(letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		a.draw_string(f, Vector2(c.x - tw * 0.5, c.y + fs * 0.35), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, C_GOLD))
+	return a
+
+## Строка сохранённого аккаунта: выбрать / удалить
+func account_row(key: String, selected: bool, has_pw: bool, rates: String, on_pick: Callable, on_del: Callable) -> Control:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(0, 92)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var edge := C_GOLD if selected else Color(0.3, 0.24, 0.14)
+	b.add_theme_stylebox_override("normal", dark_style(Color(0.075, 0.058, 0.043, 0.95), edge, 2 if selected else 1))
+	b.add_theme_stylebox_override("hover", dark_style(Color(0.13, 0.10, 0.07, 0.97), C_GOLD))
+	b.add_theme_stylebox_override("pressed", dark_style(Color(0.04, 0.03, 0.02, 0.98), C_GOLD))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.pressed.connect(on_pick)
+	var mc := MarginContainer.new()
+	mc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for m in ["left", "right", "top", "bottom"]:
+		mc.add_theme_constant_override("margin_" + m, 12)
+	b.add_child(mc)
+	var row_h := HBoxContainer.new()
+	row_h.add_theme_constant_override("separation", 12)
+	row_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mc.add_child(row_h)
+	row_h.add_child(avatar_ctl(key.substr(0, 1).to_upper(), 58.0, C_GOLD if selected else Color("6b5424")))
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var nm := flat_label(key, 24, C_TEXT)
+	nm.clip_text = true
+	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_child(nm)
+	vb.add_child(flat_label(rates, 16, Color("b59b5a")))
+	row_h.add_child(vb)
+	if has_pw:
+		row_h.add_child(icon_ctl("lock", 24.0, Color("b59b5a")))
+	hb.add_child(b)
+	var d := Button.new()
+	d.custom_minimum_size = Vector2(70, 92)
+	d.add_theme_stylebox_override("normal", dark_style(Color(0.075, 0.058, 0.043, 0.95), Color(0.3, 0.24, 0.14), 1))
+	d.add_theme_stylebox_override("hover", dark_style(Color(0.2, 0.08, 0.06, 0.97), C_RED))
+	d.add_theme_stylebox_override("pressed", dark_style(Color(0.1, 0.03, 0.02, 0.98), C_RED))
+	d.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	d.pressed.connect(on_del)
+	var ti := icon_ctl("trash", 30.0, Color("b59b5a"))
+	d.add_child(ti)
+	_pin_icon(ti, 0.0, 30.0, true)
+	hb.add_child(d)
+	return hb
+
+func show_updates() -> void:
+	var vb := modal("Обновления")
+	vb.add_child(mk_label("Версия игры: %s" % VERSION, 18, C_TEXT, true))
+	var have := int(Engine.get_meta("native_build", -1))
+	if have >= 0:
+		vb.add_child(mk_label("Сборка приложения: %d" % have, 16, C_DIM, true))
+	vb.add_child(mk_label("Игра сама обновляется при запуске. Можно проверить прямо сейчас.", 17, C_TEXT, true))
+	vb.add_child(mk_btn("Проверить обновления", func():
+		close_modal()
+		show_loader(), 0, 56))
+	vb.add_child(mk_btn("Закрыть", close_modal, 0, 48))
+
+func show_support() -> void:
+	var vb := modal("Техническая поддержка")
+	vb.add_child(mk_label("Если что-то не работает, напишите в Telegram: @AlexAmbrela.\nУкажите, где играете (браузер или Android), что произошло, и приложите снимок экрана.", 18, C_TEXT, true))
+	vb.add_child(mk_btn("Диагностика устройства", func():
+		close_modal()
+		show_diag(), 0, 52))
+	vb.add_child(mk_btn("Закрыть", close_modal, 0, 48))
+
 func show_login(msg := "") -> void:
 	st = "login"
 	net.close_now()
 	var root := new_screen()
-	corner_buttons(root)
-	var cc := center_in(root)
-	var hb: BoxContainer = VBoxContainer.new() if portrait else HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 22)
-	cc.add_child(hb)
+	entry_bg(root, 0.08)
 	var accs: Dictionary = cfg.get_value("auth", "accounts", {})
 	var user := LineEdit.new()
 	var pw := LineEdit.new()
 	var rem := CheckBox.new()
 	var auto := CheckBox.new()
-	if accs.size() > 0:
-		var pa := mk_panel(14)
-		pa.custom_minimum_size = Vector2(470 if portrait else 250, 0)
-		hb.add_child(pa)
-		var av := VBoxContainer.new()
-		av.add_theme_constant_override("separation", 8)
-		pa.add_child(av)
-		av.add_child(mk_label("Сохранённые аккаунты", 16, C_DIM))
-		for k in accs.keys():
+	var err := mk_label(msg, 18, C_RED, true)
+	var reg := [false]
+	var rates := ["Опыт ×10"]
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for m in ["left", "right"]:
+		margin.add_theme_constant_override("margin_" + m, 24 if portrait else 30)
+	margin.add_theme_constant_override("margin_top", 18 if portrait else 24)
+	margin.add_theme_constant_override("margin_bottom", 18 if portrait else 24)
+	root.add_child(margin)
+	var cols: BoxContainer = VBoxContainer.new() if portrait else HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 16 if portrait else 26)
+	margin.add_child(cols)
+
+	# --- сохранённые аккаунты
+	var acc_panel := frame_box(16.0)
+	acc_panel.custom_minimum_size = Vector2(0, 230) if portrait else Vector2(330, 0)
+	acc_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var av := VBoxContainer.new()
+	av.add_theme_constant_override("separation", 10)
+	acc_panel.add_child(av)
+	var ah := HBoxContainer.new()
+	ah.add_theme_constant_override("separation", 10)
+	ah.add_child(icon_ctl("users", 30.0))
+	var ahl := mk_label("Аккаунты", 24, C_GOLD)
+	ahl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	ah.add_child(ahl)
+	av.add_child(ah)
+	av.add_child(line_sep())
+	var asc := ScrollContainer.new()
+	asc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	asc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	av.add_child(asc)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 10)
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	asc.add_child(rows)
+	var rf := [Callable()]   # в массиве, чтобы функция могла вызывать саму себя
+	rf[0] = func():
+		for c in rows.get_children():
+			c.queue_free()
+		var a: Dictionary = cfg.get_value("auth", "accounts", {})
+		if a.size() == 0:
+			rows.add_child(mk_label("Сохранённых аккаунтов пока нет. Отметьте «Запомнить пароль», и аккаунт появится здесь.", 16, C_DIM))
+		for k in a.keys():
 			var key: String = k
-			var b := mk_btn(key, func():
+			rows.add_child(account_row(key, key == user.text, true, rates[0], func():
 				user.text = key
-				pw.text = str(accs[key])
-				rem.button_pressed = true, 0, 46)
-			av.add_child(b)
-	var panel := mk_panel(24)
-	panel.custom_minimum_size = Vector2(470, 0)
-	hb.add_child(panel)
+				pw.text = str(a[key])
+				rem.button_pressed = true
+				rf[0].call(), func():
+				var a2: Dictionary = cfg.get_value("auth", "accounts", {})
+				a2.erase(key)
+				cfg.set_value("auth", "accounts", a2)
+				save_cfg()
+				if user.text == key:
+					pw.text = ""
+				rf[0].call()))
+
+	# --- центр: логотип и форма
+	var center := VBoxContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.add_theme_constant_override("separation", 6)
+	var lg := TextureRect.new()
+	lg.texture = load("res://art/brand/logo_bm.webp")
+	lg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	lg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	lg.custom_minimum_size = Vector2(0, 300 if portrait else 252)
+	center.add_child(lg)
+	var form := frame_box(22.0)
+	form.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	center.add_child(form)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 12)
-	panel.add_child(vb)
-	title_block(vb)
-	var info := mk_label("Сервер: …", 15, C_DIM, true)
+	form.add_child(vb)
+	var info := mk_label("Сервер: …", 17, C_DIM, true)
 	vb.add_child(info)
 	user.placeholder_text = "Логин"
 	user.max_length = 20
 	user.text = str(cfg.get_value("auth", "last", ""))
-	vb.add_child(user)
+	vb.add_child(field_box("user", user))
 	pw.placeholder_text = "Пароль"
 	pw.secret = true
 	pw.max_length = 40
 	var last: String = user.text
 	if accs.has(last):
 		pw.text = str(accs[last])
-	vb.add_child(pw)
+	vb.add_child(field_box("lock", pw, true))
+	var ch := HBoxContainer.new()
+	ch.add_theme_constant_override("separation", 18)
 	rem.text = "Запомнить пароль"
 	rem.button_pressed = bool(cfg.get_value("auth", "remember", false))
-	vb.add_child(rem)
 	auto.text = "Входить автоматически"
 	auto.button_pressed = bool(cfg.get_value("auth", "auto", false))
-	vb.add_child(auto)
-	var err := mk_label(msg, 16, C_RED, true)
+	for cb in [rem, auto]:
+		cb.add_theme_font_size_override("font_size", 17)
+		for sn in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
+			cb.add_theme_stylebox_override(sn, StyleBoxEmpty.new())
+		cb.add_theme_icon_override("unchecked", check_icon(false))
+		cb.add_theme_icon_override("checked", check_icon(true))
+		cb.add_theme_constant_override("h_separation", 10)
+		ch.add_child(cb)
+	vb.add_child(ch)
+	# автовход с отсчётом
+	var auto_row := HBoxContainer.new()
+	auto_row.add_theme_constant_override("separation", 12)
+	auto_row.visible = false
+	var avb := VBoxContainer.new()
+	avb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	avb.alignment = BoxContainer.ALIGNMENT_CENTER
+	var auto_lbl := mk_label("", 18, C_TEXT)
+	auto_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	avb.add_child(auto_lbl)
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.min_value = 0.0
+	bar.max_value = 1.0
+	bar.custom_minimum_size = Vector2(0, 10)
+	bar.add_theme_stylebox_override("background", dark_style(Color(0.02, 0.016, 0.012, 0.95), Color(0.3, 0.24, 0.14), 1, 3))
+	var fl := StyleBoxFlat.new()
+	fl.bg_color = C_GOLD
+	fl.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("fill", fl)
+	avb.add_child(bar)
+	auto_row.add_child(avb)
+	var cancel := dark_btn("Отмена", func(): pass, 52, 20)
+	cancel.custom_minimum_size = Vector2(130, 52)
+	auto_row.add_child(cancel)
+	vb.add_child(auto_row)
 	vb.add_child(err)
 	var go := func(register: bool):
-		var lg := user.text.strip_edges()
+		var lgn := user.text.strip_edges()
 		var pwd := pw.text
-		if lg.length() < 3 or pwd.length() < 6:
+		if lgn.length() < 3 or pwd.length() < 6:
 			err.text = "Логин от 3 символов, пароль от 6"
 			return
 		err.text = ""
 		cfg.set_value("auth", "remember", rem.button_pressed)
 		cfg.set_value("auth", "auto", auto.button_pressed)
-		cfg.set_value("auth", "last", lg)
+		cfg.set_value("auth", "last", lgn)
 		var a: Dictionary = cfg.get_value("auth", "accounts", {})
 		if rem.button_pressed:
-			a[lg] = pwd
+			a[lgn] = pwd
 		else:
-			a.erase(lg)
+			a.erase(lgn)
 		cfg.set_value("auth", "accounts", a)
 		save_cfg()
-		do_login(lg, pwd, register, err)
-	var bh := HBoxContainer.new()
-	bh.add_theme_constant_override("separation", 10)
-	vb.add_child(bh)
-	var b1 := mk_btn("Войти", func(): go.call(false), 0, 56)
-	b1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bh.add_child(b1)
-	var b2 := mk_btn("Регистрация", func(): go.call(true), 0, 56)
-	b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bh.add_child(b2)
-	pw.text_submitted.connect(func(_t): go.call(false))
+		do_login(lgn, pwd, register, err)
+	var enter := gold_btn("Войти", func(): go.call(reg[0]), 72, 32)
+	vb.add_child(enter)
+	var links := HBoxContainer.new()
+	links.alignment = BoxContainer.ALIGNMENT_CENTER
+	links.add_theme_constant_override("separation", 18)
+	var l_new := LinkButton.new()
+	l_new.text = "Новый аккаунт"
+	var l_forgot := LinkButton.new()
+	l_forgot.text = "Забыли пароль?"
+	for lb in [l_new, l_forgot]:
+		lb.add_theme_font_size_override("font_size", 19)
+		lb.add_theme_color_override("font_color", Color("d8b868"))
+		lb.add_theme_color_override("font_hover_color", Color.WHITE)
+		lb.focus_mode = Control.FOCUS_NONE
+	l_new.pressed.connect(func():
+		reg[0] = not reg[0]
+		enter.text = "Создать аккаунт" if reg[0] else "Войти"
+		l_new.text = "Уже есть аккаунт" if reg[0] else "Новый аккаунт"
+		err.add_theme_color_override("font_color", C_TEAL)
+		err.text = "Придумайте логин и пароль (от 6 символов) и нажмите «Создать аккаунт»" if reg[0] else "")
+	l_forgot.pressed.connect(func(): show_message("Забыли пароль?", "Пароль сбрасывает администратор. Напишите в Telegram @AlexAmbrela: логин и имя вашего героя."))
+	links.add_child(l_new)
+	links.add_child(mk_label("·", 20, C_DIM))
+	links.add_child(l_forgot)
+	vb.add_child(links)
+	pw.text_submitted.connect(func(_t): go.call(reg[0]))
+
+	# --- правая колонка: кнопки
+	var side := VBoxContainer.new()
+	side.add_theme_constant_override("separation", 12)
+	side.alignment = BoxContainer.ALIGNMENT_END
+	var grid: Container = GridContainer.new() if portrait else VBoxContainer.new()
+	if portrait:
+		(grid as GridContainer).columns = 2
+		grid.add_theme_constant_override("h_separation", 12)
+		grid.add_theme_constant_override("v_separation", 12)
+	else:
+		grid.add_theme_constant_override("separation", 12)
+	for bt in [side_btn("refresh", "Обновления", show_updates), side_btn("gear", "Настройки", show_settings), side_btn("help", "Тех. поддержка", show_support)]:
+		bt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(bt)
+	var last_btn: Button
 	if OS.has_feature("web"):
-		vb.add_child(mk_btn("Скачать приложение для Android", func(): OS.shell_open(base + "/bloodmoon.apk"), 0, 44))
+		last_btn = side_btn("download", "Для Android", func(): OS.shell_open(base + "/bloodmoon.apk"))
+	else:
+		last_btn = side_btn("exit", "Выйти из игры", func(): get_tree().quit())
+	last_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_child(last_btn)
+	side.add_child(grid)
+	var ver := mk_label("Версия %s" % VERSION, 14, C_DIM, true)
+	ver.autowrap_mode = TextServer.AUTOWRAP_OFF
+	side.add_child(ver)
+	if portrait:
+		cols.add_child(center)
+		cols.add_child(acc_panel)
+		cols.add_child(side)
+	else:
+		side.custom_minimum_size = Vector2(310, 0)
+		cols.add_child(acc_panel)
+		cols.add_child(center)
+		cols.add_child(side)
+	rf[0].call()
+	rem.toggled.connect(func(_on): rf[0].call())
+
 	status_lbl = err
-	var s: Dictionary = await http(HTTPClient.METHOD_GET, "/api/status")
-	if is_instance_valid(info):
-		if s.get("ok", false):
-			info.text = "%s · онлайн %s%s · опыт %s" % [s.get("name", "Сервер"), str(int(s.get("online", 0))), (" (+%d ботов)" % int(s.get("bots", 0)) if int(s.get("bots", 0)) > 0 else ""), str(s.get("rates", "x1"))]
-		else:
-			info.text = "Сервер недоступен"
-			info.add_theme_color_override("font_color", C_RED)
-	if msg == "" and not skip_autologin and bool(cfg.get_value("auth", "auto", false)) and accs.has(last) and st == "login":
-		await get_tree().create_timer(0.6).timeout
-		if st == "login" and not skip_autologin:
+	var cancelled := [false]
+	cancel.pressed.connect(func():
+		cancelled[0] = true
+		auto_row.visible = false)
+	_login_status(info, rates, rf[0])
+	if msg == "" and not skip_autologin and auto.button_pressed and accs.has(last) and st == "login":
+		auto_row.visible = true
+		var t := 3.0
+		while t > 0.0 and st == "login" and not cancelled[0] and is_instance_valid(bar) and not skip_autologin:
+			auto_lbl.text = "Автовход: %s через %d с" % [last, ceili(t)]
+			bar.value = (3.0 - t) / 3.0
+			await get_tree().create_timer(0.1).timeout
+			t -= 0.1
+		if st == "login" and not cancelled[0] and not skip_autologin and is_instance_valid(err):
+			auto_row.visible = false
 			L("Автовход: " + last)
 			do_login(last, str(accs[last]), false, err)
+
+func _login_status(info: Label, rates: Array, refresh: Callable) -> void:
+	var s: Dictionary = await http(HTTPClient.METHOD_GET, "/api/status")
+	if not is_instance_valid(info):
+		return
+	if s.get("ok", false):
+		var nb := int(s.get("bots", 0))
+		info.text = "онлайн %s%s · опыт %s" % [str(int(s.get("online", 0))), (" (+%d бот.)" % nb if nb > 0 else ""), str(s.get("rates", "x1"))]
+		rates[0] = "Опыт " + str(s.get("rates", "x1")).replace("x", "×")
+		refresh.call()
+	else:
+		info.text = "Сервер недоступен"
+		info.add_theme_color_override("font_color", C_RED)
 
 func do_login(lg: String, pwd: String, register: bool, err: Label) -> void:
 	st = "connecting"
@@ -862,6 +1364,10 @@ func _on_packet(op: int, r: StreamPeerBuffer) -> void:
 				c.level = r.get_32()
 				c.exp = r.get_64()
 				chars.append(c)
+			if r.get_available_bytes() >= 24 * n:
+				for c in chars:
+					c.maxhp = r.get_32(); c.maxmp = r.get_32(); c.sp = r.get_32()
+					c.kills = r.get_32(); c.pk = r.get_32(); c.expp = r.get_32()
 			if reconnecting and (st == "connecting" or st == "chars"):
 				for c in chars:
 					if int(c.id) == reconnect_char:
@@ -885,77 +1391,219 @@ func _on_packet(op: int, r: StreamPeerBuffer) -> void:
 			enter_world()
 
 # ================================================================ персонажи
+func stat_bar(text: String, frac: float, fill: Color) -> Control:
+	var pb := ProgressBar.new()
+	pb.show_percentage = false
+	pb.min_value = 0.0
+	pb.max_value = 1.0
+	pb.value = clampf(frac, 0.0, 1.0)
+	pb.custom_minimum_size = Vector2(0, 32)
+	pb.add_theme_stylebox_override("background", dark_style(Color(0.09, 0.07, 0.055, 0.95), Color(0.3, 0.24, 0.14), 1, 2))
+	var fl := StyleBoxFlat.new()
+	fl.bg_color = fill
+	fl.set_corner_radius_all(2)
+	pb.add_theme_stylebox_override("fill", fl)
+	var l := mk_label(text, 17, Color.WHITE, true)
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	l.add_theme_constant_override("outline_size", 4)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pb.add_child(l)
+	return pb
+
+func char_card(c: Dictionary, selected: bool, cb: Callable) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(0, 92)
+	var edge := C_GOLD if selected else Color(0.36, 0.28, 0.14)
+	b.add_theme_stylebox_override("normal", dark_style(Color(0.09, 0.07, 0.05, 0.95) if selected else Color(0.06, 0.047, 0.035, 0.93), edge, 2))
+	b.add_theme_stylebox_override("hover", dark_style(Color(0.13, 0.10, 0.07, 0.97), C_GOLD))
+	b.add_theme_stylebox_override("pressed", dark_style(Color(0.04, 0.03, 0.02, 0.98), C_GOLD))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.pressed.connect(cb)
+	var mc := MarginContainer.new()
+	mc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for m in ["left", "right", "top", "bottom"]:
+		mc.add_theme_constant_override("margin_" + m, 10)
+	b.add_child(mc)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mc.add_child(hb)
+	var ic := TextureRect.new()
+	ic.texture = hero_tex(int(c.race), int(c.cls))
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.custom_minimum_size = Vector2(62, 62)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(ic)
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var nm := flat_label(str(c.name), 25, C_TEXT)
+	nm.clip_text = true
+	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_child(nm)
+	vb.add_child(flat_label("%s · %s" % [CLASSES[int(c.cls)], RACES[int(c.race)]], 16, Color("b59b5a")))
+	hb.add_child(vb)
+	hb.add_child(flat_label(str(int(c.level)), 34, C_GOLD))
+	return b
+
 func show_chars(create := false) -> void:
 	st = "chars"
 	var root := new_screen()
-	corner_buttons(root)
-	var cc := center_in(root)
-	var hb: BoxContainer = VBoxContainer.new() if portrait else HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 22)
-	cc.add_child(hb)
-	var left := mk_panel(18)
-	left.custom_minimum_size = Vector2(640 if portrait else 420, 380 if portrait else 480)
-	hb.add_child(left)
-	var lv := VBoxContainer.new()
-	lv.add_theme_constant_override("separation", 8)
-	left.add_child(lv)
-	lv.add_child(mk_label("Ваши персонажи", 24, C_GOLD))
-	chars_box = VBoxContainer.new()
-	chars_box.add_theme_constant_override("separation", 8)
-	var sc := ScrollContainer.new()
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sc.custom_minimum_size = Vector2(0, 200 if portrait else 320)
-	sc.add_child(chars_box)
-	chars_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lv.add_child(sc)
+	entry_bg(root, 0.18)
 	if chars.size() == 0:
 		create = true
 	if selected_char == 0 or not chars.any(func(c): return c.id == selected_char):
 		selected_char = chars[0].id if chars.size() > 0 else 0
+	var cur: Dictionary = {}
 	for c in chars:
-		var cid: int = c.id
-		var b := mk_btn("%s\nур. %d · %s %s" % [c.name, c.level, RACES[c.race], CLASSES[c.cls]], func():
-			selected_char = cid
-			show_chars(), 0, 64)
-		var ic := hero_tex(int(c.race), int(c.cls))
-		if ic != null:
-			b.icon = ic
-			b.expand_icon = true
-			b.add_theme_constant_override("icon_max_width", 52)
-			b.add_theme_constant_override("h_separation", 12)
-			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		if cid == selected_char and not create:
-			b.add_theme_color_override("font_color", C_GOLD)
-		chars_box.add_child(b)
-	if chars.size() < 7:
-		lv.add_child(mk_btn("Создать персонажа", func(): show_chars(true), 0, 52))
-	lv.add_child(mk_btn("Выйти из аккаунта", func():
+		if c.id == selected_char:
+			cur = c
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for m in ["left", "right"]:
+		margin.add_theme_constant_override("margin_" + m, 24 if portrait else 30)
+	margin.add_theme_constant_override("margin_top", 18 if portrait else 24)
+	margin.add_theme_constant_override("margin_bottom", 18 if portrait else 24)
+	root.add_child(margin)
+	var cols: BoxContainer = VBoxContainer.new() if portrait else HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 14 if portrait else 24)
+	margin.add_child(cols)
+
+	# --- список героев
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 12)
+	left.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	if not portrait:
+		left.custom_minimum_size = Vector2(370, 0)
+	var head := VBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	var lst := VBoxContainer.new()
+	lst.add_theme_constant_override("separation", 12)
+	lst.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 14)
+	var back := dark_btn("‹  Аккаунт", func():
 		skip_autologin = true
 		net.close_now()
-		show_login(), 0, 46))
-	var right := mk_panel(22)
-	right.custom_minimum_size = Vector2(640 if portrait else 480, 480)
-	hb.add_child(right)
-	var rv := VBoxContainer.new()
-	rv.add_theme_constant_override("separation", 12)
-	right.add_child(rv)
-	if create:
-		build_create(rv)
-	else:
-		var cur: Dictionary = {}
-		for c in chars:
-			if c.id == selected_char:
-				cur = c
-		rv.add_child(mk_label(str(cur.get("name", "")), 30, C_GOLD, true))
-		rv.add_child(mk_label("Уровень %d · %s · %s" % [cur.level, RACES[cur.race], CLASSES[cur.cls]], 18, C_DIM, true))
-		var pv := make_hero_view(int(cur.race), int(cur.cls), 250.0)
-		rv.add_child(pv)
-		var play := mk_btn("Играть", func(): select_char(), 0, 64)
-		play.add_theme_font_size_override("font_size", 24)
-		rv.add_child(play)
+		show_login(), 54, 20)
+	back.custom_minimum_size = Vector2(170, 54)
+	top.add_child(back)
+	head.add_child(top)
+	var th := HBoxContainer.new()
+	var tl := mk_label("Персонажи", 40, C_GOLD)
+	tl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	th.add_child(tl)
+	var cnt := mk_label("%d/7" % chars.size(), 20, C_DIM)
+	cnt.autowrap_mode = TextServer.AUTOWRAP_OFF
+	th.add_child(cnt)
+	head.add_child(th)
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	if portrait:
+		sc.custom_minimum_size = Vector2(0, 190)
+	chars_box = VBoxContainer.new()
+	chars_box.add_theme_constant_override("separation", 10)
+	chars_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(chars_box)
+	lst.add_child(sc)
+	for c in chars:
+		var cid: int = c.id
+		chars_box.add_child(char_card(c, cid == selected_char and not create, func():
+			selected_char = cid
+			show_chars()))
+	var acts := HBoxContainer.new()
+	acts.add_theme_constant_override("separation", 12)
+	if chars.size() < 7:
+		var nb := dark_btn("+  Создать", func(): show_chars(true), 62, 22)
+		nb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		acts.add_child(nb)
+	if cur.size() > 0 and not create:
 		var cid2: int = cur.id
-		rv.add_child(mk_btn("Удалить персонажа", func(): confirm_delete(cid2, str(cur.name)), 0, 46))
+		var cname := str(cur.name)
+		var db := dark_btn("Удалить", func(): confirm_delete(cid2, cname), 62, 22)
+		db.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		acts.add_child(db)
+	lst.add_child(acts)
+
+	# --- герой в центре
+	var mid := Control.new()
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var pv: Control = null
+	if not create and cur.size() > 0:
+		pv = make_hero_view(int(cur.race), int(cur.cls), 260.0 if portrait else 300.0)
+		pv.set_meta("maxh", 330.0 if portrait else 470.0)
+		pv.set_anchors_preset(Control.PRESET_FULL_RECT)
+		mid.add_child(pv)
+
+	# --- сведения справа
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 10)
+	right.alignment = BoxContainer.ALIGNMENT_END
+	if not portrait:
+		right.custom_minimum_size = Vector2(430 if not create else 470, 0)
+	if create:
+		var fb := frame_box(20.0)
+		fb.size_flags_vertical = Control.SIZE_EXPAND_FILL if portrait else Control.SIZE_SHRINK_END
+		var rv := VBoxContainer.new()
+		rv.add_theme_constant_override("separation", 8 if not portrait else 12)
+		fb.add_child(rv)
+		build_create(rv)
+		right.add_child(fb)
+	else:
+		var nm := mk_label(str(cur.get("name", "")), 42, C_TEXT, portrait)
+		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if portrait else HORIZONTAL_ALIGNMENT_RIGHT
+		nm.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+		nm.add_theme_constant_override("outline_size", 6)
+		nm.autowrap_mode = TextServer.AUTOWRAP_OFF
+		nm.clip_text = true
+		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		right.add_child(nm)
+		var sub := mk_label("Ур. %d · %s · %s" % [int(cur.level), CLASSES[int(cur.cls)], RACES[int(cur.race)]], 22, C_TEXT)
+		sub.horizontal_alignment = nm.horizontal_alignment
+		sub.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+		sub.add_theme_constant_override("outline_size", 5)
+		right.add_child(sub)
+		if cur.has("maxhp"):
+			var st2 := mk_label("SP %s    PvP %d / PK %d" % [_thousands(int(cur.sp)), int(cur.kills), int(cur.pk)], 17, Color("c4b58e"))
+			st2.horizontal_alignment = nm.horizontal_alignment
+			st2.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+			st2.add_theme_constant_override("outline_size", 4)
+			right.add_child(st2)
+			right.add_child(stat_bar("HP %d / %d" % [int(cur.maxhp), int(cur.maxhp)], 1.0, C_HP))
+			right.add_child(stat_bar("MP %d / %d" % [int(cur.maxmp), int(cur.maxmp)], 1.0, C_MPC))
+			right.add_child(stat_bar("EXP %.2f%%" % (float(cur.expp) / 10.0), float(cur.expp) / 1000.0, C_XP))
+		right.add_child(gold_btn("Играть", func(): select_char(), 84, 38))
+	if portrait:
+		cols.add_child(head)
+		cols.add_child(mid)
+		cols.add_child(right)
+		cols.add_child(lst)
+	else:
+		left.add_child(head)
+		left.add_child(lst)
+		cols.add_child(left)
+		cols.add_child(mid)
+		cols.add_child(right)
 	status_lbl = null
+
+func _thousands(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	for i in s.length():
+		if i > 0 and (s.length() - i) % 3 == 0:
+			out += " "
+		out += s[i]
+	return ("-" if n < 0 else "") + out
 
 func hero_tex(race: int, cls: int) -> Texture2D:
 	var path := "res://art/units/c_%d_%d.png" % [clampi(race, 0, 4), clampi(cls, 0, 1)]
@@ -968,15 +1616,13 @@ func make_hero_view(race: int, cls: int, min_h: float) -> Control:
 	var spr := TextureRect.new()
 	spr.texture = hero_tex(race, cls)
 	spr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	spr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	spr.stretch_mode = TextureRect.STRETCH_SCALE
 	spr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	spr.set_anchors_preset(Control.PRESET_FULL_RECT)
-	spr.offset_top = 6
-	spr.offset_bottom = -10
 	pv.add_child(spr)
 	pv.set_meta("spr", spr)
+	pv.resized.connect(func(): _layout_hero(pv))
 	pv.draw.connect(func():
-		var h := minf(pv.size.y - 16.0, 250.0)
+		var h := _hero_h(pv)
 		if h < 40.0:
 			return
 		var cx := pv.size.x * 0.5
@@ -988,8 +1634,23 @@ func make_hero_view(race: int, cls: int, min_h: float) -> Control:
 		pv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE))
 	return pv
 
+func _hero_h(pv: Control) -> float:
+	return minf(pv.size.y - 24.0, float(pv.get_meta("maxh", 250.0)))
+
+func _layout_hero(pv: Control) -> void:
+	var spr := pv.get_meta("spr") as TextureRect
+	if spr.texture == null:
+		return
+	var h := _hero_h(pv)
+	var ts := spr.texture.get_size()
+	var w := h * ts.x / maxf(1.0, ts.y)
+	spr.size = Vector2(w, h)
+	spr.position = Vector2((pv.size.x - w) * 0.5, pv.size.y - 14.0 - h)
+	pv.queue_redraw()
+
 func set_hero_view(pv: Control, race: int, cls: int) -> void:
 	(pv.get_meta("spr") as TextureRect).texture = hero_tex(race, cls)
+	_layout_hero(pv)
 
 func confirm_delete(id: int, name: String) -> void:
 	var vb := modal("Удалить персонажа?")
@@ -1007,8 +1668,9 @@ func confirm_delete(id: int, name: String) -> void:
 	hb.add_child(no)
 
 func build_create(rv: VBoxContainer) -> void:
-	rv.add_child(mk_label("Новый персонаж", 28, C_GOLD, true))
-	var pv := make_hero_view(0, 0, 150.0 if portrait else 190.0)
+	rv.add_child(mk_label("Новый персонаж", 26, C_GOLD, true))
+	var pv := make_hero_view(0, 0, 150.0 if portrait else 120.0)
+	pv.set_meta("maxh", 140.0 if portrait else 100.0)
 	rv.add_child(pv)
 	var name_e := LineEdit.new()
 	name_e.placeholder_text = "Имя (3–14 букв или цифр)"
@@ -1028,11 +1690,12 @@ func build_create(rv: VBoxContainer) -> void:
 	row(rv, "Пол", sex)
 	race.item_selected.connect(func(_i): set_hero_view(pv, race.selected, cls.selected))
 	cls.item_selected.connect(func(_i): set_hero_view(pv, race.selected, cls.selected))
-	var hint := mk_label("Воин: крепкий боец ближнего боя. Маг: меньше здоровья, но больше силы заклинаний.", 15, C_DIM)
-	rv.add_child(hint)
+	if portrait:
+		var hint := mk_label("Воин: крепкий боец ближнего боя. Маг: меньше здоровья, но больше силы заклинаний.", 15, C_DIM)
+		rv.add_child(hint)
 	create_msg = mk_label("", 16, C_RED, true)
 	rv.add_child(create_msg)
-	rv.add_child(mk_btn("Создать", func():
+	rv.add_child(gold_btn("Создать", func():
 		var nm := name_e.text.strip_edges()
 		if nm.length() < 3:
 			create_msg.text = "Имя от 3 символов"
@@ -1042,9 +1705,9 @@ func build_create(rv: VBoxContainer) -> void:
 		w.put_u8(race.selected)
 		w.put_u8(cls.selected)
 		w.put_u8(sex.selected)
-		net.send_frame(0x03, w.data_array), 0, 56))
+		net.send_frame(0x03, w.data_array), 60, 28))
 	if chars.size() > 0:
-		rv.add_child(mk_btn("Назад", func(): show_chars(), 0, 46))
+		rv.add_child(dark_btn("Назад", func(): show_chars(), 48, 20))
 
 func select_char() -> void:
 	if selected_char == 0:

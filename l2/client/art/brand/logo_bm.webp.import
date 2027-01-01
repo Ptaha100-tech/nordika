@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b2ud01xnbf6vd"
-path="res://.godot/imported/icon-source.png-63cd50570d085fd2c1df5c399315b3c8.ctex"
+uid="uid://c87r1cynbp5rw"
+path="res://.godot/imported/logo_bm.webp-09bd83ee0ce78d09dedeb4faac62d0e1.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/brand/icon-source.png"
-dest_files=["res://.godot/imported/icon-source.png-63cd50570d085fd2c1df5c399315b3c8.ctex"]
+source_file="res://art/brand/logo_bm.webp"
+dest_files=["res://.godot/imported/logo_bm.webp-09bd83ee0ce78d09dedeb4faac62d0e1.ctex"]
 
 [params]
 
