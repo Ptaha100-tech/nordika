@@ -690,9 +690,11 @@ func show_diag() -> void:
 	vb.add_child(mk_btn("Закрыть", close_modal, 0, 52))
 
 # ================================================================ HTTP
-func http(method: int, path: String, body = null, raw := false) -> Dictionary:
+func http(method: int, path: String, body = null, raw := false, prog := Callable()) -> Dictionary:
 	var r := HTTPRequest.new()
-	r.timeout = 20.0
+	# обычные запросы живут 20 секунд; большие файлы качаются без общего лимита,
+	# но обрываются, если 25 секунд подряд не пришло ни байта
+	r.timeout = 0.0 if prog.is_valid() else 20.0
 	r.accept_gzip = false
 	add_child(r)
 	var headers := PackedStringArray(["Content-Type: application/json"])
@@ -701,7 +703,32 @@ func http(method: int, path: String, body = null, raw := false) -> Dictionary:
 	if e != OK:
 		r.queue_free()
 		return {"ok": false, "error": "Нет связи с сервером (код %d)" % e}
-	var res: Array = await r.request_completed
+	var res: Array
+	if prog.is_valid():
+		var fin := [false, []]
+		r.request_completed.connect(func(a, b, c, d):
+			fin[0] = true
+			fin[1] = [a, b, c, d])
+		var last := -1
+		var stall := 0.0
+		while not fin[0]:
+			await get_tree().create_timer(0.4).timeout
+			if not is_instance_valid(r):
+				return {"ok": false, "error": "Нет связи с сервером"}
+			var got: int = r.get_downloaded_bytes()
+			if got != last:
+				last = got
+				stall = 0.0
+			else:
+				stall += 0.4
+			prog.call(got)
+			if stall > 25.0:
+				r.cancel_request()
+				r.queue_free()
+				return {"ok": false, "error": "Нет связи с сервером", "_res": -1}
+		res = fin[1]
+	else:
+		res = await r.request_completed
 	r.queue_free()
 	if res[0] != HTTPRequest.RESULT_SUCCESS:
 		L("HTTP %s: сбой запроса, код результата %d" % [path, res[0]])
@@ -801,9 +828,21 @@ func run_update(bar: ProgressBar, lbl: Label) -> void:
 			done += float(f.size)
 			continue
 		lbl.text = "Обновление: %s / %s МБ" % [mb(done), mb(total)]
-		var res: Dictionary = await http(HTTPClient.METHOD_GET, "/updates/" + rel.uri_encode(), null, true)
-		if not is_instance_valid(lbl):
-			return
+		var base_done := done
+		var res: Dictionary = {}
+		for attempt in 4:
+			res = await http(HTTPClient.METHOD_GET, "/updates/" + rel.uri_encode(), null, true, func(got: int):
+				if is_instance_valid(bar):
+					bar.value = base_done + float(got)
+					lbl.text = "Обновление: %s / %s МБ" % [mb(base_done + float(got)), mb(total)])
+			if not is_instance_valid(lbl):
+				return
+			if res.get("ok", false) and res.bytes.size() == int(f.size):
+				break
+			res = {"ok": false}
+			L("Загрузка %s: попытка %d не удалась" % [rel, attempt + 1])
+			lbl.text = "Связь прервалась, пробую ещё раз…"
+			await get_tree().create_timer(1.5).timeout
 		if not res.get("ok", false):
 			L("Не скачался файл " + rel)
 			lbl.text = "Ошибка загрузки файла " + rel
