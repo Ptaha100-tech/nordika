@@ -4004,6 +4004,8 @@ func _doll_slot(worn: Dictionary, sl: int, nm: String, idx := 0, size := 66.0) -
 			bag_sel = int(it.u)
 			show_inventory(), nm)
 
+var shop_qty := 1
+
 func show_shop() -> void:
 	var keep := _keep_scroll() if open_kind == "shop" else 0
 	open_kind = "shop"
@@ -4029,18 +4031,36 @@ func show_shop() -> void:
 	b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tabs.add_child(b2)
 	(b1 if shop_tab == 0 else b2).add_theme_color_override("font_color", C_GOLD)
-	var list := _list_box(vb, 330 if main.portrait else 290)
+	if shop_tab == 0 and not honor_shop:
+		var qrow := HBoxContainer.new()
+		qrow.add_theme_constant_override("separation", 6)
+		vb.add_child(main.mk_label("Сколько покупать за раз (зелья, свитки, стрелы):", 15, C_DIM, false))
+		vb.add_child(qrow)
+		for q in [1, 10, 25, 50, 99]:
+			var qb := Button.new()
+			qb.text = "×%d" % q
+			qb.custom_minimum_size = Vector2(0, 44)
+			qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			main.tab_style(qb, q == shop_qty, 18)
+			var qv: int = q
+			qb.pressed.connect(func():
+				shop_qty = qv
+				show_shop())
+			qrow.add_child(qb)
+	var list := _list_box(vb, 300 if main.portrait else 240)
 	var nid := int(npc_data.get("id", 0))
 	if shop_tab == 0:
 		for s in npc_data.get("stock", []):
 			var t := int(s.t)
 			var price := int(s.price)
+			var cnt := 1 if (honor_shop or defs.get(str(t), {}).has("slot")) else shop_qty
 			_next_icon = item_icon(t)
-			_row(list, item_name(t), item_desc(t), ("Купить\n%d чести" % price) if honor_shop else ("Купить\n%d" % price), func():
+			var btxt := ("Купить\n%d чести" % price) if honor_shop else ("Купить%s\n%d" % [(" ×%d" % cnt) if cnt > 1 else "", price * cnt])
+			_row(list, item_name(t), item_desc(t), btxt, func():
 				var w := NetS.W()
 				w.put_32(nid)
 				w.put_32(t)
-				w.put_32(1)
+				w.put_32(cnt)
 				net.send_frame(0x21, w.data_array))
 	else:
 		var k := float(npc_data.get("sellk", 0.3))
